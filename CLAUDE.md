@@ -18,20 +18,26 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
         coder.md         #   sonnet, implementation + build/test
         scribe.md        #   haiku, git/PR chores, no source edits
         reviewer.md      #   sonnet, read-only review with a structured report
-      opencode/          # (next) OpenCode roster, one profile per provider
+      opencode/
+        prompts/         # system prompts per role, shared by every profile
+        profiles/        # copilot.jsonc, local.jsonc, openrouter.jsonc: complete
+                         #   configs (models, tools, permissions) run via OPENCODE_CONFIG
     tools/harness-cost/  # Rust CLI: period usage reports + per-run post-mortems
                          #   for Claude Code and opencode, built on skein-harness
-    docs/claude-agents.md  # the frontmatter contract as the docs state it, and the roster
+    docs/claude-agents.md    # the frontmatter contract as the docs state it, and the roster
+    docs/opencode-agents.md  # same for OpenCode: fields, config merge order, provider setup
     docs/HISTORY.md      # roster versions with measured results, newest first
     install.ps1 / .sh    # junction/symlink ~/.claude/agents -> agents/claude
+    oc.ps1 / oc.sh       # `oc <profile> [args]`: opencode with one of the profiles
 
 ## Rules
 
-- **Claude Code facts come from the docs, not memory.** Frontmatter
-  fields, flags, model aliases, settings keys, file locations: check
-  https://code.claude.com/docs/en/sub-agents (and siblings) before
-  stating or using them. `docs/claude-agents.md` records what the
-  docs said and when it was checked; update the date when you re-verify.
+- **Harness facts come from the docs, not memory.** Frontmatter fields,
+  flags, model aliases, settings keys, file locations, config merge
+  order: check https://code.claude.com/docs/en/sub-agents and
+  https://opencode.ai/docs (agents, config, providers) before stating or
+  using them. `docs/claude-agents.md` and `docs/opencode-agents.md`
+  record what the docs said and when; update the date when you re-verify.
 - **Per-harness folders, no shared format.** Claude Code and OpenCode
   frontmatter differ and their tool names differ. Port ideas between the
   rosters, never the text.

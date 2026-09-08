@@ -34,6 +34,21 @@ or make it the default in `~/.claude/settings.json`:
 Pick the orchestrator's model with `/model` as usual; the subagents pin
 their own (see `docs/claude-agents.md`).
 
+## Install (OpenCode)
+
+Nothing to link. Each provider gets a complete profile under
+`agents/opencode/profiles/`, and the launcher points `OPENCODE_CONFIG` at
+it, merged on top of your global `~/.config/opencode/opencode.json`:
+
+    ./oc.sh copilot                 # macOS/Linux: oc.sh {copilot|local|openrouter} [opencode args]
+    .\oc.ps1 local                  # Windows
+    .\oc.ps1 openrouter run "hi"    # extra args go to opencode
+
+The local profile needs `SPARK_BASE_URL` and `SPARK_API_KEY` in the
+environment; openrouter needs `OPENROUTER_API_KEY` or a one-time
+`/connect`; copilot needs a one-time `/connect`. Same five roles, same
+prompts, different models per profile (see `docs/opencode-agents.md`).
+
 ## Measure
 
     cargo run -p harness-cost -- claude report               # this month, by model
@@ -52,7 +67,8 @@ source URL and date in the file).
 
     agents/claude/       Claude Code definitions (only agent files live here: it is what ~/.claude/agents links to)
     docs/claude-agents.md  the frontmatter contract per the docs, and the roster
-    agents/opencode/     OpenCode roster, one profile per provider (next)
+    agents/opencode/     prompts/ shared by every profile, profiles/{copilot,local,openrouter}.jsonc
+    docs/opencode-agents.md  the OpenCode facts (fields, merge order, providers) and the profile table
     tools/harness-cost/  the cost CLI
     docs/HISTORY.md      roster versions and measured results
-    install.ps1, install.sh
+    install.ps1, install.sh, oc.ps1, oc.sh

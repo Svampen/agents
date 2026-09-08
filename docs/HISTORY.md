@@ -11,6 +11,41 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## OpenCode v1 — 2026-09-08 — same roster, three provider profiles
+
+**Roster:** orchestrator (primary) · explore · coder · scribe · reviewer,
+as `agent` blocks in one complete JSONC config per provider
+(`agents/opencode/profiles/`), sharing the prompts in
+`agents/opencode/prompts/`. `oc <profile>` runs opencode with
+`OPENCODE_CONFIG` pointing at the profile.
+
+| Profile | orchestrator | coder, reviewer | explore, scribe, small_model |
+|---|---|---|---|
+| copilot | github-copilot/claude-opus-5 | claude-sonnet-5 | claude-haiku-4.5 |
+| openrouter | anthropic/claude-opus-5 | anthropic/claude-sonnet-5 | anthropic/claude-haiku-4.5 |
+| local | spark/qwen3.8-27b | same | same |
+
+**Why profiles, not agent markdown.** A markdown agent pins one model;
+the roster has to move between a paid provider at work, a free local
+model at home and OpenRouter. Complete per-provider configs cost some
+duplicated permission blocks and buy a one-word switch.
+
+**Lineage.** Prompts and permission blocks descend from the work roster
+(v3.1 there, measured 19–40 % below all-Opus on real feature work). The
+reviewer role is new.
+
+**Verified 2026-09-08:** `opencode agent list` resolves all five agents
+from the local and copilot profiles; `opencode run --agent orchestrator`
+on the Spark answered with its subagent list, so `{file:}` prompts and
+the `{env:}` provider wiring work.
+
+**Baseline.** Pending; use `harness-cost opencode run --latest` after
+real sessions. Note the local profile cannot buy a cheaper model, only
+context isolation; whether that alone pays off is the first question to
+answer there.
+
+---
+
 ## v1 — 2026-09-08 — initial Claude Code roster
 
 **Roster:** orchestrator (main session, inherits model) · explore (haiku)
