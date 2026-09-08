@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["tools/harness-cost"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"

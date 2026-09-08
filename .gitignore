@@ -1,0 +1,5 @@
+target/
+*.log
+.DS_Store
+# opencode config with inline provider keys never goes in here — use {env:VAR}
+**/opencode.json

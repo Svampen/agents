@@ -1,0 +1,163 @@
+//! Price table: Anthropic API list prices per million tokens, loaded
+//! from `pricing.toml` (embedded default, overridable with `--pricing`).
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use serde::Deserialize;
+use skein_harness::claude::Usage;
+
+const DEFAULT_TOML: &str = include_str!("../pricing.toml");
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct Rate {
+    pub input: f64,
+    pub cache_write_5m: f64,
+    pub cache_write_1h: f64,
+    pub cache_read: f64,
+    pub output: f64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Pricing {
+    pub models: BTreeMap<String, Rate>,
+    #[serde(default)]
+    pub aliases: BTreeMap<String, String>,
+}
+
+impl Pricing {
+    pub fn load(path: Option<&Path>) -> Result<Self> {
+        let text = match path {
+            Some(p) => std::fs::read_to_string(p)
+                .with_context(|| format!("read pricing file {}", p.display()))?,
+            None => DEFAULT_TOML.to_owned(),
+        };
+        toml::from_str(&text).context("parse pricing toml")
+    }
+
+    /// Canonical key for a model id as any harness reports it.
+    pub fn normalize(model: &str) -> String {
+        let mut key = model.trim().to_ascii_lowercase().replace('.', "-");
+        // Strip a provider prefix ("github-copilot/claude-opus-5").
+        if let Some(idx) = key.rfind('/') {
+            key = key[idx + 1..].to_owned();
+        }
+        // Strip a trailing -YYYYMMDD snapshot suffix.
+        if key.len() > 9 {
+            let (head, tail) = key.split_at(key.len() - 9);
+            if tail.starts_with('-') && tail[1..].chars().all(|c| c.is_ascii_digit()) {
+                key = head.to_owned();
+            }
+        }
+        key
+    }
+
+    /// Resolve an alias ("opus") or model id to a canonical key that has
+    /// a rate. `None` when nothing matches.
+    pub fn resolve(&self, name: &str) -> Option<String> {
+        let direct = Self::normalize(name);
+        if self.models.contains_key(&direct) {
+            return Some(direct);
+        }
+        let via_alias = self.aliases.get(&name.to_ascii_lowercase())?;
+        let key = Self::normalize(via_alias);
+        self.models.contains_key(&key).then_some(key)
+    }
+
+    pub fn rate(&self, model: &str) -> Option<Rate> {
+        self.models.get(&Self::normalize(model)).copied()
+    }
+
+    /// USD for a Claude Code usage block under `model`'s rate. `None`
+    /// when the model has no rate.
+    pub fn usd_claude(&self, model: &str, u: &Usage) -> Option<f64> {
+        let r = self.rate(model)?;
+        Some(usd_for(&r, u))
+    }
+
+    /// USD for opencode-style tokens (no 1h/5m split; writes at 5m).
+    pub fn usd_tokens(
+        &self,
+        model: &str,
+        input: u64,
+        cache_write: u64,
+        cache_read: u64,
+        output: u64,
+    ) -> Option<f64> {
+        let r = self.rate(model)?;
+        Some(
+            (input as f64 * r.input
+                + cache_write as f64 * r.cache_write_5m
+                + cache_read as f64 * r.cache_read
+                + output as f64 * r.output)
+                / 1_000_000.0,
+        )
+    }
+}
+
+pub fn usd_for(r: &Rate, u: &Usage) -> f64 {
+    // Claude reports the TTL split when it applies; otherwise price all
+    // cache writes at the 5m rate.
+    let (w1h, w5m) = if u.cache_creation_1h + u.cache_creation_5m > 0 {
+        (u.cache_creation_1h, u.cache_creation_5m)
+    } else {
+        (0, u.cache_creation)
+    };
+    (u.input as f64 * r.input
+        + w1h as f64 * r.cache_write_1h
+        + w5m as f64 * r.cache_write_5m
+        + u.cache_read as f64 * r.cache_read
+        + u.output as f64 * r.output)
+        / 1_000_000.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_table_parses_and_normalizes() {
+        let p = Pricing::load(None).unwrap();
+        assert!(p.rate("claude-fable-5-1").is_some());
+        assert!(p.rate("claude-haiku-4.5").is_some());
+        assert!(p.rate("github-copilot/claude-opus-5").is_some());
+        assert!(p.rate("claude-sonnet-4-5-20250929").is_some());
+        assert!(p.rate("qwen3.8-27b").is_none());
+        assert_eq!(p.resolve("opus").as_deref(), Some("claude-opus-5"));
+        assert_eq!(p.resolve("nope"), None);
+    }
+
+    #[test]
+    fn fable_cache_read_is_the_documented_exception() {
+        let p = Pricing::load(None).unwrap();
+        let u = Usage {
+            cache_read: 1_000_000,
+            ..Default::default()
+        };
+        assert!((p.usd_claude("claude-fable-5-1", &u).unwrap() - 0.25).abs() < 1e-9);
+        assert!((p.usd_claude("claude-opus-5", &u).unwrap() - 0.50).abs() < 1e-9);
+    }
+
+    #[test]
+    fn ttl_split_is_used_when_present() {
+        let r = Rate {
+            input: 10.0,
+            cache_write_5m: 12.5,
+            cache_write_1h: 20.0,
+            cache_read: 0.25,
+            output: 50.0,
+        };
+        let split = Usage {
+            cache_creation: 1_000_000,
+            cache_creation_1h: 1_000_000,
+            ..Default::default()
+        };
+        let unsplit = Usage {
+            cache_creation: 1_000_000,
+            ..Default::default()
+        };
+        assert!((usd_for(&r, &split) - 20.0).abs() < 1e-9);
+        assert!((usd_for(&r, &unsplit) - 12.5).abs() < 1e-9);
+    }
+}
