@@ -68,10 +68,40 @@ profile uses it for the Spark URL and key so nothing secret is committed.
 | copilot | github-copilot/claude-opus-5 | github-copilot/claude-sonnet-5 | github-copilot/claude-haiku-4.5 |
 | openrouter | openrouter/anthropic/claude-opus-5 | openrouter/anthropic/claude-sonnet-5 | openrouter/anthropic/claude-haiku-4.5 |
 | local | spark/qwen3.8-27b | spark/qwen3.8-27b | spark/qwen3.8-27b |
+| 5090 | rtx5090/qwen3.8-27b | rtx5090/qwen3.8-27b | rtx5090/qwen3.8-27b |
 
-The local profile runs one model for every role; the roster still buys
+The two local profiles run one model for every role; the roster still buys
 context isolation (each subagent starts small) even when it cannot buy a
 cheaper model. Measure it before assuming it helps there.
+
+### `local` vs `5090`
+
+Same model, same roster, different hardware. They differ in what they point
+at and what has to be true first:
+
+| | `local` (Spark) | `5090` |
+|---|---|---|
+| serving | SGLang + NVFP4 + DFlash2 | llama.cpp + Q4_K_M + MTP |
+| endpoint | `{env:SPARK_BASE_URL}`, Bearer key | `http://127.0.0.1:8080/v1`, no auth |
+| context limit | 194048 | **131072** |
+| measured, code | 51.4 tok/s | **114.8 tok/s** |
+| measured, prose | 23.9 tok/s | **102.4 tok/s** |
+| precondition | Spark reachable, `SPARK_*` set | start the server on this machine |
+
+The 5090's URL is loopback and fixed (`the server's start script` binds
+`--host 127.0.0.1 --port 8080`), so there is nothing machine-specific to
+configure and no key — llama.cpp does not authenticate. Driving it from
+another machine would mean changing that bind address too, so it is
+deliberately not an env var.
+
+**Keep `limit.context` equal to the server's `--ctx-size`.** Claiming more
+makes opencode compact too late and overflow the server's window instead of
+summarising in time. The 5090 serves 131072; the Spark 194048.
+
+The prose gap is far wider than the code gap because both rely on
+speculative decoding and acceptance collapses on prose (~1.5–2.2 tokens per
+step against 3.3–5.6 on code); only the 5090 has the bandwidth to absorb it.
+Numbers measured 2026-09-10, greedy, batch 1; see the `llm-server` repo.
 
 ## Measuring
 

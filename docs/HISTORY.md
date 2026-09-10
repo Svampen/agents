@@ -11,6 +11,55 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## OpenCode v1.1 — 2026-09-10 — a fourth profile: the RTX 5090
+
+**What changed:** added `agents/opencode/profiles/5090.jsonc` — the same
+five roles on the same Qwen3.8-27B, served by llama.cpp on this machine's
+RTX 5090 instead of SGLang on the Spark. `oc 5090` alongside
+`{copilot|local|openrouter}`.
+
+**Why:** `local` pointed only at the Spark, and the Spark is the slower
+machine for this model. Measured 2026-09-10, greedy, batch 1, same model
+both sides:
+
+| | Spark (`local`) | 5090 (`5090`) |
+|---|---|---|
+| code | 51.4 tok/s | **114.8** |
+| reasoning | 54.8 | **120.4** |
+| prose | 23.9 | **102.4** |
+
+~2.2x on code, ~4.3x on prose. The prose gap is the interesting one: both
+sides lean on speculative decoding, acceptance collapses on prose (~1.5–2.2
+tokens/step against 3.3–5.6 on code), and only the 5090 has the bandwidth
+to absorb that — so the Spark is worst exactly where an agent writes
+explanations, plans and commit messages.
+
+Qwen3.8-27B is dense, so it is bandwidth-bound, and the Spark's ~225–273
+GB/s against the 5090's ~1.8 TB/s is the whole story. The Spark's 121 GB is
+worth spending on models the 5090 cannot hold, not on this one.
+
+**Two things the profile encodes deliberately:**
+
+- `limit.context` is 131072, matching the server's `--ctx-size`. Claiming
+  more makes opencode compact too late and overflow the real window.
+- The endpoint is hardcoded loopback with no key, unlike `local`'s
+  `{env:SPARK_*}`. `the server's start script` binds `--host 127.0.0.1`, so there is
+  nothing machine-specific to configure and llama.cpp does not authenticate.
+
+`oc 5090` warns when nothing is listening on :8080, because the model must
+be loaded first (start the server) and the failure
+without it is an opaque connection error inside the TUI. It has to be
+stopped again (stop the server) before other work — it pins ~25 GB of VRAM.
+
+**Not measured yet:** no `harness-cost` numbers for this profile. The
+per-role saving that pays off on hosted providers (a cheap model for
+explore and scribe) cannot apply when one model serves every role, so what
+is left to measure is whether context isolation alone earns the delegation
+overhead — and whether a 27B follows the orchestrator prompt well enough to
+delegate sensibly at all.
+
+---
+
 ## OpenCode v1 — 2026-09-08 — same roster, three provider profiles
 
 **Roster:** orchestrator (primary) · explore · coder · scribe · reviewer,

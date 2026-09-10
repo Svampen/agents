@@ -20,8 +20,9 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
         reviewer.md      #   sonnet, read-only review with a structured report
       opencode/
         prompts/         # system prompts per role, shared by every profile
-        profiles/        # copilot.jsonc, local.jsonc, openrouter.jsonc: complete
-                         #   configs (models, tools, permissions) run via OPENCODE_CONFIG
+        profiles/        # copilot.jsonc, local.jsonc, 5090.jsonc, openrouter.jsonc:
+                         #   complete configs (models, tools, permissions) run via
+                         #   OPENCODE_CONFIG. local = Spark, 5090 = this machine.
     tools/harness-cost/  # Rust CLI: period usage reports + per-run post-mortems
                          #   for Claude Code and opencode, built on skein-harness
     docs/claude-agents.md    # the frontmatter contract as the docs state it, and the roster

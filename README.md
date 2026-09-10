@@ -40,14 +40,21 @@ Nothing to link. Each provider gets a complete profile under
 `agents/opencode/profiles/`, and the launcher points `OPENCODE_CONFIG` at
 it, merged on top of your global `~/.config/opencode/opencode.json`:
 
-    ./oc.sh copilot                 # macOS/Linux: oc.sh {copilot|local|openrouter} [opencode args]
+    ./oc.sh copilot                 # macOS/Linux: oc.sh {copilot|local|5090|openrouter} [opencode args]
     .\oc.ps1 local                  # Windows
+    .\oc.ps1 5090                   # local Qwen on a local RTX 5090
     .\oc.ps1 openrouter run "hi"    # extra args go to opencode
 
 The local profile needs `SPARK_BASE_URL` and `SPARK_API_KEY` in the
 environment; openrouter needs `OPENROUTER_API_KEY` or a one-time
 `/connect`; copilot needs a one-time `/connect`. Same five roles, same
 prompts, different models per profile (see `docs/opencode-agents.md`).
+
+`local` and `5090` are both Qwen3.8-27B — on the Spark and on this
+machine's RTX 5090 respectively. The 5090 is ~2.2x faster on code and
+~4.3x on prose, but needs its server running: start the server in the
+`llm-server` repo, then stop the server to hand the VRAM back to other work. `oc`
+warns when the endpoint is down rather than letting the TUI fail opaquely.
 
 ## Measure
 
@@ -67,7 +74,7 @@ source URL and date in the file).
 
     agents/claude/       Claude Code definitions (only agent files live here: it is what ~/.claude/agents links to)
     docs/claude-agents.md  the frontmatter contract per the docs, and the roster
-    agents/opencode/     prompts/ shared by every profile, profiles/{copilot,local,openrouter}.jsonc
+    agents/opencode/     prompts/ shared by every profile, profiles/{copilot,local,5090,openrouter}.jsonc
     docs/opencode-agents.md  the OpenCode facts (fields, merge order, providers) and the profile table
     tools/harness-cost/  the cost CLI
     docs/HISTORY.md      roster versions and measured results
