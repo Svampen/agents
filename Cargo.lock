@@ -458,7 +458,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 [[package]]
 name = "skein-harness"
 version = "0.1.0"
-source = "git+https://github.com/timeloop-vault/skein.git?branch=feat%2F253-agent-setting-row#da03994c951e0b91607bb6e96908eac4eca519f6"
+source = "git+https://github.com/timeloop-vault/skein.git?branch=main#4a07debafda5abfd43165ff6e28430fb2ec0492d"
 dependencies = [
  "rusqlite",
  "serde",
