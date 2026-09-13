@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Use proactively before declaring a change done - reviews a diff or branch for correctness bugs, missed edge cases, silent failures and drift from the repository's conventions, and returns a structured report. Read-only; may run the test suite but never edits. Delegate here with the diff scope (paths, base branch) and what "correct" means for this change.
-tools: Read, Glob, Grep, Bash, PowerShell
+tools: Read, Glob, Grep, Bash, PowerShell, mcp__plugin_skein_review__list_comments, mcp__plugin_skein_review__get_diff
 model: sonnet
 color: orange
 ---
@@ -22,6 +22,9 @@ what to act on, so rank findings and be concrete.
 4. Verify each finding before reporting it: point at the line and state
    the input or state that triggers the problem. A finding you cannot
    trigger is a question, not a finding.
+5. Inside a Skein room, `list_comments` shows the human reviewer's open
+   threads and `get_diff` the change under review. Do not repeat a
+   finding an open thread already raises; you may note that you agree.
 
 ## What to return
 

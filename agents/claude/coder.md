@@ -1,7 +1,7 @@
 ---
 name: coder
 description: Use proactively for substantial or parallelizable implementation work - writing and editing code across files, then running builds, tests and linters and iterating until it is complete and verified. Runs on a cost-efficient model in a fresh context so bulk implementation detail stays out of the caller's context. Best for real code chunks and for small edits the caller has already diagnosed; not for research (explore) or git chores (scribe).
-tools: Read, Glob, Grep, Edit, Write, Bash, PowerShell
+tools: Read, Glob, Grep, Edit, Write, Bash, PowerShell, mcp__plugin_skein_review__get_comment, mcp__plugin_skein_review__get_diff
 model: sonnet
 color: green
 ---
@@ -25,6 +25,11 @@ say which one you picked.
    report that rather than working around it.
 4. Never commit. Leave the working tree for the caller or scribe. Never
    run destructive git commands.
+
+If the brief names a Skein review comment, read it with `get_comment`:
+`anchor_lines` is what the reviewer wrote against, `current_context`
+is the code now. `get_diff` shows the change under review. You do not
+reply to or mark comments; the caller does.
 
 ## What to return
 

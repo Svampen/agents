@@ -44,7 +44,7 @@ What the docs say about main-session mode:
 |---|---|---|
 | `name` | lowercase letters and hyphens | required; no `:` and no leading `-` |
 | `description` | text | required; this is what Claude reads to decide when to delegate — lead with "Use proactively for…" |
-| `tools` | `Read, Grep, Glob, Bash, PowerShell, Edit, Write, WebFetch, WebSearch, Agent`, or `Agent(name, name)` allowlist | inherits everything if omitted |
+| `tools` | `Read, Grep, Glob, Bash, PowerShell, Edit, Write, WebFetch, WebSearch, Skill, Agent`, `Agent(name, name)`, `mcp__<server>` or full MCP tool names | inherits everything if omitted; an allowlist hides every MCP tool not listed |
 | `disallowedTools` | tool names, `mcp__<server>`, `mcp__<server>__*`, `mcp__*` | denied from the inherited pool |
 | `model` | `sonnet`, `opus`, `haiku`, `fable`, `inherit`, or a full id like `claude-opus-5` | inherits the main conversation's model if omitted |
 | `permissionMode` | `default`, `acceptEdits`, `auto`, `dontAsk`, `bypassPermissions`, `plan`, `manual` | inherits if omitted |
@@ -85,6 +85,23 @@ What the docs say about main-session mode:
 | coder | sonnet | substantial or parallel implementation, runs build/tests |
 | scribe | haiku | branches, commits, PRs; cannot edit source |
 | reviewer | sonnet | read-only review of a diff, structured report |
+
+## MCP: Skein review
+
+Plugin MCP tools are named `mcp__plugin_<plugin>_<server>__<tool>`
+(docs: code.claude.com/docs/en/mcp), so Skein's `review` server is
+`mcp__plugin_skein_review`. Tested 2026-09-13 with `claude -p
+--plugin-dir`: the server-level entry in `tools` exposes all six tools
+and calls succeed without `ToolSearch` in the list; a subagent gets the
+tools its own `tools` lists even when the main agent's list lacks them;
+outside Skein the entry resolves to nothing and the agent still starts.
+
+| Agent | Skein tools |
+|---|---|
+| orchestrator (+ variants) | all, plus `Skill` for the skein-review skill |
+| scribe | `review_status`, the gate before push/PR |
+| coder | `get_comment`, `get_diff` |
+| reviewer | `list_comments`, `get_diff` |
 
 No agent sets `maxTurns`. Per the docs, omitting it means the subagent
 runs to completion; when a cap is set and reached, the output comes

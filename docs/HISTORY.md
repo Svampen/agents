@@ -11,6 +11,27 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v3.1 — 2026-09-13 — Skein review tools per role
+
+**What changed:** added Skein's review MCP server to the `tools`
+allowlists, scoped per role. Orchestrator (and variants): the whole
+server (`mcp__plugin_skein_review`) plus `Skill`, so the skein-review
+skill can load. Scribe: `review_status` only, and it refuses to push or
+open a PR while `approved` is false. Coder: `get_comment`, `get_diff`.
+Reviewer: `list_comments`, `get_diff`. Explore and analyst: none.
+
+**Why:** every agent has a `tools` allowlist, and an allowlist hides
+every MCP tool not named in it, so no agent could see review comments
+or the sign-off gate inside a Skein room. The orchestrator prompt also
+told it to run skills without granting `Skill`. Only the orchestrator
+writes to the review; scribe re-checks the gate next to the push.
+Mechanics verified by `claude -p --plugin-dir` tests; see
+`claude-agents.md` "MCP: Skein review".
+
+**Numbers:** not measured yet; this is a capability fix, not tuning.
+
+---
+
 ## OpenCode v1.1 — 2026-09-10 — a fourth profile: the RTX 5090
 
 **What changed:** added `agents/opencode/profiles/5090.jsonc` — the same
