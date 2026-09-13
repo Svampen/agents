@@ -60,6 +60,38 @@ delegate sensibly at all.
 
 ---
 
+## v2 — 2026-09-13 — orchestrator as a complete system prompt; fable/opus variants
+
+**What changed.** The orchestrator body is now a full system prompt:
+identity, tool conventions, how to do the work, safety, how to talk to
+the user, and only then the delegation rules from v1 (unchanged in
+substance). Two stamped variants, `orchestrator-fable` (fable, effort
+xhigh) and `orchestrator-opus` (opus, effort high), come from the same
+template via `agents/src/claude/variants.toml` and `cargo run -p
+agentgen`; plain `orchestrator` keeps the session model.
+
+**Why.** The sub-agents docs say an agent run as the main session
+"replaces the default Claude Code system prompt entirely, the same way
+`--system-prompt` does". v1 was written as rules layered on top of
+defaults that are not there. Anything v1 got wrong about tool habits,
+permissions or verbosity was this, not the delegation rules. The
+variants exist because the same task can warrant a different model and
+effort, and the docs confirm `model` and `effort` in frontmatter apply
+in main-session mode (the `--model` flag still wins).
+
+**Measuring the variant choice.** `harness-cost claude run --main-on
+fable --main-on opus` prices a session's actual token mix on each model.
+On the one Opus 5 session with a subagent so far, Fable 5.1 would have
+cost about 30 % more and Sonnet 5 about 60 % less; cache reads are cheap
+on Fable but its cache writes and output are double, so the answer
+depends on the session's shape rather than on list price.
+
+**Baseline.** Still pending; v1 never ran real work (only two smoke
+sessions ran as orchestrator). The first real orchestrator sessions
+will be measured against v2.
+
+---
+
 ## OpenCode v1 — 2026-09-08 — same roster, three provider profiles
 
 **Roster:** orchestrator (primary) · explore · coder · scribe · reviewer,

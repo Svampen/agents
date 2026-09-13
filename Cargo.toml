@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["tools/harness-cost"]
+members = ["tools/harness-cost", "tools/agentgen"]
 
 [workspace.package]
 edition = "2024"

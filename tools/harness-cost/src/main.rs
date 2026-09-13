@@ -97,6 +97,10 @@ enum ClaudeCmd {
         /// (alias like `fable`/`opus`, or a model id). Default: the main session's model.
         #[arg(long, value_name = "MODEL")]
         counterfactual: Option<String>,
+        /// Price the main session's own token mix on this model instead (repeatable):
+        /// the number that decides between orchestrator variants.
+        #[arg(long, value_name = "MODEL")]
+        main_on: Vec<String>,
     },
 }
 
@@ -151,6 +155,7 @@ fn main() -> Result<()> {
                 project,
                 ran_as,
                 counterfactual,
+                main_on,
             } => claude_cmd::run(
                 &home,
                 &claude_cmd::RunArgs {
@@ -158,6 +163,7 @@ fn main() -> Result<()> {
                     project: project.as_deref(),
                     ran_as: ran_as.as_deref(),
                     counterfactual: counterfactual.as_deref(),
+                    main_on: &main_on,
                     pricing: &pricing,
                 },
             ),

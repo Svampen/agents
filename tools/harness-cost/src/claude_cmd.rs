@@ -280,6 +280,9 @@ pub struct RunArgs<'a> {
     /// agent definition (`plain` for none).
     pub ran_as: Option<&'a str>,
     pub counterfactual: Option<&'a str>,
+    /// Price the main session's own token mix as if it had run on this
+    /// model (alias or id). Repeatable.
+    pub main_on: &'a [String],
     pub pricing: &'a Pricing,
 }
 
@@ -487,6 +490,30 @@ pub fn run(home: &Path, args: &RunArgs) -> Result<()> {
     );
     if main.unknown || subs.iter().any(|n| n.unknown) {
         println!("* some calls used a model with no price and count as $0");
+    }
+
+    // Counterfactual: the main session's own token mix on another model.
+    // Cache reads dominate, and models differ most on the cache-read
+    // rate, so this is the number that decides between orchestrator
+    // variants.
+    for name in args.main_on {
+        match pricing.resolve(name) {
+            Some(key) => {
+                let cf: f64 = main
+                    .model_usage
+                    .values()
+                    .filter_map(|(_, u)| pricing.usd_claude(&key, u))
+                    .sum();
+                let delta = cf - main.usd;
+                println!(
+                    "if the main session had run on {key}: {} ({}{} vs actual)",
+                    fmt::usd(cf),
+                    if delta >= 0.0 { "+" } else { "-" },
+                    fmt::usd(delta.abs())
+                );
+            }
+            None => println!("no price for --main-on model '{name}'"),
+        }
     }
 
     // Counterfactual: what the delegated work would cost on one model.

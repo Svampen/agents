@@ -3,21 +3,40 @@
 One `.md` per agent: YAML frontmatter, then the system prompt as the body.
 Installed by junction/symlink to `~/.claude/agents/` (see `../install.*`).
 
-Verified against https://code.claude.com/docs/en/sub-agents on 2026-09-08.
+`agents/claude/` is **generated** from the templates in
+`agents/src/claude/` plus `variants.toml` by `cargo run -p agentgen`.
+Edit the templates, not the output.
+
+Verified against https://code.claude.com/docs/en/sub-agents on 2026-09-13.
 Re-check before relying on a field not listed here.
 
 ## Running the orchestrator as the main session
 
-    claude --agent orchestrator
+    claude --agent orchestrator            # session model, from /model or settings
+    claude --agent orchestrator-fable      # model: fable, effort: xhigh
+    claude --agent orchestrator-opus       # model: opus,  effort: high
 
-or set it as the default in `~/.claude/settings.json`:
+or set one as the default in `~/.claude/settings.json`:
 
     { "agent": "orchestrator" }
 
 The flag overrides the setting. The main agent cannot be switched
-mid-session; start a new session to change it. `initialPrompt` in the
-frontmatter is auto-submitted as the first turn when an agent runs as
-the main session.
+mid-session; start a new session to change it.
+
+What the docs say about main-session mode:
+
+- The body "replaces the default Claude Code system prompt entirely,
+  the same way `--system-prompt` does". CLAUDE.md files and memory
+  still load. So the orchestrator body is written as a complete system
+  prompt: tools, safety, communication, then delegation.
+- Fields that **apply**: `model` (sets the session model; the `--model`
+  flag still wins), `effort` (overrides the session effort), `tools`,
+  `permissionMode`, `initialPrompt` (auto-submitted first turn),
+  `memory`.
+- Fields **ignored** in that mode: `description`, `background`,
+  `maxTurns`, `skills`, `mcpServers`, `hooks`, `color`, `isolation`.
+- The agent name shows as `@<name>` in the startup header, so you can
+  confirm which variant is active.
 
 ## Frontmatter (per the docs)
 
@@ -57,7 +76,9 @@ the main session.
 
 | Agent | Model | Role |
 |---|---|---|
-| orchestrator | inherits (pick with `/model`: Fable or Opus) | the lead you talk to; delegates by default |
+| orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default |
+| orchestrator-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
+| orchestrator-opus | opus, effort high | same body, stamped from `variants.toml` |
 | explore | haiku | research, read-only, returns a summary |
 | coder | sonnet | substantial or parallel implementation, runs build/tests |
 | scribe | haiku | branches, commits, PRs; cannot edit source |

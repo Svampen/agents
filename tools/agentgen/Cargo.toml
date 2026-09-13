@@ -1,0 +1,11 @@
+[package]
+name = "agentgen"
+version = "0.1.0"
+description = "Stamps Claude Code agent files from templates: one body, several frontmatter variants (model, effort)."
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"

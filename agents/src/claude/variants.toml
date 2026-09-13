@@ -1,0 +1,23 @@
+# Extra Claude Code agents stamped from a template with different
+# frontmatter. `name` is the output file stem; `from` is the template
+# under this directory; `set` replaces or appends frontmatter keys.
+# Regenerate with `cargo run -p agentgen`.
+#
+# Both variants run as the main session (`claude --agent <name>`), where the
+# docs say `model` sets the session model (the --model flag still wins)
+# and `effort` overrides the session effort. Plain `orchestrator` keeps
+# the session's own model so /model and settings decide.
+
+[[variant]]
+name = "orchestrator-fable"
+from = "orchestrator"
+[variant.set]
+model = "fable"
+effort = "xhigh"
+
+[[variant]]
+name = "orchestrator-opus"
+from = "orchestrator"
+[variant.set]
+model = "opus"
+effort = "high"
