@@ -21,3 +21,12 @@ from = "orchestrator"
 [variant.set]
 model = "opus"
 effort = "high"
+
+# Analyst on Opus for the security / design questions where sonnet's
+# judgment is not enough. The orchestrator can launch it; ask for it by
+# name when the question warrants the stronger model.
+[[variant]]
+name = "analyst-opus"
+from = "analyst"
+[variant.set]
+model = "opus"

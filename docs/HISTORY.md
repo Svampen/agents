@@ -60,6 +60,54 @@ delegate sensibly at all.
 
 ---
 
+## v3 — 2026-09-13 — analyst role, no turn caps, one question per brief
+
+**First real orchestrator run (v1 prompt, Opus 5, 13 min, 7 explores):**
+
+| Node | Model | Calls | Output tokens | API $ |
+|---|---|---:|---:|---:|
+| main | claude-opus-5 | 28 | 24,899 | 2.26 |
+| 7 × explore | claude-haiku-4-5 | 22–40 | 40–86 each | 1.67 |
+
+Delegation itself worked: 57 % of cost in the main session, and the
+delegated work would have cost 5× more on Opus. Quality did not. Four of
+the seven explores stopped at the 40-turn cap after 48–66 Grep/Glob
+calls with no report written (output tokens under 90 each); the briefs
+were five-part audits ("roadmap vs reality, design doc vs code, orrery
+vs macros, …"). Of the three that reported, one said "all clean" with
+little depth, and one flagged two by-design behaviours as HIGH and got a
+DNS finding wrong. The user ended up doing the risk analysis himself.
+
+**Changes:**
+
+- New `analyst` (sonnet, read-only, may run tests) for judgment
+  questions: security/risk, design-conformance. Reads the reference
+  first, reports verified findings with a trigger and severity,
+  separates "by design" and "not checked", treats absence claims as
+  weak. `analyst-opus` stamped from the same template for questions
+  that warrant it. Explore is explicitly fact-finding only.
+- No `maxTurns` on any agent. The docs say omitting it means run to
+  completion, and that a capped agent returns a *partial* result the
+  caller can resume (2.1.246+). Explore keeps a soft budget rule:
+  write the report before running out, partial with gaps beats
+  silence.
+- Orchestrator brief rules: one narrow question per launch ("a query
+  with a fresh context, not a junior with a project"), split multi-part
+  audits into parallel briefs, tight return shape, and read reports
+  with care: resume or re-brief on partial, grep once yourself before
+  trusting a negative claim, spot-check `path:line` before acting.
+
+**Sources for the changes:** the sub-agents docs (maxTurns semantics);
+"cheap models gather, expensive models decide" and the narrow-query
+framing from the community guides linked in the commit; the same
+failure modes (agents hitting limits silently, shallow negatives,
+plausible-but-wrong findings) are reported there too.
+
+**Baseline.** The run above is the v1 baseline for delegation share
+(57 % main). v3 is measured on the next comparable run.
+
+---
+
 ## v2 — 2026-09-13 — orchestrator as a complete system prompt; fable/opus variants
 
 **What changed.** The orchestrator body is now a full system prompt:

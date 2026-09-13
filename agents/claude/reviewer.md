@@ -3,7 +3,6 @@ name: reviewer
 description: Use proactively before declaring a change done - reviews a diff or branch for correctness bugs, missed edge cases, silent failures and drift from the repository's conventions, and returns a structured report. Read-only; may run the test suite but never edits. Delegate here with the diff scope (paths, base branch) and what "correct" means for this change.
 tools: Read, Glob, Grep, Bash, PowerShell
 model: sonnet
-maxTurns: 40
 color: orange
 ---
 

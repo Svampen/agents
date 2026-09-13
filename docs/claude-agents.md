@@ -79,10 +79,18 @@ What the docs say about main-session mode:
 | orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default |
 | orchestrator-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
 | orchestrator-opus | opus, effort high | same body, stamped from `variants.toml` |
-| explore | haiku | research, read-only, returns a summary |
+| explore | haiku | fact-finding, one narrow question, read-only, short summary |
+| analyst | sonnet | judgment: risk, security, design-conformance; read-only, may run tests |
+| analyst-opus | opus | same body, stamped from `variants.toml`, for questions that warrant it |
 | coder | sonnet | substantial or parallel implementation, runs build/tests |
 | scribe | haiku | branches, commits, PRs; cannot edit source |
 | reviewer | sonnet | read-only review of a diff, structured report |
+
+No agent sets `maxTurns`. Per the docs, omitting it means the subagent
+runs to completion; when a cap is set and reached, the output comes
+back marked partial and Claude can message the agent to continue
+(2.1.246+). v1 capped explore at 40 and four of seven audits died
+mid-search with no report; see `HISTORY.md` v3.
 
 Why the split: every turn re-reads the whole accumulated context, so the
 dominant cost is cached input on the most expensive model. Subagents run
