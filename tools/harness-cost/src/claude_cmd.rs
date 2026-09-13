@@ -106,14 +106,30 @@ pub struct ReportArgs<'a> {
     pub window: Window,
     pub by: &'a str,
     pub project: Option<&'a str>,
+    /// Keep only sessions that ran as this agent definition; `plain`
+    /// keeps sessions with no agent setting.
+    pub ran_as: Option<&'a str>,
     pub pricing: &'a Pricing,
+}
+
+/// Label for the agent definition a session ran as.
+const PLAIN: &str = "plain";
+
+fn ran_as_label(agent_setting: Option<&str>) -> &str {
+    agent_setting.filter(|s| !s.is_empty()).unwrap_or(PLAIN)
+}
+
+fn ran_as_matches(filter: Option<&str>, agent_setting: Option<&str>) -> bool {
+    filter.is_none_or(|f| f.eq_ignore_ascii_case(ran_as_label(agent_setting)))
 }
 
 pub fn report(home: &Path, args: &ReportArgs) -> Result<()> {
     let by: Vec<&str> = args.by.split(',').map(str::trim).collect();
     for k in &by {
-        if !["model", "day", "project", "session", "agent"].contains(k) {
-            bail!("--by must be a comma list of model|day|project|session|agent (got '{k}')");
+        if !["model", "day", "project", "session", "agent", "ran-as"].contains(k) {
+            bail!(
+                "--by must be a comma list of model|day|project|session|agent|ran-as (got '{k}')"
+            );
         }
     }
 
@@ -152,10 +168,15 @@ pub fn report(home: &Path, args: &ReportArgs) -> Result<()> {
         if in_window.is_empty() {
             continue;
         }
+        let summary = claude::rows(&session.path)
+            .map(claude::summarize)
+            .unwrap_or_default();
+        if !ran_as_matches(args.ran_as, summary.agent_setting.as_deref()) {
+            continue;
+        }
+        let ran_as = ran_as_label(summary.agent_setting.as_deref()).to_owned();
         sessions_seen += 1;
-        if let Ok(rows) = claude::rows(&session.path)
-            && let Some(cs) = claude::summarize(rows).cost_state
-        {
+        if let Some(cs) = &summary.cost_state {
             claude_reported += cs.total_cost_usd;
         }
         for c in in_window {
@@ -170,6 +191,7 @@ pub fn report(home: &Path, args: &ReportArgs) -> Result<()> {
                     "day" => c.ts.map(fmt::local_day).unwrap_or_else(|| "?".into()),
                     "project" => project.clone(),
                     "session" => c.session_id[..8.min(c.session_id.len())].to_owned(),
+                    "ran-as" => ran_as.clone(),
                     _ => c.agent.clone(),
                 })
                 .collect();
@@ -183,10 +205,13 @@ pub fn report(home: &Path, args: &ReportArgs) -> Result<()> {
     }
 
     println!(
-        "Claude Code usage — {}{}   grouped by {}",
+        "Claude Code usage — {}{}{}   grouped by {}",
         args.window.label,
         args.project
             .map(|p| format!(", project ~ {p}"))
+            .unwrap_or_default(),
+        args.ran_as
+            .map(|a| format!(", ran as {a}"))
             .unwrap_or_default(),
         by.join(", ")
     );
@@ -251,6 +276,9 @@ fn bucket_row(name: &str, b: &Bucket) -> Vec<String> {
 pub struct RunArgs<'a> {
     pub session: Option<&'a str>,
     pub project: Option<&'a str>,
+    /// When picking the latest session, require it to have run as this
+    /// agent definition (`plain` for none).
+    pub ran_as: Option<&'a str>,
     pub counterfactual: Option<&'a str>,
     pub pricing: &'a Pricing,
 }
@@ -323,12 +351,23 @@ fn pick_session(home: &Path, args: &RunArgs) -> Result<SessionFile> {
         let Ok(m) = std::fs::metadata(&s.path).and_then(|m| m.modified()) else {
             continue;
         };
-        if best.as_ref().is_none_or(|(t, _)| m > *t) {
-            best = Some((m, s));
+        if best.as_ref().is_some_and(|(t, _)| m <= *t) {
+            continue;
         }
+        // Only parse the transcript when a --ran-as filter needs it.
+        if args.ran_as.is_some() {
+            let setting = claude::rows(&s.path)
+                .map(claude::summarize)
+                .unwrap_or_default()
+                .agent_setting;
+            if !ran_as_matches(args.ran_as, setting.as_deref()) {
+                continue;
+            }
+        }
+        best = Some((m, s));
     }
     best.map(|(_, s)| s)
-        .context("no Claude sessions found (or none matching --project)")
+        .context("no Claude sessions found (or none matching --project / --ran-as)")
 }
 
 pub fn run(home: &Path, args: &RunArgs) -> Result<()> {
@@ -364,6 +403,7 @@ pub fn run(home: &Path, args: &RunArgs) -> Result<()> {
     if let Some(cwd) = &summary.cwd {
         println!("cwd: {cwd}");
     }
+    println!("ran as: {}", ran_as_label(summary.agent_setting.as_deref()));
     if let (Some(f), Some(l)) = (summary.first_timestamp_ms, summary.last_timestamp_ms) {
         println!(
             "span: {} → {}  ({})",

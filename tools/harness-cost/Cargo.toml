@@ -7,7 +7,8 @@ license.workspace = true
 
 [dependencies]
 # All store reading (paths, JSONL rows, opencode db) lives in Skein's crate.
-skein-harness = { git = "https://github.com/timeloop-vault/skein.git", branch = "main" }
+# TODO(#253 merge): flip back to branch = "main" once timeloop-vault/skein#254 lands.
+skein-harness = { git = "https://github.com/timeloop-vault/skein.git", branch = "feat/253-agent-setting-row" }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 jiff = "0.2"

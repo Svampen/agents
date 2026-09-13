@@ -60,7 +60,9 @@ warns when the endpoint is down rather than letting the TUI fail opaquely.
 
     cargo run -p harness-cost -- claude report               # this month, by model
     cargo run -p harness-cost -- claude report --days 7 --by agent
+    cargo run -p harness-cost -- claude report --days 7 --by ran-as    # orchestrator sessions vs plain
     cargo run -p harness-cost -- claude run --latest         # delegation tree of the last session
+    cargo run -p harness-cost -- claude run --ran-as orchestrator      # latest orchestrator session
     cargo run -p harness-cost -- claude run 5da7fd95 --counterfactual fable
     cargo run -p harness-cost -- opencode report --days 7 --by agent
     cargo run -p harness-cost -- opencode run --latest

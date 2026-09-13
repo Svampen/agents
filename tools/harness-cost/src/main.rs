@@ -76,9 +76,12 @@ enum ClaudeCmd {
     Report {
         #[command(flatten)]
         period: Period,
-        /// Grouping: model | day | project | session | agent, comma-separated for nesting.
+        /// Grouping: model | day | project | session | agent | ran-as, comma-separated for nesting.
         #[arg(long, default_value = "model")]
         by: String,
+        /// Only sessions that ran as this agent definition (e.g. `orchestrator`); `plain` for none.
+        #[arg(long, value_name = "AGENT")]
+        ran_as: Option<String>,
     },
     /// Post-mortem of one session: main transcript plus every subagent.
     Run {
@@ -87,6 +90,9 @@ enum ClaudeCmd {
         /// Restrict the default pick to project dirs containing this text.
         #[arg(long, value_name = "SUBSTR")]
         project: Option<String>,
+        /// Restrict the default pick to sessions that ran as this agent definition; `plain` for none.
+        #[arg(long, value_name = "AGENT")]
+        ran_as: Option<String>,
         /// Price the delegated work as if it had run on this model
         /// (alias like `fable`/`opus`, or a model id). Default: the main session's model.
         #[arg(long, value_name = "MODEL")]
@@ -130,24 +136,27 @@ fn main() -> Result<()> {
 
     match cli.harness {
         Harness::Claude { cmd } => match cmd {
-            ClaudeCmd::Report { period, by } => claude_cmd::report(
+            ClaudeCmd::Report { period, by, ran_as } => claude_cmd::report(
                 &home,
                 &claude_cmd::ReportArgs {
                     window: period.window()?,
                     by: &by,
                     project: period.project.as_deref(),
+                    ran_as: ran_as.as_deref(),
                     pricing: &pricing,
                 },
             ),
             ClaudeCmd::Run {
                 session,
                 project,
+                ran_as,
                 counterfactual,
             } => claude_cmd::run(
                 &home,
                 &claude_cmd::RunArgs {
                     session: session.as_deref(),
                     project: project.as_deref(),
+                    ran_as: ran_as.as_deref(),
                     counterfactual: counterfactual.as_deref(),
                     pricing: &pricing,
                 },
