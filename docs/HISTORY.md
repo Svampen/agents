@@ -11,6 +11,28 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v3.7 — 2026-09-15 — orchestrator never sends secrets to Hindsight
+
+**What changed:** split the Hindsight Retain paragraph's secrets
+exclusion out into its own short paragraph, with the reason and scope
+spelled out: no passwords, API keys, tokens, private keys, or
+connection strings/URLs with embedded credentials, even incidentally;
+the rest of the fact (hosts, plain URLs, ports, usernames, paths) is
+still retained as usual; record where a secret lives instead of its
+value; if the fact can't be
+stated without the secret, don't retain it. The Retain paragraph itself
+now only excludes transient task state and project-internal how-to.
+
+**Why:** the Hindsight server stores the full text sent to `retain`
+verbatim; its extraction model is told not to turn secrets into facts,
+but that only keeps them out of the extracted facts, not out of the
+stored raw text. The prompt was the only guard, and it was a half-clause
+bundled with unrelated exclusions.
+
+**Numbers:** none. Safety rule, not a cost change.
+
+---
+
 ## v3.6 — 2026-09-15 — coder verifies and searches without waste
 
 **What changed:** two new rules in the coder's "How to work". Iterate

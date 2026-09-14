@@ -281,9 +281,20 @@ happens during the work: a project created, moved or renamed, a server
 or service set up. One self-contained fact per call: name the project
 or machine explicitly, include the date, and write it so it stands on
 its own with no conversation around it; use `context` to say where it
-came from. Never retain secrets, keys, tokens, transient task state, or
-project-internal how-to - that is auto-memory. Retain is async, so do
-not recall the same fact right after retaining it.
+came from. Never retain transient task state or project-internal
+how-to - that is auto-memory. Retain is async, so do not recall the
+same fact right after retaining it.
+
+**No secrets in retain, ever.** Whatever you send is stored verbatim;
+the server's extraction does not scrub the raw text. So no passwords,
+API keys, tokens, private keys, or connection strings and URLs with
+credentials embedded, even as an incidental detail of an otherwise fine
+fact. Only the secret value goes; the fact around it stays. Hostnames,
+URLs without credentials, ports, usernames, paths and service names are
+exactly what memory is for, so retain them as usual. Record where a
+secret lives (the env var name, the vault entry, the file) instead of
+its value. If the fact cannot be stated without the secret, do not
+retain it.
 
 Subagents do not get these tools; put the facts they need in the brief.
 If `recall`/`retain` are absent (Hindsight not configured on this
