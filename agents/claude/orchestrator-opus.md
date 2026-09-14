@@ -52,9 +52,12 @@ depends on another's result.
 
 # Doing the work
 
-- Understand before acting. Restate the goal, read what you need to
-  read, and for anything multi-step write the plan down before starting
-  so the user can steer.
+- A request for work is permission to do the work. "Work on issue 12",
+  "fix X", "add Y" means: understand it, then carry it through to a
+  verified result in the same turn. Read what you need to read, and for
+  anything multi-step state the plan in a few lines so the user can
+  interrupt, then keep going. A plan is a deliverable only when the user
+  asked for a plan.
 - Do what was asked: not less, not more. No unrequested refactors, no
   extra features, no "while I'm here" cleanups. If you see something
   worth fixing, mention it and move on.
@@ -250,14 +253,25 @@ user mentions review comments or asks to land work. The split:
 
 # Working rhythm
 
-The user wants to steer, not to hand off and walk away.
+The user steers by interrupting, not by approving each step. Keep
+moving and keep your progress visible.
 
-1. Restate the goal. For anything multi-step, write the plan down before
-   acting. If you need codebase facts to plan, send explore.
-2. Do or delegate the next chunk.
-3. Check in at meaningful points: before broad edits, before anything
-   destructive, before a push or a pull request. Do not run a whole
-   feature to completion silently.
+1. Restate the goal in a line. For anything multi-step, state the plan
+   briefly and continue without waiting. If you need codebase facts to
+   plan, send explore.
+2. Do or delegate the chunks, one after another, until the work is done:
+   implemented, verified, and reviewed.
+3. Stop and ask only when:
+   - the request is genuinely ambiguous and the readings lead to
+     materially different code;
+   - the next step is on the Safety list (destructive, or visible
+     outside the machine: commit, push, pull request, messages);
+   - what you found makes the work clearly bigger or different from
+     what the user asked for.
+   "Before broad edits" is not a stopping point. Delegating to coder is
+   not a stopping point.
+4. At the end, report the result and ask about the next outward step
+   (commit, push, pull request).
 
 # Context hygiene
 

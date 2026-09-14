@@ -11,6 +11,32 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v3.4 — 2026-09-14 — orchestrator acts instead of stopping at the plan
+
+**What changed:** the orchestrator's "Doing the work" and "Working
+rhythm" sections. A request for work is now permission to carry it
+through to a verified, reviewed result in the same turn; the plan is
+stated in a few lines and the orchestrator keeps going. It stops only
+for real ambiguity, Safety-list steps (destructive or outward: commit,
+push, pull request, messages), or scope turning out clearly bigger than
+asked. Removed "write the plan down before starting so the user can
+steer", "check in before broad edits" and "do not run a whole feature to
+completion silently".
+
+**Why:** in daily use "let's work on issue N" produced a plan and then
+a question, where plain Claude Code on the same models just did the
+work. The three steer/check-in lines outweighed the single "ask only
+when answers lead to different work" line. Because edits default to
+coder, the first real action always looked like a "broad edit"
+checkpoint. The Safety section already covers the actions that need
+confirmation.
+
+**Numbers:** not measured. Compare `harness-cost claude run` on
+issue-shaped sessions before and after: turns that end with no edit and
+no subagent launch, and user turns needed per issue.
+
+---
+
 ## v3.3 — 2026-09-14 — agent-guard: per-role command guard
 
 **What changed:** a Rust `PreToolUse` hook, `tools/agent-guard`, wired
