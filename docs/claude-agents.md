@@ -85,6 +85,8 @@ What the docs say about main-session mode:
 | coder | sonnet | substantial or parallel implementation, runs build/tests |
 | scribe | haiku | branches, commits, PRs; cannot edit source |
 | reviewer | sonnet | read-only review of a diff, structured report |
+| researcher | sonnet | facts outside the repo (docs, releases, models, upstream issues); read-only, sourced answer |
+| operator | sonnet | live tests, benchmarks, downloads, deploys; scratchpad scripts, no tracked edits, restores state |
 
 ## MCP: Skein review
 

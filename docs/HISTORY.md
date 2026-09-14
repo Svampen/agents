@@ -11,6 +11,44 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v3.2 — 2026-09-14 — operator and researcher
+
+**What changed:** two new sonnet subagents. `operator` runs things on
+real machines (live tests, benchmarks, downloads, deploys): scratchpad
+scripts only, no tracked edits, records and restores state, never ends
+its turn while work is pending, returns a results table. `researcher`
+answers questions from outside the repo (docs, releases, Hugging Face,
+GitHub) with WebSearch, WebFetch and `curl`/`gh api`, ranks primary
+sources first and marks each fact verified or claimed. The orchestrator
+routes by deliverable: a diff to coder, a measurement or working state
+to operator, an outside fact to researcher. Descriptions of coder,
+analyst and explore point at the new roles.
+
+**Why:** briefs from 2026-09-05..14 (52 launches, `harness-cost` plus
+the subagent transcripts). Of 14 coder launches, 8 were edits (about 16
+min in total) and 6 were live tests, downloads and deploys (about 58 min).
+Those six re-typed the same rules in every brief (scratchpad, no
+tracked edits, restore the server, results table), polled with
+hand-rolled `sleep` loops, and one Spark deploy-and-test returned
+"Still doing torch.compile... continue waiting" as its whole report
+because it ended its turn on a background job. Four of six analyst
+launches were web research (HF API, GitHub search) with no WebSearch.
+
+**Researcher model:** sonnet, not haiku. Anthropic's research-system
+write-up found a model upgrade beat doubling the token budget
+("upgrading to Claude Sonnet 4 is a larger performance gain than
+doubling the token budget on Claude Sonnet 3.7") and that weak agents
+favour SEO farms over primary sources; its current measured
+coordinator/worker examples use Sonnet 5 workers. Sonnet 5 is $2/$10
+per MTok against Haiku 4.5's $1/$5. Sources: anthropic.com/engineering/
+multi-agent-research-system, platform.claude.com/docs/en/about-claude/
+models/choosing-a-model and .../optimizing-for-cost-and-intelligence.
+
+**Numbers:** not measured yet. Next check: operator launches return a
+report every time, and coder minutes drop to edits only.
+
+---
+
 ## v3.1 — 2026-09-13 — Skein review tools per role
 
 **What changed:** added Skein's review MCP server to the `tools`

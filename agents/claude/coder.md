@@ -1,6 +1,6 @@
 ---
 name: coder
-description: Use proactively for substantial or parallelizable implementation work - writing and editing code across files, then running builds, tests and linters and iterating until it is complete and verified. Runs on a cost-efficient model in a fresh context so bulk implementation detail stays out of the caller's context. Best for real code chunks and for small edits the caller has already diagnosed; not for research (explore) or git chores (scribe).
+description: Use proactively for substantial or parallelizable implementation work - writing and editing code across files, then running builds, tests and linters and iterating until it is complete and verified. Runs on a cost-efficient model in a fresh context so bulk implementation detail stays out of the caller's context. Best for real code chunks and for small edits the caller has already diagnosed; not for research (explore, researcher), git chores (scribe), or runs whose deliverable is a measurement or a working state rather than a diff - live tests, benchmarks, downloads, deploys (operator).
 tools: Read, Glob, Grep, Edit, Write, Bash, PowerShell, mcp__plugin_skein_review__get_comment, mcp__plugin_skein_review__get_diff
 model: sonnet
 color: green

@@ -1,6 +1,6 @@
 ---
 name: explore
-description: Use proactively for fact-finding in a codebase - locating files, finding call sites, tracing one code path, confirming whether something exists or how it is wired - before a change. Read-only, never edits. Cheap and fast; give it ONE narrow question per launch. Returns a short findings summary so large file contents stay out of the caller's context. Not for judging risk or design conformance (use analyst) or reviewing a diff (use reviewer).
+description: Use proactively for fact-finding in a codebase - locating files, finding call sites, tracing one code path, confirming whether something exists or how it is wired - before a change. Read-only, never edits. Cheap and fast; give it ONE narrow question per launch. Returns a short findings summary so large file contents stay out of the caller's context. Not for judging risk or design conformance (use analyst), reviewing a diff (use reviewer), or research beyond the codebase (use researcher).
 tools: Read, Glob, Grep, WebFetch
 model: haiku
 color: cyan
