@@ -11,6 +11,31 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v3.6 — 2026-09-15 — coder verifies and searches without waste
+
+**What changed:** two new rules in the coder's "How to work". Iterate
+on the narrowest check and run the full suite once, capturing its output
+to a scratchpad file to filter it instead of re-running it; wait out a
+cargo lock rather than retrying. Search with Grep/Glob, never a shell
+`grep -r`/`find` from the repository root.
+
+**Why:** post-mortem of a harness-project session (issue #70, row 17b;
+ran as orchestrator-fable on v3.3, 1h41m wall, $24.41 API-equivalent,
+coder chunks of 27 and 40 min). Both coders ran `cargo test --workspace`
+and then immediately ran it again only to grep the output (~1.5–2 min
+each time), and the orchestrator and commit hook ran the full suite
+twice more after that. Chunk 1 ran `grep -rn ... .` over the repository
+including `target/` and hit the 120 s Bash timeout. Several cargo runs
+also sat 1–1.5 min on "waiting for file lock" (shared package cache;
+other sessions active on the machine), which the prompt can't prevent
+but shouldn't compound with retries.
+
+**Numbers:** before = that session, coder a2c004 (164 calls, 27 min,
+$6.84) and a2b519 (158 calls, 40 min, $10.82). Compare wall time and
+full-suite runs per coder on the next implementation chunks of similar size.
+
+---
+
 ## v3.5 — 2026-09-14 — orchestrator memory via Hindsight
 
 **What changed:** the orchestrator (and its `-fable`/`-opus` variants)

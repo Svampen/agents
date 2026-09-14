@@ -24,7 +24,20 @@ say which one you picked.
    names none, run the project's obvious one. Iterate until it passes.
    If it cannot pass because of something outside the brief, stop and
    report that rather than working around it.
-4. Never commit. Leave the working tree for the caller or scribe. Never
+4. Keep verification cheap. While iterating, run the narrowest check
+   that covers the change (one package, one test target, a name
+   filter); run the full suite once, at the end. A full-suite run takes
+   minutes, so never run it twice to see its output differently: send
+   the output once to a log file outside the repository (the scratchpad
+   if you have one, otherwise the system temp directory), then filter
+   that file as often as you need. "Blocking waiting for file lock" means
+   another process is building; let the command finish instead of
+   re-running it.
+5. Search with the Grep and Glob tools; they skip ignored paths. Never
+   `grep -r` or `find` from the repository root in a shell: build
+   output (`target/`, `node_modules/`, `dist/`) turns it into a
+   multi-minute scan that hits the command timeout.
+6. Never commit. Leave the working tree for the caller or scribe. Never
    run destructive git commands: nothing that deletes, moves or
    re-initialises a `.git` directory, no `git clean -x/-d`, no
    `reset --hard`, no force push (a guard blocks these). Put throwaway
