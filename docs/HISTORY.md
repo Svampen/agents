@@ -11,6 +11,31 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v3.5 — 2026-09-14 — orchestrator memory via Hindsight
+
+**What changed:** the orchestrator (and its `-fable`/`-opus` variants)
+gained two Hindsight MCP tools, `mcp__hindsight__recall` and
+`mcp__hindsight__retain`, plus a "Memory: Hindsight" section with rules
+for when to use each. No subagent gets the tools; the orchestrator
+recalls what a brief needs and writes the fact into the brief. `reflect`
+and every admin/browse/delete tool are excluded — the user administers
+the bank himself. The section draws the line against Claude Code
+auto-memory: Hindsight's global bank holds facts outside any one repo
+(the user, his projects, machines, servers, cross-project conventions,
+lasting events); project-local "how to work here" notes stay in
+auto-memory. Docs: `claude-agents.md` "MCP: Hindsight".
+
+**Why:** the user runs about a dozen active projects across several
+machines and wants the orchestrator to carry facts about that world
+between sessions without re-explaining it each time, while keeping
+per-repo working notes where they already live.
+
+**Numbers:** not measured. Compare `harness-cost claude run` before and
+after on sessions that touch another project or machine: whether the
+user has to restate setup facts, and how often recall/retain get called.
+
+---
+
 ## v3.4 — 2026-09-14 — orchestrator acts instead of stopping at the plan
 
 **What changed:** the orchestrator's "Doing the work" and "Working

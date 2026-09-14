@@ -105,6 +105,48 @@ outside Skein the entry resolves to nothing and the agent still starts.
 | coder | `get_comment`, `get_diff` |
 | reviewer | `list_comments`, `get_diff` |
 
+## MCP: Hindsight
+
+Hindsight is a self-hosted agent memory server, configured as a
+user-scope MCP server named `hindsight`. Its endpoint is scoped to one
+bank ("global"), shaped `/mcp/<bank>/` with no bank id in any tool
+call, so its tools are `mcp__hindsight__recall` and
+`mcp__hindsight__retain`. Verified against
+hindsight.vectorize.io/developer/mcp-server on 2026-09-14: the server
+exposes 36 tools total (recall, reflect, retain, sync_retain, plus
+mental-model/directive/memory/document/operation/bank/knowledge-base
+admin tools, 9 of them destructive); retain runs a server-side LLM
+extraction and is async, a few seconds before a fact is recallable;
+recall is a search with a 4096-token default budget.
+
+| Agent | Hindsight tools |
+|---|---|
+| orchestrator (+ variants) | `recall`, `retain` |
+| explore | none |
+| analyst (+ opus) | none |
+| coder | none |
+| scribe | none |
+| reviewer | none |
+| researcher | none |
+| operator | none |
+
+- Only the orchestrator carries the tools; subagents start blank each
+  run, so the orchestrator recalls what a brief needs and writes the
+  fact into the brief rather than handing a subagent its own memory.
+- `reflect` is excluded: it is server-side LLM synthesis the
+  orchestrator can already do itself over recalled facts, at the cost
+  of another model call.
+- Every admin/browse/delete tool is excluded: the user administers the
+  bank himself; an agent with write access to mental models or
+  knowledge bases is more surface than the orchestrator's job needs.
+- The global bank is for facts outside any one repo (the user, his
+  projects, machines, servers, cross-project conventions, lasting
+  events); project-local "how to work here" notes stay in Claude Code
+  auto-memory, which the orchestrator already has by default.
+- Retain triggers a server-side LLM extraction and is only eventually
+  consistent, so the prompt tells the orchestrator to write one
+  self-contained fact per call and not recall right after retaining.
+
 ## Command guard: agent-guard
 
 Every agent with a shell tool has a frontmatter `PreToolUse` hook that
