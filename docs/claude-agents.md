@@ -117,7 +117,16 @@ exposes 36 tools total (recall, reflect, retain, sync_retain, plus
 mental-model/directive/memory/document/operation/bank/knowledge-base
 admin tools, 9 of them destructive); retain runs a server-side LLM
 extraction and is async, a few seconds before a fact is recallable;
-recall is a search with a 4096-token default budget.
+recall is a search with a 4096-token default budget. Verified against
+hindsight.vectorize.io/developer/mcp-server and
+hindsight.vectorize.io/developer/api/recall on 2026-09-15: `retain`
+accepts `tags` (a list of strings); `recall` accepts `tags`,
+`tags_match` and `tag_groups`, with `tags_match` modes `any` (default;
+at least one matching tag, plus untagged memories), `all` (every tag,
+plus untagged), `any_strict` / `all_strict` (same but untagged
+excluded), and `exact` (tag set equals the filter); the MCP bank is
+resolved from the URL path `/mcp/<bank>/`, then an `X-Bank-Id` header,
+then the `HINDSIGHT_MCP_BANK_ID` env var.
 
 | Agent | Hindsight tools |
 |---|---|

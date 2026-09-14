@@ -11,6 +11,36 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v3.8 — 2026-09-15 — orchestrator keeps project facts in Hindsight too
+
+**What changed:** the Hindsight Memory section now covers project facts
+as well as global ones, in the same `global` bank, marked with a
+`project:<name>` tag (`<name>` from the `origin` remote's last path
+segment, or the main worktree's directory name when there is no
+remote). Recall gained a start-of-work step: recall once with
+`tags: ["project:<name>"]` and `tags_match: "any"` so the project's
+tagged facts and untagged global facts both come back; `any_strict`
+when only the project's own facts are wanted. Retain gained guidance on
+what project facts are worth tagging and sending (decisions and their
+reasons, context not derivable from the code or git history, where the
+project's things live, status changes) versus what stays in auto-memory
+only (project-internal how-to). The secrets rule and the subagent
+paragraph carry over unchanged in substance, updated to say they apply
+to project facts too.
+
+**Why:** Claude Code auto-memory is shared across a repo's worktrees but
+is machine-local and never reaches a subagent, so a project fact learned
+on one machine did not travel to another, and no subagent brief could
+include it without the orchestrator copying it in by hand. A tagged
+Hindsight fact does both. Considered a bank per project instead of tags
+in one bank; rejected it - it needs per-repo MCP config, duplicate tool
+names across projects, and no single recall that mixes a project's facts
+with global ones.
+
+**Numbers:** not yet measured.
+
+---
+
 ## v3.7 — 2026-09-15 — orchestrator never sends secrets to Hindsight
 
 **What changed:** split the Hindsight Retain paragraph's secrets
