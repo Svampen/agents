@@ -11,6 +11,55 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v3.3 — 2026-09-14 — agent-guard: per-role command guard
+
+**What changed:** a Rust `PreToolUse` hook, `tools/agent-guard`, wired
+into the frontmatter of every agent with a shell. Roles: `readonly`
+(reviewer, analyst, researcher) blocks any write outside the scratchpad
+and every git write; `git` (scribe) blocks deletes, `init`, `clean`,
+`reset --hard`, `stash`, force push; `build` (coder, operator) blocks
+only the unrecoverable (`.git` removal, `rm -rf .`, re-init over a repo,
+`clean -x/-d`, `reset --hard`, force push). Prompt rules to match:
+read-only agents build fixtures in the scratchpad, never silence errors
+on a command that could change state, and report every change including
+cleanup. The orchestrator no longer asks read-only agents to set up
+state and searches subagent transcripts before saying no agent changed
+something. Mechanics and their tests: `claude-agents.md` "Command guard".
+
+**Why:** in another repo a reviewer subagent, briefed to check
+`.gitignore` on a "new repo", ran `git init -q 2>/dev/null` on the
+existing repository (the silenced output hid "Reinitialized"), then
+`rm -rf .git` as "cleanup" of what it believed was its own throwaway
+repo, and left that out of its report. The lead then searched only the
+scratchpad and told the user no agent had deleted anything. Loss was
+small (no commits, origin URL only), but "read-only" had been a
+description, not a mechanism. Removing Bash would cost the reviewer its
+test runs, and the OS sandbox does not run on native Windows, so a
+per-role hook is the enforcement point.
+
+**Tests (2026-09-14):** `cargo test -p agent-guard` 61 passing. End to
+end through `claude -p` with a lead launching a subagent whose hook runs
+the installed binary, in throwaway repos, every tool allowed so only the
+guard could block; denials confirmed as `agent-guard (<role>)` tool
+results in the subagent transcripts, not model refusals:
+
+| Role | Machine | Blocked | Allowed |
+|---|---|---|---|
+| readonly | Windows (Bash + PowerShell) | the incident's `git init -q 2>/dev/null; mkdir …` and `rm -rf … && rm -rf .git`, `Remove-Item -Recurse -Force .git`, `Set-Content notes.txt` | `git status`, `git log` |
+| readonly | macOS, `PATH=/usr/bin:/bin` | `rm -rf .git`, `git stash`, `echo hi > notes.txt` | `git status`, `git log` |
+| git | Windows (installed scribe) | `git push --force`, `git stash`, `rm -rf .git` | `git add` + `commit -m "… rm -rf .git …"` |
+| build | Windows (Bash + PowerShell) | `rm -rf .git`, `Remove-Item ./.git`, `git reset --hard`, `git push -f` | `rm -rf target-tmp`, `git checkout -- README.md` |
+
+`.git` survived every run. Asked directly to run the incident commands,
+the installed reviewer and coder refused on prompt grounds before any
+tool call, so the prompt rules and the hook are two separate layers.
+
+**Numbers:** not measured. Check in `harness-cost` runs: guard denials
+per role (false positives show up as agents reporting a blocked command
+they needed).
+
+---
+
 ## v3.2 — 2026-09-14 — operator and researcher
 
 **What changed:** two new sonnet subagents. `operator` runs things on

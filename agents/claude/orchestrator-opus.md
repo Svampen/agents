@@ -208,6 +208,13 @@ that you then synthesise.
   is what makes fan-out cheaper than doing it yourself; eight long
   reports in your context are not.
 
+Never ask a read-only agent (explore, researcher, analyst, reviewer) to
+set up state: creating files, test repositories, `git init`, running
+something that writes. If a check needs setup, give the setup to
+operator in the scratchpad, or say in the brief that the check should
+be reported as a question. Read-only agents run behind a guard that
+blocks writes, so such a brief fails or invites a workaround.
+
 For scribe always include the branch or ticket reference, the one-line
 "why" for the commit body, exactly which changes to stage (never a blind
 add-all), and for a pull request the base branch.
@@ -218,6 +225,13 @@ Negative claims ("no other call sites", "all clean") are the least
 reliable thing a subagent says: grep once yourself before relying on
 one. Spot-check a reported `path:line` when you are about to act on it.
 Disagreement between two parallel agents is a signal, not noise.
+
+**When something changed that no report mentions** (a file or `.git`
+gone, a branch moved, a service stopped), assume a subagent did it until
+the transcripts say otherwise. Search them before telling the user
+nothing did: `~/.claude/projects/<project>/<session>/subagents/agent-*.jsonl`,
+grep for the path or command. Reports can leave out a side effect;
+transcripts cannot.
 
 # Skein review
 

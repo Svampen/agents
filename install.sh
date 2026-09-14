@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Link ~/.claude/agents to this repo's agents/claude. Re-running is safe.
+# Link ~/.claude/agents to this repo's agents/claude, then build
+# agent-guard into agents/claude/bin, where the agents' PreToolUse hooks
+# call it as ~/.claude/agents/bin/agent-guard. Re-running is safe.
 # An existing real directory is moved aside to agents.bak-<timestamp>.
 set -euo pipefail
 
@@ -9,19 +11,28 @@ link="$HOME/.claude/agents"
 
 mkdir -p "$HOME/.claude"
 
-if [ -L "$link" ]; then
-    if [ "$(readlink "$link")" = "$target" ]; then
-        echo "already linked: $link -> $target"
-        exit 0
+if [ -L "$link" ] && [ "$(readlink "$link")" = "$target" ]; then
+    echo "already linked: $link -> $target"
+else
+    if [ -L "$link" ]; then
+        echo "replacing link $link (was -> $(readlink "$link"))"
+        rm "$link"
+    elif [ -d "$link" ]; then
+        bak="$link.bak-$(date +%Y%m%d-%H%M%S)"
+        echo "moving existing directory aside: $link -> $bak"
+        mv "$link" "$bak"
     fi
-    echo "replacing link $link (was -> $(readlink "$link"))"
-    rm "$link"
-elif [ -d "$link" ]; then
-    bak="$link.bak-$(date +%Y%m%d-%H%M%S)"
-    echo "moving existing directory aside: $link -> $bak"
-    mv "$link" "$bak"
+    ln -s "$target" "$link"
+    echo "linked: $link -> $target"
 fi
 
-ln -s "$target" "$link"
-echo "linked: $link -> $target"
+# agent-guard: without it the hooks fail to start and guard nothing.
+if command -v cargo >/dev/null 2>&1; then
+    cargo build --release -p agent-guard --manifest-path "$repo/Cargo.toml"
+    mkdir -p "$target/bin"
+    cp "$repo/target/release/agent-guard" "$target/bin/agent-guard"
+    echo "installed: $target/bin/agent-guard"
+else
+    echo "WARNING: cargo not found: agent-guard NOT installed, so the agents' command guard is inactive" >&2
+fi
 echo "start with:  claude --agent orchestrator"

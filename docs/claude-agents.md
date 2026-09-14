@@ -105,6 +105,49 @@ outside Skein the entry resolves to nothing and the agent still starts.
 | coder | `get_comment`, `get_diff` |
 | reviewer | `list_comments`, `get_diff` |
 
+## Command guard: agent-guard
+
+Every agent with a shell tool has a frontmatter `PreToolUse` hook that
+runs `~/.claude/agents/bin/agent-guard <role>` before each Bash and
+PowerShell command. The binary is built from `tools/agent-guard` by
+`install.ps1` / `install.sh` into `agents/claude/bin/` (gitignored).
+
+| Role arg | Agents | Blocks |
+|---|---|---|
+| `readonly` | reviewer, analyst (+opus), researcher | any write outside temp/scratchpad: rm/mv/cp/mkdir/redirects and PowerShell equivalents, every git write subcommand |
+| `git` | scribe | deletes, `git init`, `clean`, `reset --hard`, `stash`, force push, `branch -D`, discarding checkouts |
+| `build` | coder, operator | the unrecoverable only: anything touching `.git`, `rm -rf .`/`~`/`/`, `git init` over an existing repo, `clean -x/-d`, `reset --hard`, force push |
+
+Why these mechanics (docs, code.claude.com/docs/en/hooks and
+/sub-agents, and tests 2026-09-14):
+
+- Frontmatter `hooks` run only while that agent is active, both as a
+  subagent and as a `--agent` main session, and from `~/.claude/agents`
+  without a trust prompt. The one-line JSON form (`hooks: {...}`) is
+  valid YAML, accepted by Claude Code, and survives agentgen's flat
+  parser.
+- **Block with JSON, never exit 2.** The hook prints
+  `permissionDecision: "deny"` and exits 0. Exit code 2 did not block
+  when the hook ran under `"shell": "powershell"` (the exit code was
+  lost), and Claude Code falls back to PowerShell for hooks on Windows
+  without Git Bash. JSON deny blocked under Git Bash, PowerShell, as a
+  main session and as a subagent.
+- **Unquoted `~/…/agent-guard`, no extension.** It starts under `sh -c`
+  (macOS), Git Bash and PowerShell. A quoted `"$HOME/…"` path is only a
+  string in PowerShell, and a bare `node script.js` depends on PATH:
+  over SSH on macOS, `/opt/homebrew/bin` was not on a plain `sh` PATH, so
+  the hook failed to start (exit 127). A home directory containing a
+  space would break the unquoted tilde.
+- Both tools send the command as `tool_input.command`; `agent_type` is
+  present; `scratchpad_dir` was absent in `-p` runs, so the guard also
+  treats `TEMP`/`TMP`/`TMPDIR`//tmp as scratch.
+- **Fails open.** If the binary is missing or crashes, commands run
+  unguarded; the install scripts warn when cargo is unavailable. It is
+  a guard against accidents, not an adversary: quoting tricks can get
+  past it.
+- The OS sandbox would be the stronger tool but does not run on native
+  Windows.
+
 No agent sets `maxTurns`. Per the docs, omitting it means the subagent
 runs to completion; when a cap is set and reached, the output comes
 back marked partial and Claude can message the agent to continue

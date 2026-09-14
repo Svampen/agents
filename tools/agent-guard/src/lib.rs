@@ -1,0 +1,123 @@
+//! agent-guard — a Claude Code `PreToolUse` hook that denies
+//! state-changing `Bash`/`PowerShell` commands per subagent role.
+//!
+//! Claude Code runs `agent-guard <role>` with the tool call as JSON on
+//! stdin and reads a JSON deny decision (or nothing, to allow) from
+//! stdout. All the parsing logic is pure and unit-tested in `shell`,
+//! `paths` and `decide`; `run` only wires JSON in and out.
+//!
+//! Known gaps (documented rather than fixed, per the brief):
+//! - `$(...)`/backtick command substitution *inside double quotes* is
+//!   treated as data, not recursed into — real shells still expand it.
+//! - Backtick command substitution (`` `cmd` ``) is not recursed into
+//!   at all; backtick is instead treated purely as PowerShell's escape
+//!   character, since the two uses can't be told apart from text alone
+//!   and PowerShell is the more likely context for a bare backtick here.
+//! - A bare backslash outside quotes is left as a literal character
+//!   (so Windows paths like `.\target` survive intact) rather than
+//!   treated as a POSIX escape; `rm foo\ bar`-style escaped arguments
+//!   are not un-escaped.
+//! - `sed -i`/`perl -i` are denied for `readonly` unconditionally, even
+//!   if every file argument happens to be a temp path — the script
+//!   argument itself isn't distinguished from a path argument.
+//! - Git global option parsing is best-effort: unrecognised `--flag`
+//!   options are assumed to take no separate value.
+
+mod decide;
+mod paths;
+mod shell;
+
+use std::collections::HashMap;
+
+pub use decide::decide;
+
+#[derive(serde::Deserialize)]
+struct HookInput {
+    tool_input: Option<ToolInput>,
+    cwd: Option<String>,
+    scratchpad_dir: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct ToolInput {
+    command: Option<String>,
+}
+
+/// Parse the hook's stdin JSON, decide, and return the stdout JSON to
+/// print (empty string to allow / print nothing). Never panics: bad
+/// JSON or a missing command allow.
+pub fn run(input: &str, role: &str, env: &HashMap<String, String>) -> String {
+    let Ok(parsed) = serde_json::from_str::<HookInput>(input) else {
+        return String::new();
+    };
+    let Some(command) = parsed.tool_input.and_then(|t| t.command) else {
+        return String::new();
+    };
+    let cwd = parsed.cwd.unwrap_or_default();
+    match decide(role, &command, &cwd, parsed.scratchpad_dir.as_deref(), env) {
+        Some(reason) => deny_json(&reason),
+        None => String::new(),
+    }
+}
+
+fn deny_json(reason: &str) -> String {
+    serde_json::json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }
+    })
+    .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn env() -> HashMap<String, String> {
+        HashMap::new()
+    }
+
+    #[test]
+    fn deny_shape() {
+        let input =
+            r#"{"tool_name":"Bash","tool_input":{"command":"rm -rf .git"},"cwd":"/home/u/repo"}"#;
+        let out = run(input, "readonly", &env());
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["hookSpecificOutput"]["hookEventName"], "PreToolUse");
+        assert_eq!(v["hookSpecificOutput"]["permissionDecision"], "deny");
+        assert!(
+            v["hookSpecificOutput"]["permissionDecisionReason"]
+                .as_str()
+                .unwrap()
+                .starts_with("agent-guard (readonly):")
+        );
+    }
+
+    #[test]
+    fn allow_is_empty() {
+        let input =
+            r#"{"tool_name":"Bash","tool_input":{"command":"cargo test"},"cwd":"/home/u/repo"}"#;
+        assert_eq!(run(input, "readonly", &env()), "");
+    }
+
+    #[test]
+    fn bad_json_is_empty() {
+        assert_eq!(run("not json", "readonly", &env()), "");
+    }
+
+    #[test]
+    fn unknown_role_is_empty() {
+        let input =
+            r#"{"tool_name":"Bash","tool_input":{"command":"rm -rf .git"},"cwd":"/home/u/repo"}"#;
+        assert_eq!(run(input, "researcher", &env()), "");
+    }
+
+    #[test]
+    fn powershell_tool_uses_same_command_field() {
+        let input = r#"{"tool_name":"PowerShell","tool_input":{"command":"Remove-Item -Recurse -Force .git","description":"clean"},"cwd":"C:/repo"}"#;
+        let out = run(input, "readonly", &env());
+        assert!(!out.is_empty());
+    }
+}

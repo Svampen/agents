@@ -33,6 +33,8 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
     tools/harness-cost/  # Rust CLI: period usage reports + per-run post-mortems
                          #   for Claude Code and opencode, built on skein-harness
     tools/agentgen/      # Rust CLI: agents/src/claude + variants.toml -> agents/claude
+    tools/agent-guard/   # Rust PreToolUse hook: per-role block of state-changing shell
+                         #   commands; install.* builds it into agents/claude/bin
     docs/claude-agents.md    # the frontmatter contract as the docs state it, and the roster
     docs/opencode-agents.md  # same for OpenCode: fields, config merge order, provider setup
     docs/HISTORY.md      # roster versions with measured results, newest first
@@ -76,5 +78,7 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
     cargo run -p harness-cost -- claude run --latest      # last session's delegation tree
     cargo run -p harness-cost -- opencode report --days 7
     cargo test -p harness-cost
+    cargo test -p agent-guard
+    ./install.ps1  (or ./install.sh)                      # after changing agent-guard: rebuilds the binary
 
 The Gitea remote is the only remote; push to `main` after the checks pass.

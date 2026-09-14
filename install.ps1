@@ -1,5 +1,7 @@
 # Link ~/.claude/agents to this repo's agents/claude via a directory
-# junction (no admin rights needed). Re-running is safe. An existing real
+# junction (no admin rights needed), then build agent-guard into
+# agents/claude/bin, where the agents' PreToolUse hooks call it as
+# ~/.claude/agents/bin/agent-guard. Re-running is safe. An existing real
 # directory is moved aside to agents.bak-<timestamp>, never deleted.
 $ErrorActionPreference = "Stop"
 
@@ -10,22 +12,37 @@ $link = Join-Path $claudeDir "agents"
 
 if (-not (Test-Path $claudeDir)) { New-Item -ItemType Directory -Path $claudeDir | Out-Null }
 
+$linked = $false
 if (Test-Path $link) {
     $item = Get-Item $link -Force
     if ($item.LinkType -eq "Junction" -or $item.LinkType -eq "SymbolicLink") {
         if ($item.Target -eq $target) {
             Write-Host "already linked: $link -> $target"
-            exit 0
+            $linked = $true
+        } else {
+            Write-Host "replacing link $link (was -> $($item.Target))"
+            (Get-Item $link -Force).Delete()   # removes the link only, not its target
         }
-        Write-Host "replacing link $link (was -> $($item.Target))"
-        (Get-Item $link -Force).Delete()   # removes the link only, not its target
     } else {
         $bak = "$link.bak-" + (Get-Date -Format "yyyyMMdd-HHmmss")
         Write-Host "moving existing directory aside: $link -> $bak"
         Move-Item $link $bak
     }
 }
+if (-not $linked) {
+    New-Item -ItemType Junction -Path $link -Target $target | Out-Null
+    Write-Host "linked: $link -> $target"
+}
 
-New-Item -ItemType Junction -Path $link -Target $target | Out-Null
-Write-Host "linked: $link -> $target"
+# agent-guard: without it the hooks fail to start and guard nothing.
+if (Get-Command cargo -ErrorAction SilentlyContinue) {
+    cargo build --release -p agent-guard --manifest-path (Join-Path $repo "Cargo.toml")
+    if ($LASTEXITCODE -ne 0) { throw "cargo build of agent-guard failed" }
+    $bin = Join-Path $target "bin"
+    New-Item -ItemType Directory -Force -Path $bin | Out-Null
+    Copy-Item (Join-Path $repo "target\release\agent-guard.exe") (Join-Path $bin "agent-guard.exe") -Force
+    Write-Host "installed: $bin\agent-guard.exe"
+} else {
+    Write-Warning "cargo not found: agent-guard NOT installed, so the agents' command guard is inactive"
+}
 Write-Host "start with:  claude --agent orchestrator"
