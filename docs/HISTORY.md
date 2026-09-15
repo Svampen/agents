@@ -11,6 +11,35 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v3.9 — 2026-09-15 — fill in the missing built-in tools
+
+**What changed:** added the built-in tools that were missing from every
+`tools` allowlist. Orchestrator gains `AskUserQuestion`, `SendMessage`,
+`TaskCreate`, `TaskUpdate`, `TaskList`, `TaskGet`,
+`TaskStop`, `Monitor`, `PushNotification` and `LSP`, with matching bullets
+in "Your tools" describing when to use each. Coder and explore gain
+`LSP`. `docs/claude-agents.md`'s frontmatter table now lists the same
+tool names, with a note on where they come from and which models need
+them listed explicitly.
+
+**Why:** the allowlist hid `AskUserQuestion` and `SendMessage` even
+though the prompt already told the orchestrator to ask the user
+questions and to message a partial subagent to continue - it had no tool
+to do either. Per code.claude.com/docs/en/tools-reference (verified
+2026-09-15), `TaskCreate`, `TaskGet`, `TaskUpdate` and `TaskList` are on
+by default only for older models (Claude 3.x, Opus 4-4.7, Sonnet 4-4.6,
+Haiku 4.5), so Opus 5 and fable sessions need them listed to get a
+visible checklist at all. There was also no way to stop a background
+subagent or command (`TaskStop`), watch a long-running command without
+polling (`Monitor`), notify the user when unattended work finishes
+(`PushNotification`), or get a quick definition/reference/type-error
+lookup without delegating (`LSP`). `TaskOutput` was left out: the docs
+mark it deprecated in favour of `Read` on the task's output file path.
+
+**Numbers:** not yet measured.
+
+---
+
 ## v3.8 — 2026-09-15 — orchestrator keeps project facts in Hindsight too
 
 **What changed:** the Hindsight Memory section now covers project facts

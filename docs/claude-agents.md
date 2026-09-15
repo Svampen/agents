@@ -44,7 +44,7 @@ What the docs say about main-session mode:
 |---|---|---|
 | `name` | lowercase letters and hyphens | required; no `:` and no leading `-` |
 | `description` | text | required; this is what Claude reads to decide when to delegate — lead with "Use proactively for…" |
-| `tools` | `Read, Grep, Glob, Bash, PowerShell, Edit, Write, WebFetch, WebSearch, Skill, Agent`, `Agent(name, name)`, `mcp__<server>` or full MCP tool names | inherits everything if omitted; an allowlist hides every MCP tool not listed |
+| `tools` | `Read, Grep, Glob, Bash, PowerShell, Edit, Write, WebFetch, WebSearch, Skill, AskUserQuestion, SendMessage, TaskCreate, TaskUpdate, TaskList, TaskGet, TaskOutput, TaskStop, Monitor, PushNotification, LSP, Agent`, `Agent(name, name)`, `mcp__<server>` or full MCP tool names | inherits everything if omitted; an allowlist hides every MCP tool not listed |
 | `disallowedTools` | tool names, `mcp__<server>`, `mcp__<server>__*`, `mcp__*` | denied from the inherited pool |
 | `model` | `sonnet`, `opus`, `haiku`, `fable`, `inherit`, or a full id like `claude-opus-5` | inherits the main conversation's model if omitted |
 | `permissionMode` | `default`, `acceptEdits`, `auto`, `dontAsk`, `bypassPermissions`, `plan`, `manual` | inherits if omitted |
@@ -56,6 +56,16 @@ What the docs say about main-session mode:
 | `color` | `red`, `blue`, `green`, `yellow`, `purple`, `orange`, `pink`, `cyan` | task-list colour |
 | `initialPrompt` | text | first turn when run as main session |
 | `background`, `isolation: worktree`, `hooks`, `experimental` | see docs | not used here yet |
+
+Built-in tool names, per https://code.claude.com/docs/en/tools-reference
+(verified 2026-09-15): `AskUserQuestion`, `SendMessage`, `TaskCreate`,
+`TaskUpdate`, `TaskList`, `TaskGet`, `TaskStop`, `Monitor`,
+`PushNotification`, `LSP` join the tools already named in the `tools` row
+above. `TaskCreate`, `TaskGet`, `TaskUpdate` and `TaskList` are on by
+default only for older models (Claude 3.x, Opus 4-4.7, Sonnet 4-4.6,
+Haiku 4.5); listing them in `tools` is how newer models (Opus 5, fable)
+get them. `TaskStop` is not gated this way. `Monitor` follows the same
+permission rules as `Bash`.
 
 ## Precedence and limits (per the docs)
 

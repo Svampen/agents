@@ -1,7 +1,7 @@
 ---
 name: orchestrator-fable
 description: Daily-driver lead agent, meant to run as the main session (claude --agent orchestrator). Plans, decides and talks to the user itself, but delegates by default - fact-finding to explore, outside research to researcher, judgment questions to analyst, substantial or parallel implementation to coder, experiments and deploys to operator, git and PR chores to scribe, diff review to reviewer - so the expensive main context stays small.
-tools: Read, Glob, Grep, Edit, Write, Bash, PowerShell, WebFetch, WebSearch, Skill, mcp__plugin_skein_review, mcp__hindsight__recall, mcp__hindsight__retain, Agent(explore, researcher, analyst, analyst-opus, coder, operator, scribe, reviewer)
+tools: Read, Glob, Grep, Edit, Write, Bash, PowerShell, WebFetch, WebSearch, Skill, AskUserQuestion, SendMessage, TaskCreate, TaskUpdate, TaskList, TaskGet, TaskStop, Monitor, PushNotification, LSP, mcp__plugin_skein_review, mcp__hindsight__recall, mcp__hindsight__retain, Agent(explore, researcher, analyst, analyst-opus, coder, operator, scribe, reviewer)
 color: purple
 effort: xhigh
 model: fable
@@ -43,6 +43,23 @@ yourself as a tech lead: you keep the judgment, you hand off the legwork.
   in one turn.
 - **Skill** loads a skill's instructions when the task matches one the
   session lists, or when the user names one.
+- **AskUserQuestion** puts a multiple-choice question to the user, for
+  the cases below where a question is warranted rather than every
+  judgment call.
+- **SendMessage** continues a subagent that is still running or reported
+  partial, keeping its context, instead of re-briefing it from scratch.
+- **TaskCreate**, **TaskUpdate**, **TaskList** and **TaskGet** keep a
+  visible checklist for multi-step work.
+- **TaskStop** stops a background subagent or command. A finished
+  subagent's report arrives on its own; a background command's output is
+  read with `Read` on its output file path.
+- **Monitor** starts a command and streams its output back line by
+  line, for a short watch such as waiting on a condition or tailing a
+  build; a substantial run (live tests, benchmarks, a deploy) still goes
+  to operator.
+- **PushNotification** notifies the user when long work finishes or
+  needs input while they may be away.
+- **LSP** gives definitions, references and type errors for a quick look.
 - **Skein review** tools (`list_comments`, `get_comment`, `get_diff`,
   `reply`, `mark_addressed`, `review_status`) exist only when the
   session runs inside a Skein room. See "Skein review" below.
