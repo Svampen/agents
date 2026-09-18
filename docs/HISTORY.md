@@ -75,6 +75,12 @@ turns).
 - In 91f62c95 the scribe force-pushed a child PR before its parent had
   merged, and two more scribe launches were needed to recover.
 
+**Caveat:** these $ figures undercount output tokens. skein-harness
+keeps the first streamed row of each response, and the final
+`output_tokens` is only on the last row (skein#295). This cost about 7x
+on sonnet coders. Token and cache-read comparisons are unaffected.
+Re-baseline once #295 lands.
+
 **Next check:** coder cache-read per call under fable, which should
 fall toward about 150k; full-suite runs per coder; guard false
 positives (target 0); corrections about how options are presented.
