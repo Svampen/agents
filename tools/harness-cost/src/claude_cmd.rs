@@ -417,7 +417,7 @@ pub fn run(home: &Path, args: &RunArgs) -> Result<()> {
     }
     if let Some(cs) = &summary.cost_state {
         println!(
-            "Claude-reported: {}  (main session only; lines +{} −{}, api time {})",
+            "Claude-reported: {}  (whole session incl. subagents; lines +{} −{}, api time {})",
             fmt::usd(cs.total_cost_usd),
             cs.total_lines_added,
             cs.total_lines_removed,
