@@ -25,47 +25,103 @@ pub fn decide(
     }
 }
 
-/// Walk every simple command in `command` (and recursively, everything
-/// pulled from `$(...)`/`-c` arguments), tracking `cd` for relative
-/// paths within the same top-level command, calling `check` on each.
-fn walk(
-    command: &str,
-    cwd: &str,
-    env: &HashMap<String, String>,
-    check: &dyn Fn(&SimpleCommand, &str) -> Option<String>,
-) -> Option<String> {
+/// A per-simple-command check: given the command, the working
+/// directory at that point, and the environment at that point (process
+/// env plus any shell-variable assignments seen so far), return a deny
+/// reason or `None` to allow.
+type Check<'a> = dyn Fn(&SimpleCommand, &str, &HashMap<String, String>) -> Option<String> + 'a;
+
+/// Walk every simple command in `command` (and recursively, each
+/// command's own `$(...)`/`-c` bodies, right after that command),
+/// tracking `cd` for relative paths and calling `check` on each with
+/// the environment as of that point: the caller's `env` plus any
+/// `NAME=value` shell-variable assignment seen so far that is provably
+/// safe to trust (see `SimpleCommand::is_safe_assignment_position`).
+///
+/// Once a command we can't model at all shows up — an `if`/`for`/
+/// `while`/`case` keyword, or a command that came out of an explicit
+/// `{ }`/`( )` group, neither of whose scope/conditional execution
+/// this parser tracks (see `SimpleCommand::breaks_local_trust`) —
+/// every command from there on is checked against the caller's real
+/// `env` with no local assignments applied, rather than guessing
+/// whether an assignment inside that untracked construct actually ran.
+fn walk(command: &str, cwd: &str, env: &HashMap<String, String>, check: &Check) -> Option<String> {
     let parsed = shell::parse(command);
     let mut cur_cwd = cwd.to_string();
+    let mut local_env: HashMap<String, String> = env.clone();
+    let mut trust_local = true;
     for sc in &parsed.simple_commands {
-        if let Some(reason) = check(sc, &cur_cwd) {
+        if sc.breaks_local_trust() {
+            trust_local = false;
+        }
+        if let Some(reason) = check(sc, &cur_cwd, if trust_local { &local_env } else { env }) {
             return Some(reason);
+        }
+        for r in &sc.recurse {
+            let recurse_env = if trust_local { &local_env } else { env };
+            if let Some(reason) = walk(r, &cur_cwd, recurse_env, check) {
+                return Some(reason);
+            }
+        }
+        if trust_local && sc.is_safe_assignment_position() {
+            for (name, value) in sc.pure_assignments() {
+                let resolved = paths::expand_var(&value, &local_env);
+                local_env.insert(name, resolved);
+            }
         }
         if sc.command_word().as_deref() == Some("cd")
             && let Some(dir) = sc.args().first()
             && !dir.starts_with('-')
         {
-            cur_cwd = paths::resolve(dir, &cur_cwd, env);
-        }
-    }
-    for r in &parsed.recurse {
-        if let Some(reason) = walk(r, cwd, env, check) {
-            return Some(reason);
+            let dir = dir.clone();
+            let resolve_env = if trust_local { &local_env } else { env };
+            cur_cwd = paths::resolve(&dir, &cur_cwd, resolve_env);
         }
     }
     None
 }
 
-fn path_args(args: &[String]) -> Vec<&String> {
-    args.iter().filter(|a| !a.starts_with('-')).collect()
+/// Flags that take a following value which is never itself a path, for
+/// the given (lowercased, extension-stripped) command word. Skipping
+/// their value keeps e.g. `Out-File -Encoding utf8 <path>` from
+/// mistaking the encoding name for a bare path argument.
+fn non_path_value_flags(word: &str) -> &'static [&'static str] {
+    match word {
+        "out-file" | "set-content" | "sc" | "add-content" | "ac" => {
+            &["-encoding", "-delimiter", "-width"]
+        }
+        _ => &[],
+    }
+}
+
+fn path_args<'a>(word: &str, args: &'a [String]) -> Vec<&'a String> {
+    let skip_values = non_path_value_flags(word);
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = &args[i];
+        if a.starts_with('-') {
+            if skip_values.iter().any(|f| a.eq_ignore_ascii_case(f)) {
+                i += 2;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        out.push(a);
+        i += 1;
+    }
+    out
 }
 
 fn all_temp(
+    word: &str,
     args: &[String],
     cur_cwd: &str,
     scratchpad: Option<&str>,
     env: &HashMap<String, String>,
 ) -> bool {
-    let pargs = path_args(args);
+    let pargs = path_args(word, args);
     if pargs.is_empty() {
         return false;
     }
@@ -232,8 +288,10 @@ fn decide_readonly(
     scratchpad: Option<&str>,
     env: &HashMap<String, String>,
 ) -> Option<String> {
-    let check = |sc: &SimpleCommand, cur_cwd: &str| -> Option<String> {
-        let word = sc.command_word()?;
+    let check = |sc: &SimpleCommand, cur_cwd: &str, env: &HashMap<String, String>| -> Option<String> {
+        let Some(word) = sc.command_word() else {
+            return wrapper_deny(sc, reason_readonly);
+        };
         let args = sc.args();
 
         if (word == "sed" || word == "perl")
@@ -246,7 +304,18 @@ fn decide_readonly(
                 sc.raw
             )));
         }
-        if READONLY_STATE_CMDS.contains(&word.as_str()) && !all_temp(args, cur_cwd, scratchpad, env)
+        if word == "start-process" {
+            // Launches a new process; this hook can't prove the
+            // target and its arguments are read-only, so it never
+            // treats any invocation as "clearly read-only" — the safe
+            // direction, matching the rest of this module.
+            return Some(reason_readonly(&format!(
+                "`{}` starts a new process",
+                sc.raw
+            )));
+        }
+        if READONLY_STATE_CMDS.contains(&word.as_str())
+            && !all_temp(&word, args, cur_cwd, scratchpad, env)
         {
             return Some(reason_readonly(&format!(
                 "`{}` changes files outside the scratchpad",
@@ -384,8 +453,10 @@ fn decide_git(
         "copy-item",
         "cpi",
     ];
-    let check = |sc: &SimpleCommand, cur_cwd: &str| -> Option<String> {
-        let word = sc.command_word()?;
+    let check = |sc: &SimpleCommand, cur_cwd: &str, env: &HashMap<String, String>| -> Option<String> {
+        let Some(word) = sc.command_word() else {
+            return wrapper_deny(sc, reason_git);
+        };
         let args = sc.args();
 
         if (word == "sed" || word == "perl")
@@ -397,7 +468,7 @@ fn decide_git(
         }
         if READONLY_STATE_CMDS.contains(&word.as_str())
             && !excluded.contains(&word.as_str())
-            && !all_temp(args, cur_cwd, scratchpad, env)
+            && !all_temp(&word, args, cur_cwd, scratchpad, env)
         {
             return Some(reason_git(&format!(
                 "`{}` changes files outside the scratchpad",
@@ -519,18 +590,20 @@ fn decide_build(
         "cpi",
         "rename-item",
     ];
-    let check = |sc: &SimpleCommand, cur_cwd: &str| -> Option<String> {
-        let word = sc.command_word()?;
+    let check = |sc: &SimpleCommand, cur_cwd: &str, env: &HashMap<String, String>| -> Option<String> {
+        let Some(word) = sc.command_word() else {
+            return wrapper_deny(sc, reason_build);
+        };
         let args = sc.args();
 
         if delete_move_cmds.contains(&word.as_str()) {
-            for p in path_args(args) {
+            for p in path_args(&word, args) {
                 if touches_git_dir(p, cur_cwd, env) {
                     return Some(reason_build(&format!("`{}` touches `.git`", sc.raw)));
                 }
             }
             if has_recursive_flag(args) {
-                for p in path_args(args) {
+                for p in path_args(&word, args) {
                     if is_whole_tree_target(p, cur_cwd, env) {
                         return Some(reason_build(&format!(
                             "`{}` recursively deletes the whole working tree",
@@ -615,6 +688,22 @@ fn short_flags_contain(args: &[String], flags: &[char]) -> bool {
     args.iter().any(|a| {
         a.starts_with('-') && !a.starts_with("--") && a[1..].chars().any(|c| flags.contains(&c))
     })
+}
+
+/// `sc.command_word()` came back empty because `sc` is nothing but
+/// wrapper words (`sudo`, `env`, `eval` with no argument, ...) with no
+/// target this parser could find — deny rather than silently allow an
+/// unidentifiable wrapped command. Returns `None` (allow) for the
+/// unrelated case of a genuinely empty/assignment-only command.
+fn wrapper_deny(sc: &SimpleCommand, reason: fn(&str) -> String) -> Option<String> {
+    if sc.wrapper_without_target() {
+        Some(reason(&format!(
+            "`{}` wraps a command this hook can't identify",
+            sc.raw
+        )))
+    } else {
+        None
+    }
 }
 
 fn reason_readonly(what: &str) -> String {
@@ -889,5 +978,431 @@ mod tests {
         let dir = tmp.to_string_lossy().to_string();
         assert!(build(&format!("git init {dir}"), CWD).is_some());
         std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    // --- Windows scratchpad false positives, from real denied
+    // transcripts (paths anonymised to a fake user `u` / session
+    // `sess123`, no real username). See tools/agent-guard's brief for
+    // the originals. ---
+
+    const WSCRATCH: &str = r"C:\Users\u\AppData\Local\Temp\claude\proj\sess123\scratchpad";
+    const WCWD2: &str = r"C:\git\proj";
+
+    fn ro_win(cmd: &str) -> Option<String> {
+        decide("readonly", cmd, WCWD2, Some(WSCRATCH), &env(&[]))
+    }
+    fn git_win(cmd: &str) -> Option<String> {
+        decide("git", cmd, WCWD2, Some(WSCRATCH), &env(&[]))
+    }
+
+    #[test]
+    fn readonly_allows_mkdir_scratchpad_via_git_bash_drive_path() {
+        // researcher: literal scratchpad path, but in Git-Bash's
+        // `/c/...` form instead of `C:\...` — used to be denied even
+        // though it's the exact scratchpad directory.
+        let cmd =
+            r#"mkdir -p "/c/Users/u/AppData/Local/Temp/claude/proj/sess123/scratchpad/hindsight/src""#;
+        assert_eq!(ro_win(cmd), None);
+    }
+
+    #[test]
+    fn readonly_allows_mkdir_scratchpad_via_shell_variable() {
+        // researcher: `SCRATCH=...` assigned one line earlier, then
+        // used as `"$SCRATCH/..."` — needs both the variable resolved
+        // and the Git-Bash drive form recognised.
+        let cmd = "SCRATCH=\"/c/Users/u/AppData/Local/Temp/claude/proj/sess123/scratchpad\"\n\
+                   mkdir -p \"$SCRATCH/hindsight/src\"";
+        assert_eq!(ro_win(cmd), None);
+    }
+
+    #[test]
+    fn readonly_denies_mkdir_outside_scratchpad_sibling_dir() {
+        // Same session's *first* attempt: a path next to (not inside)
+        // the scratchpad. This is a real miss, not a false positive —
+        // it must stay denied.
+        let cmd = r#"mkdir -p "/c/Users/u/AppData/Local/Temp/claude/hindsight""#;
+        assert!(ro_win(cmd).is_some());
+    }
+
+    #[test]
+    fn git_allows_out_file_encoding_after_literal_scratchpad_path() {
+        // scribe: `Out-File '<literal path>' -Encoding utf8` — the
+        // bare `utf8` value used to be treated as a second path
+        // argument and failed the scratchpad check.
+        let cmd = r"$body | Out-File 'C:\Users\u\AppData\Local\Temp\claude\proj\sess123\scratchpad\pr_body.txt' -Encoding utf8";
+        assert_eq!(git_win(cmd), None);
+    }
+
+    #[test]
+    fn git_allows_out_file_encoding_before_literal_scratchpad_path() {
+        // scribe: same bug, flag before a double-quoted path — also
+        // needs the double-quote backslash fix to keep the path intact.
+        let cmd = r#"Out-File -Encoding utf8 "C:\Users\u\AppData\Local\Temp\claude\proj\sess123\scratchpad\commit_msg.txt""#;
+        assert_eq!(git_win(cmd), None);
+    }
+
+    #[test]
+    fn git_allows_tee_into_double_quoted_scratchpad_path() {
+        // scribe: double-quoted literal Windows scratchpad path — used
+        // to have its backslashes eaten by the tokenizer, turning it
+        // into one run-on word that didn't match the scratchpad root.
+        let cmd = r#"gh pr create --fill | tee "C:\Users\u\AppData\Local\Temp\claude\proj\sess123\scratchpad\pr_create_output.txt""#;
+        assert_eq!(git_win(cmd), None);
+    }
+
+    #[test]
+    fn readonly_allows_git_diff_redirect_double_quoted_scratchpad_path() {
+        // reviewer: same backslash-eating bug, on a redirect target.
+        let cmd = r#"git diff HEAD -- src/x.json > "C:\Users\u\AppData\Local\Temp\claude\proj\sess123\scratchpad\x.diff""#;
+        assert_eq!(ro_win(cmd), None);
+    }
+
+    #[test]
+    fn readonly_allows_git_diff_redirect_git_bash_scratchpad_path() {
+        // reviewer: unquoted redirect target in Git-Bash `/c/...` form.
+        let cmd =
+            "git diff -- a.md b.md > /c/Users/u/AppData/Local/Temp/claude/proj/sess123/scratchpad/diff.txt";
+        assert_eq!(ro_win(cmd), None);
+    }
+
+    // --- Left denied on purpose ---
+
+    #[test]
+    fn git_denies_out_file_nested_powershell_subexpression() {
+        // `$($env:TEMP)` is a PowerShell subexpression, not the plain
+        // `$env:TEMP` prefix this hook expands; it is correctly left
+        // unresolved (and so denied) rather than guessed at.
+        let cmd = r#"Out-File -Encoding utf8 "$($env:TEMP)\commit_msg.txt""#;
+        assert!(git_win(cmd).is_some());
+    }
+
+    #[test]
+    fn readonly_denies_sed_inplace_on_source_file() {
+        // reviewer: a real correct block from the same corpus — must
+        // stay denied.
+        assert!(ro(r#"sed -i 's/old/new/' src/main.rs"#).is_some());
+    }
+
+    // --- `..` traversal out of the scratchpad (review bypass #1) ---
+
+    #[test]
+    fn readonly_denies_dot_dot_traversal_out_of_scratchpad() {
+        let cmd = r#"Remove-Item -Recurse -Force "C:\Users\u\AppData\Local\Temp\claude\proj\sess123\scratchpad\..\..\..\important""#;
+        assert!(ro_win(cmd).is_some());
+    }
+
+    #[test]
+    fn readonly_denies_git_bash_dot_dot_traversal_out_of_scratchpad() {
+        let cmd = r#"mkdir -p "/c/Users/u/AppData/Local/Temp/claude/proj/sess123/scratchpad/../../x""#;
+        assert!(ro_win(cmd).is_some());
+    }
+
+    #[test]
+    fn readonly_denies_shell_variable_dot_dot_traversal_out_of_scratchpad() {
+        let cmd = "SCRATCH=\"/c/Users/u/AppData/Local/Temp/claude/proj/sess123/scratchpad\"\n\
+                   mkdir -p \"$SCRATCH/../../x\"";
+        assert!(ro_win(cmd).is_some());
+    }
+
+    #[test]
+    fn readonly_allows_dot_dot_that_stays_inside_scratchpad() {
+        // A `..` that never leaves the root must not be denied by
+        // accident — only escaping it is the problem.
+        let cmd = r#"Remove-Item -Recurse -Force "C:\Users\u\AppData\Local\Temp\claude\proj\sess123\scratchpad\a\..\b""#;
+        assert_eq!(ro_win(cmd), None);
+    }
+
+    // --- Env-ordering bypasses (review bypass #2) ---
+
+    #[test]
+    fn readonly_denies_recursed_home_expanded_before_later_reassignment() {
+        // `bash -c "..."` runs with the shell state as of *this*
+        // command's position: `$HOME` inside it must resolve to the
+        // real env's HOME, not the value `HOME` is reassigned to one
+        // command later. HOME here is a real, non-scratchpad dir, so
+        // this must stay denied regardless of the later reassignment.
+        let mut e = env(&[]);
+        e.insert("HOME".to_string(), r"C:\Users\u".to_string());
+        let cmd = format!(
+            "bash -c \"rm -rf $HOME/Documents\"; HOME={}",
+            WSCRATCH
+        );
+        assert!(decide("readonly", &cmd, WCWD2, Some(WSCRATCH), &e).is_some());
+    }
+
+    #[test]
+    fn readonly_denies_assignment_gated_by_conditional_and() {
+        // `false && SCRATCH=...` — the assignment only runs if `false`
+        // succeeds, which it never does. It must not be trusted for
+        // the unconditional command after the `;`.
+        let cmd = format!(
+            "false && SCRATCH={}\nmkdir -p \"$SCRATCH/x\"",
+            WSCRATCH
+        );
+        assert!(ro_win(&cmd).is_some());
+    }
+
+    #[test]
+    fn readonly_denies_assignment_immediately_followed_by_conditional() {
+        // Conservative choice: even though a plain assignment on the
+        // left of `&&` always "succeeds" in real shells (so `rm` here
+        // would in fact see `$SCRATCH`), this parser doesn't model
+        // exit-status propagation, so an assignment adjacent to `&&`
+        // on either side is never trusted — denying a few real
+        // scratchpad writes rather than risk trusting an assignment
+        // that didn't run.
+        let cmd = format!("SCRATCH={} && mkdir -p \"$SCRATCH/x\"", WSCRATCH);
+        assert!(ro_win(&cmd).is_some());
+    }
+
+    #[test]
+    fn readonly_denies_assignment_as_pipeline_stage() {
+        // Each pipeline stage runs in its own subshell in most shells;
+        // an assignment there never reaches the other stages.
+        let cmd = format!("SCRATCH={} | cat\nmkdir -p \"$SCRATCH/x\"", WSCRATCH);
+        assert!(ro_win(&cmd).is_some());
+    }
+
+    #[test]
+    fn readonly_denies_assignment_inside_if_block() {
+        // This parser has no `if`/`fi` grammar at all; once a control
+        // keyword is seen, local assignments stop being trusted for
+        // the rest of the script.
+        let cmd = format!(
+            "if true; then SCRATCH={}; fi\nmkdir -p \"$SCRATCH/x\"",
+            WSCRATCH
+        );
+        assert!(ro_win(&cmd).is_some());
+    }
+
+    #[test]
+    fn readonly_denies_assignment_inside_while_loop_on_its_own_line() {
+        // Same as above, but with the assignment as its own
+        // newline-separated command inside `do ... done` — the kind of
+        // shape that would otherwise look exactly like a top-level
+        // `NAME=value` sequence to a parser with no loop grammar.
+        let cmd = format!(
+            "while true\ndo\nSCRATCH={}\nbreak\ndone\nmkdir -p \"$SCRATCH/x\"",
+            WSCRATCH
+        );
+        assert!(ro_win(&cmd).is_some());
+    }
+
+    #[test]
+    fn readonly_allows_plain_sequence_assignment_still_works() {
+        // Regression: the real false-positive this whole mechanism
+        // exists for — a plain `;`/newline-separated assignment before
+        // its use — must keep working.
+        assert_eq!(
+            ro_win(&format!("SCRATCH={}\nmkdir -p \"$SCRATCH/x\"", WSCRATCH)),
+            None
+        );
+    }
+
+    // --- Grouping/wrapper bypass: the real command must still be
+    // found and checked through `{ }`/`( )`/`eval`/other wrappers. ---
+
+    #[test]
+    fn readonly_denies_brace_group_spaced() {
+        assert!(ro("{ rm -rf /outside; }").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_brace_group_glued_leading() {
+        assert!(ro("{rm -rf /outside; }").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_leading_empty_group_as_command_word() {
+        assert!(ro("{} rm -rf /outside").is_some());
+        assert!(ro("() rm -rf /outside").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_paren_group_glued() {
+        assert!(ro("(rm -rf /outside)").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_paren_group_spaced() {
+        assert!(ro("( rm -rf /outside )").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_eval_quoted() {
+        assert!(ro(r#"eval "rm -rf /outside""#).is_some());
+    }
+
+    #[test]
+    fn readonly_denies_eval_unquoted() {
+        assert!(ro("eval rm -rf /outside").is_some());
+    }
+
+    #[test]
+    fn git_denies_brace_group_push_force() {
+        assert!(git_role("{ git push --force; }").is_some());
+    }
+
+    #[test]
+    fn git_denies_paren_group_reset_hard() {
+        assert!(git_role("(git reset --hard)").is_some());
+    }
+
+    #[test]
+    fn build_denies_eval_rm_rf_git() {
+        assert!(build(r#"eval "rm -rf .git""#, CWD).is_some());
+    }
+
+    #[test]
+    fn readonly_denies_bare_sudo_with_no_target() {
+        // A wrapper this hook can't see through the target of must
+        // deny, not silently allow.
+        assert!(ro("sudo").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_env_with_no_target() {
+        assert!(ro("env -i FOO=bar").is_some());
+    }
+
+    #[test]
+    fn readonly_allows_bare_assignment_still() {
+        // Not a wrapper-without-target — a plain assignment alone is
+        // legitimately a no-op command.
+        assert_eq!(ro("SCRATCH=x"), None);
+    }
+
+    #[test]
+    fn readonly_denies_start_process() {
+        assert!(ro("Start-Process notepad.exe").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_xargs_wrapped_destructive_command() {
+        assert!(ro("echo /outside | xargs -I{} rm -rf {}").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_timeout_wrapped_destructive_command() {
+        assert!(ro("timeout 5 rm -rf /outside").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_assignment_inside_brace_group_not_trusted() {
+        let cmd = format!(
+            "{{ SCRATCH={}; }}\nmkdir -p \"$SCRATCH/x\"",
+            WSCRATCH
+        );
+        assert!(ro_win(&cmd).is_some());
+    }
+
+    // --- Existing allow shapes must still pass through wrappers ---
+
+    #[test]
+    fn readonly_allows_grouped_readonly_command() {
+        assert_eq!(ro("(cargo test -p harness-cost)"), None);
+    }
+
+    #[test]
+    fn readonly_allows_eval_of_readonly_command() {
+        assert_eq!(ro(r#"eval "git status --short""#), None);
+    }
+
+    // --- Wrapper flag-value bypasses: the value word must not be
+    // mistaken for the wrapped command (review follow-up). ---
+
+    #[test]
+    fn readonly_denies_nice_dash_n_value_wrapped_rm() {
+        assert!(ro("nice -n 10 rm -rf /outside").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_env_dash_u_value_wrapped_rm() {
+        assert!(ro("env -u NAME rm -rf /outside").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_timeout_dash_s_value_wrapped_rm() {
+        assert!(ro("timeout -s KILL 5 rm -rf /outside").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_sudo_dash_u_value_wrapped_rm() {
+        assert!(ro("sudo -u root rm -rf /outside").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_xargs_capital_i_value_wrapped_rm() {
+        assert!(ro("xargs -I {} rm -rf {}").is_some());
+    }
+
+    #[test]
+    fn git_denies_nice_wrapped_push_force() {
+        assert!(git_role("nice -n 10 git push --force").is_some());
+    }
+
+    #[test]
+    fn build_denies_env_wrapped_rm_rf_git() {
+        assert!(build("env -u NAME rm -rf .git", CWD).is_some());
+    }
+
+    // --- Fail closed on an unrecognised wrapper flag / bare shell-opener ---
+
+    #[test]
+    fn readonly_denies_nice_unrecognised_flag() {
+        assert!(ro("nice --bogus-flag rm -rf /outside").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_bare_sudo_dash_s() {
+        assert!(ro("sudo -s").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_bare_sudo_dash_i() {
+        assert!(ro("sudo -i").is_some());
+    }
+
+    // --- `env -S` recurses like `eval` ---
+
+    #[test]
+    fn readonly_denies_env_split_string_rm() {
+        assert!(ro(r#"env -S "rm -rf /outside""#).is_some());
+    }
+
+    #[test]
+    fn readonly_allows_env_split_string_readonly_command() {
+        assert_eq!(ro(r#"env -S "git status --short""#), None);
+    }
+
+    // --- `& { ... }` / `. { ... }` explicit script-block handling ---
+
+    #[test]
+    fn readonly_denies_ampersand_brace_block() {
+        assert!(ro("& { rm -rf /outside }").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_dot_brace_block() {
+        assert!(ro(". { rm -rf /outside }").is_some());
+    }
+
+    #[test]
+    fn readonly_allows_plain_background_command_still() {
+        // The `&` script-block fix must not touch an ordinary
+        // background job.
+        assert_eq!(ro("cargo test -p harness-cost &"), None);
+    }
+
+    // --- Glued value forms still find the command ---
+
+    #[test]
+    fn readonly_denies_nice_glued_value_wrapped_rm() {
+        assert!(ro("nice -n10 rm -rf /outside").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_timeout_glued_long_signal_wrapped_rm() {
+        assert!(ro("timeout --signal=KILL 5 rm -rf /outside").is_some());
     }
 }

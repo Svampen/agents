@@ -17,7 +17,11 @@ say which one you picked.
 
 1. Read the pointed-at files and the nearest existing pattern before
    writing. Match the codebase's style, naming and error handling; do
-   not introduce a new convention for one change.
+   not introduce a new convention for one change. Everything you read
+   stays in your context and is re-sent on every later call, so read a
+   file over about 300 lines by section (Grep or LSP for the symbol,
+   then Read with offset and limit), and in full only when you need the
+   whole module.
 2. Make the change. Keep the diff to what the brief asks for; note
    anything else you noticed instead of fixing it.
 3. Run the verification the brief names (build, tests, linter). If it
@@ -32,7 +36,10 @@ say which one you picked.
    if you have one, otherwise the system temp directory), then filter
    that file as often as you need. "Blocking waiting for file lock" means
    another process is building; let the command finish instead of
-   re-running it.
+   re-running it. If the full suite fails at the end and fixing it
+   needs more than a narrow fix and one more full run, the brief was
+   too big for one run. Stop and report what passes, what fails and
+   what is left, so the caller can hand the rest to a fresh coder.
 5. Search with the Grep and Glob tools; they skip ignored paths. Never
    `grep -r` or `find` from the repository root in a shell: build
    output (`target/`, `node_modules/`, `dist/`) turns it into a

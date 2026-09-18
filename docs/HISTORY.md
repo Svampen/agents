@@ -11,6 +11,76 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v4.0 — 2026-09-18 — first evaluation: coder sizing, real questions, guard fix
+
+**What changed:**
+- Orchestrator: "One build step per coder" under Writing a brief. A
+  brief with several build steps, or more than about four files to
+  change, becomes several coder launches, each with its own acceptance
+  check. Any choice offered to the user goes through AskUserQuestion
+  with a recommended option, never as a prose list.
+- Coder: files over about 300 lines are read by section. If the final
+  full-suite run fails and the fix is more than one narrow fix plus one
+  rerun, the coder stops and reports so the caller can split the work.
+- Scribe: stacked pull requests land bottom first, and each one's
+  parent is confirmed merged before the child is touched. On a
+  part-way failure the scribe reports and stops.
+- agent-guard: fixed false denials of writes into the subagent's own
+  scratchpad on Windows. There were four causes: backslashes dropped
+  inside double quotes (which mangled `"C:\..."`), `Out-File -Encoding
+  utf8` treating `utf8` as a path, the Git-Bash `/c/...` form not
+  matching `C:\...`, and `$VAR` assigned earlier in the command not
+  being resolved. The review rounds on that fix found bypasses, now
+  closed. `..` traversal out of the scratchpad; later or conditional
+  variable assignments being trusted (assignments now count only in a
+  plain `;` sequence, never after control keywords); and commands
+  hidden inside `{ }`, `( )`, `eval`/`iex`, `& { }` or wrappers
+  (`nice`, `env`, `sudo`, `timeout`, `xargs`...). Each wrapper now has
+  a table of its flags, and an unknown flag denies. Still not modelled,
+  since the guard catches mistakes rather than an adversary:
+  `find -exec`, `watch`, `ssh`, `parallel`, and `git -c`
+  alias/sshCommand.
+
+**Why:** this was the first evaluation of v2–v3.9 over 2026-09-13..18,
+covering the harness-cost roll-ups plus three analyst passes over the
+transcripts (coder context, subagent failures and guard hits, user
+turns).
+
+**Numbers (baseline for v4.0), last 14 days, API-equivalent:**
+
+| ran as | sessions | $ | main cache-read/call | main $/call |
+|---|---|---|---|---|
+| plain (09-06..13) | ~100 | 1,320 | ~239k | 0.22 |
+| orchestrator-opus | 48 | 354 | ~97k | 0.11 |
+| orchestrator-fable | 11 | 239 | ~95k | 0.15 |
+
+- Delegation saved 60–65% of the delegated work's cost on opus
+  sessions and 40–50% on fable ones. Main share of cost was typically
+  45–65% on opus and 20–40% on fable.
+- The fable gap is brief sizing. In d7e57293 ($101.81) a single coder
+  was handed a three-step pass across 9 files. It made 500 calls
+  ($60.80), its context grew to 871k (547k per call on average), it
+  read 34 files whole and ran the full suite 8 times. Coders under
+  opus average 92k per call. Other fable-launched coders ran at
+  240–300k. Fable stays the choice for the most demanding project; the
+  fix is the brief, not the model.
+- User turns per session: opus 9.4, fable 6.75, plain 26. The recurring
+  correction was options offered in prose instead of through
+  AskUserQuestion (b223bd57, 34280ee7, d7e57293; the last one after
+  v3.9 had added the tool).
+- 426 subagent launches, none crashed or stalled. There were 16 guard
+  hits: about 5 correct (reviewer `sed -i`/`touch` on source, scribe
+  `sed -i`, `mv` over a tracked file, bare force-push) and about 11
+  false positives on scratchpad writes (researcher, scribe, reviewer).
+- In 91f62c95 the scribe force-pushed a child PR before its parent had
+  merged, and two more scribe launches were needed to recover.
+
+**Next check:** coder cache-read per call under fable, which should
+fall toward about 150k; full-suite runs per coder; guard false
+positives (target 0); corrections about how options are presented.
+
+---
+
 ## v3.9 — 2026-09-15 — fill in the missing built-in tools
 
 **What changed:** added the built-in tools that were missing from every

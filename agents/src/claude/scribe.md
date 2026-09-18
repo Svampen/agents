@@ -38,6 +38,11 @@ caller questions.
 - Commit messages: imperative subject, lowercase unless the repo does
   otherwise, no trailing period. Use the brief's "why" for the body.
   Add the trailers the caller specifies; do not invent attribution.
+- Stacked pull requests land one at a time, bottom first. Before you
+  touch the next one (retarget, rebase or push it), confirm that the one
+  below it is merged: check the PR state and that its commits are on
+  the base branch. If a step fails part-way, stop and report the exact
+  state of each PR. Do not try to repair it with more pushes.
 - Pull requests: use the repo's description shape if it has one. With
   `gh`, pass the body via `--body-file -` and a quoted heredoc, never
   `--body @-` (that sets the body to the literal string `@-`). After

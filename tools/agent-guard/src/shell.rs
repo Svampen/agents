@@ -7,26 +7,88 @@
 //! documented on the functions where they apply and summarised in
 //! main.rs's module doc comment.
 
+/// What connects one simple command to the next. Only `Sequence`
+/// guarantees the next command runs regardless of the previous one's
+/// outcome — that's what a shell-variable assignment needs to safely
+/// apply to later commands (see `SimpleCommand::is_safe_assignment_position`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sep {
+    /// The very first command in this (sub-)script: nothing gates it.
+    Start,
+    /// `;` or a newline — the next command always runs.
+    Sequence,
+    /// `&&` or `||` — the next command's execution depends on this
+    /// one's exit status.
+    Conditional,
+    /// `|` — part of the same pipeline; most shells run each stage in
+    /// its own subshell, so assignments don't reach the other stages.
+    Pipe,
+    /// `&` — backgrounded; runs in a subshell, same reasoning as `Pipe`.
+    Background,
+    /// No separator follows: end of the (sub-)script.
+    End,
+}
+
 /// One command between `;`/`&&`/`||`/`|`/`&`/newline separators.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct SimpleCommand {
     /// All words (env assignments, wrapper programs, command, args),
-    /// in order, with quotes resolved and redirections removed.
+    /// in order, with quotes resolved, redirections removed, and a
+    /// leading/trailing `{`/`(`/`}`/`)` grouping token stripped (see
+    /// `strip_grouping_tokens`).
     pub words: Vec<String>,
     /// Targets of `>`/`>>` (and fd-prefixed/`*>` variants) redirects.
     pub redirect_targets: Vec<String>,
     /// The original text of this simple command, for messages.
     pub raw: String,
+    /// Text pulled from this command's own `$(...)`/backtick-less
+    /// subshells and `-c`/`-Command`/`/c`/`eval`/`Invoke-Expression`
+    /// argument, to be parsed and checked the same way as the
+    /// top-level command — with the shell state as of *this*
+    /// command's position, not the whole script's.
+    pub recurse: Vec<String>,
+    /// What precedes this command (`Start` for the first one).
+    pub sep_before: Sep,
+    /// What follows this command (`End` for the last one).
+    pub sep_after: Sep,
+    /// Did this command have a `{`/`(`/`}`/`)` grouping token stripped
+    /// from it? An explicit `{ ... }`/`( ... )` group isn't tracked as
+    /// its own scope by this parser, so — like a control keyword — a
+    /// caller should stop trusting locally-assigned variables from
+    /// here on rather than assume a group always runs or that an
+    /// assignment inside one leaks to the surrounding shell.
+    pub grouped: bool,
+}
+
+impl Default for SimpleCommand {
+    fn default() -> Self {
+        SimpleCommand {
+            words: Vec::new(),
+            redirect_targets: Vec::new(),
+            raw: String::new(),
+            recurse: Vec::new(),
+            sep_before: Sep::Start,
+            sep_after: Sep::End,
+            grouped: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct ParsedCommand {
     pub simple_commands: Vec<SimpleCommand>,
-    /// Text pulled from `$(...)`, backtick-substitution (not handled;
-    /// see known gap below) and `-c`/`-Command`/`/c` shell arguments,
-    /// to be parsed and checked the same way as the top-level command.
-    pub recurse: Vec<String>,
 }
+
+/// Shell/PowerShell block-structure keywords. A command that starts
+/// with one of these means this parser's flat operator-based model
+/// can't prove whether a later assignment actually ran (`if`/`for`/
+/// `while`/`case` bodies aren't tracked at all) — callers should stop
+/// trusting locally-assigned variables from this point on rather than
+/// guess.
+const CONTROL_KEYWORDS: &[&str] = &[
+    "if", "then", "elif", "else", "fi", "for", "while", "until", "do", "done", "case", "esac",
+    "select", "function", "foreach", "switch", "elseif",
+];
 
 pub fn basename_noext(word: &str) -> String {
     let base = word.rsplit(['/', '\\']).next().unwrap_or(word);
@@ -53,37 +115,283 @@ fn is_env_assignment(w: &str) -> bool {
     chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+/// Programs that just hand off to another command word, which
+/// `locate_command` sees through to find the real one.
+fn is_wrapper_word(base: &str) -> bool {
+    matches!(
+        base,
+        "sudo"
+            | "command"
+            | "env"
+            | "time"
+            | "nohup"
+            | "xargs"
+            | "exec"
+            | "builtin"
+            | "nice"
+            | "timeout"
+            | "stdbuf"
+    )
+}
+
+/// A wrapper's own flags: which take a separate value word (skipped
+/// along with the flag) and which don't (only the flag is skipped). A
+/// `-flag` matching neither set is not guessed at — `skip_wrapper_args`
+/// fails closed rather than risk walking past, or landing on, the
+/// wrong word.
+struct WrapperFlags {
+    value: &'static [&'static str],
+    no_value: &'static [&'static str],
+}
+
+const NO_FLAGS: WrapperFlags = WrapperFlags {
+    value: &[],
+    no_value: &[],
+};
+const NICE_FLAGS: WrapperFlags = WrapperFlags {
+    value: &["-n", "--adjustment"],
+    no_value: &[],
+};
+// `-S`/`--split-string` is handled separately (see `env_uses_split_string`):
+// it changes what `env` even means, rather than just being skipped over.
+const ENV_FLAGS: WrapperFlags = WrapperFlags {
+    value: &["-u", "--unset", "-C", "--chdir"],
+    no_value: &["-i", "--ignore-environment"],
+};
+const TIMEOUT_FLAGS: WrapperFlags = WrapperFlags {
+    value: &["-s", "--signal", "-k", "--kill-after"],
+    no_value: &[],
+};
+// `-s`/`--shell` and `-i`/`--login` open an interactive/login shell
+// with no further command; classifying them as no-value means a bare
+// `sudo -s`/`sudo -i` correctly runs out of words and denies via
+// `wrapper_without_target`, without needing special-case handling here.
+const SUDO_FLAGS: WrapperFlags = WrapperFlags {
+    value: &[
+        "-u",
+        "--user",
+        "-g",
+        "--group",
+        "-p",
+        "--prompt",
+        "-C",
+        "--close-from",
+        "-D",
+        "--chdir",
+        "-r",
+        "--role",
+        "-t",
+        "--type",
+        "-U",
+        "--other-user",
+        "-T",
+        "--command-timeout",
+    ],
+    no_value: &[
+        "-h",
+        "--help",
+        "-s",
+        "--shell",
+        "-i",
+        "--login",
+    ],
+};
+const XARGS_FLAGS: WrapperFlags = WrapperFlags {
+    value: &[
+        "-I",
+        "-i",
+        "-n",
+        "-L",
+        "-l",
+        "-P",
+        "-d",
+        "-E",
+        "-e",
+        "-a",
+        "-s",
+        "--max-args",
+        "--max-lines",
+        "--max-procs",
+        "--delimiter",
+        "--eof-string",
+        "--arg-file",
+        "--max-chars",
+        "--replace",
+    ],
+    no_value: &[
+        "-0",
+        "--null",
+        "-r",
+        "--no-run-if-empty",
+        "-t",
+        "--verbose",
+        "-x",
+        "--exit",
+    ],
+};
+const STDBUF_FLAGS: WrapperFlags = WrapperFlags {
+    value: &["-i", "--input", "-o", "--output", "-e", "--error"],
+    no_value: &[],
+};
+const TIME_FLAGS: WrapperFlags = WrapperFlags {
+    value: &["-f", "--format", "-o", "--output"],
+    no_value: &["-p", "--portability", "-v", "--verbose", "-q", "--quiet"],
+};
+
+fn wrapper_flags(base: &str) -> WrapperFlags {
+    match base {
+        "nice" => NICE_FLAGS,
+        "env" => ENV_FLAGS,
+        "timeout" => TIMEOUT_FLAGS,
+        "sudo" => SUDO_FLAGS,
+        "xargs" => XARGS_FLAGS,
+        "stdbuf" => STDBUF_FLAGS,
+        "time" => TIME_FLAGS,
+        _ => NO_FLAGS,
+    }
+}
+
+/// The flag-name portion of a `-flag`/`--flag=value`/`-xvalue` word,
+/// for matching against a `WrapperFlags` table. Every short flag this
+/// parser recognises is exactly one letter, so anything past the
+/// second character of a short flag is a glued value.
+fn flag_name(word: &str) -> &str {
+    if word.starts_with("--") {
+        word.split('=').next().unwrap_or(word)
+    } else if word.len() > 2 {
+        &word[..2]
+    } else {
+        word
+    }
+}
+
+/// Does `word` already carry its value glued on (`-n10`,
+/// `--signal=KILL`) rather than needing a separate following word?
+fn flag_has_glued_value(word: &str) -> bool {
+    if word.starts_with("--") {
+        word.contains('=')
+    } else {
+        word.len() > 2
+    }
+}
+
+/// Does `rest` (an `env` invocation's words, after "env" itself)
+/// contain a `-S`/`--split-string` flag? `env -S '...'` splits and
+/// runs the value as a new command line, like `eval` — so `env` must
+/// be treated as the command word itself (see `locate_command`)
+/// rather than skipped through, and `shell_recurse_arg` extracts the
+/// value to recurse into.
+fn env_uses_split_string(rest: &[String]) -> bool {
+    rest.iter().any(|w| {
+        let name = flag_name(w);
+        name.eq_ignore_ascii_case("-S") || name.eq_ignore_ascii_case("--split-string")
+    })
+}
+
+/// The value of `env`'s `-S`/`--split-string` flag, in whichever of
+/// its glued (`-Scmd`, `--split-string=cmd`) or separate-word
+/// (`-S cmd`, `--split-string cmd`) forms it was given.
+fn env_split_string_value(rest: &[String]) -> Option<String> {
+    for (i, w) in rest.iter().enumerate() {
+        if let Some(eq) = w.strip_prefix("--split-string").and_then(|r| r.strip_prefix('=')) {
+            return Some(eq.to_string());
+        }
+        if w.eq_ignore_ascii_case("--split-string") {
+            return rest.get(i + 1).cloned();
+        }
+        if let Some(val) = w.strip_prefix("-S")
+            && !val.is_empty()
+        {
+            return Some(val.to_string());
+        }
+        if w == "-S" {
+            return rest.get(i + 1).cloned();
+        }
+    }
+    None
+}
+
+/// Advance past a wrapper's own flags (and, for `timeout`, its
+/// duration argument) so the word that follows is the wrapped command,
+/// not one of the wrapper's own arguments. A flag not in that
+/// wrapper's `WrapperFlags` table fails closed (`Err`): skipping an
+/// unrecognised flag could walk straight past the word this hook needs
+/// to check, and treating it as the command would be just as wrong, so
+/// neither is guessed at.
+fn skip_wrapper_args(base: &str, words: &[String], mut i: usize) -> Result<usize, ()> {
+    let flags = wrapper_flags(base);
+    while i < words.len() && words[i].starts_with('-') {
+        let name = flag_name(&words[i]);
+        if flags.no_value.iter().any(|f| name.eq_ignore_ascii_case(f)) {
+            i += 1;
+        } else if flags.value.iter().any(|f| name.eq_ignore_ascii_case(f)) {
+            i += if flag_has_glued_value(&words[i]) { 1 } else { 2 };
+        } else {
+            return Err(());
+        }
+    }
+    if base == "timeout" && i < words.len() {
+        i += 1; // the duration, e.g. `timeout 5 <command>`
+    }
+    Ok(i)
+}
+
+/// `locate_command` skips wrapper words and env assignments to find
+/// the real command's index. Returns that index (`Ok`) or, when it ran
+/// out of words while still expecting one *because* it had started
+/// skipping through a wrapper/call operator (or hit a wrapper flag it
+/// doesn't recognise), `Err(())` — as opposed to simply no command
+/// being present at all (a bare assignment, or an empty command),
+/// which is `Ok`-less but not an error: callers tell the two apart
+/// with `command_index`/`wrapper_without_target`.
+fn locate_command(words: &[String]) -> Result<Option<usize>, ()> {
+    let mut i = 0;
+    let mut saw_wrapper = false;
+    while i < words.len() && is_env_assignment(&words[i]) {
+        i += 1;
+    }
+    loop {
+        if i >= words.len() {
+            return if saw_wrapper { Err(()) } else { Ok(None) };
+        }
+        if words[i] == "&" || words[i] == "." {
+            saw_wrapper = true;
+            i += 1;
+            continue;
+        }
+        let base = basename_noext(&words[i]);
+        if base == "env" && env_uses_split_string(&words[i + 1..]) {
+            return Ok(Some(i));
+        }
+        if is_wrapper_word(&base) {
+            saw_wrapper = true;
+            i = skip_wrapper_args(&base, words, i + 1)?;
+            while i < words.len() && is_env_assignment(&words[i]) {
+                i += 1;
+            }
+            continue;
+        }
+        return Ok(Some(i));
+    }
+}
+
 impl SimpleCommand {
     /// Index into `words` of the actual command, after leading env
     /// assignments and wrapper programs (`sudo`, `env`, `time`, `nohup`,
-    /// `xargs`, `exec`, `command`) and PowerShell's `&`/`.` call
-    /// operators.
+    /// `xargs`, `exec`, `command`, `builtin`, `nice`, `timeout`,
+    /// `stdbuf`) and PowerShell's `&`/`.` call operators.
     pub fn command_index(&self) -> Option<usize> {
-        let mut i = 0;
-        while i < self.words.len() && is_env_assignment(&self.words[i]) {
-            i += 1;
-        }
-        loop {
-            if i >= self.words.len() {
-                return None;
-            }
-            if self.words[i] == "&" || self.words[i] == "." {
-                i += 1;
-                continue;
-            }
-            let base = basename_noext(&self.words[i]);
-            if matches!(
-                base.as_str(),
-                "sudo" | "command" | "env" | "time" | "nohup" | "xargs" | "exec"
-            ) {
-                i += 1;
-                while i < self.words.len() && is_env_assignment(&self.words[i]) {
-                    i += 1;
-                }
-                continue;
-            }
-            return Some(i);
-        }
+        locate_command(&self.words).unwrap_or(None)
+    }
+
+    /// True when this command consists *only* of wrapper words/call
+    /// operators (and possibly env assignments) with nothing left over
+    /// for them to wrap — e.g. a bare `sudo` or `env` with no command
+    /// after it. Callers should deny rather than silently allow this:
+    /// an empty `command_word()` here isn't "no command", it's a
+    /// wrapper whose target this parser couldn't identify.
+    pub fn wrapper_without_target(&self) -> bool {
+        locate_command(&self.words).is_err()
     }
 
     pub fn command_word(&self) -> Option<String> {
@@ -96,14 +404,79 @@ impl SimpleCommand {
             None => &[],
         }
     }
+
+    /// `NAME=value` words when this simple command is *only*
+    /// assignments (no command follows) — e.g. `SCRATCH=/tmp/x`, which
+    /// sets a shell variable for later commands in the same script, as
+    /// opposed to `NAME=value cmd` which scopes it to `cmd` alone and
+    /// is not tracked here.
+    pub fn pure_assignments(&self) -> Vec<(String, String)> {
+        if self.command_index().is_some() || self.words.is_empty() {
+            return Vec::new();
+        }
+        self.words
+            .iter()
+            .filter_map(|w| {
+                let eq = w.find('=')?;
+                is_env_assignment(w).then(|| (w[..eq].to_string(), w[eq + 1..].to_string()))
+            })
+            .collect()
+    }
+
+    /// Does this command start with a shell/PowerShell block keyword
+    /// (`if`, `for`, `do`, ...)? Its own first word is checked
+    /// directly, not `command_word()` — a keyword is never preceded by
+    /// an env assignment or wrapper in valid syntax, and checking the
+    /// raw word avoids treating some unrelated command named e.g. `do`
+    /// after a wrapper as a keyword.
+    pub fn is_control_keyword(&self) -> bool {
+        self.words
+            .first()
+            .is_some_and(|w| CONTROL_KEYWORDS.iter().any(|k| w.eq_ignore_ascii_case(k)))
+    }
+
+    /// Is this command connected to its neighbours only by plain
+    /// sequencing (`;`/newline, or the very start/end of the script)?
+    /// Only in that position does an assignment on this command
+    /// reliably apply to later commands: gated behind `&&`/`||` it
+    /// might not run at all, and inside a pipeline or backgrounded
+    /// (`|`/`&`) it runs in a subshell whose variables never reach the
+    /// parent shell.
+    pub fn is_safe_assignment_position(&self) -> bool {
+        matches!(self.sep_before, Sep::Start | Sep::Sequence)
+            && matches!(self.sep_after, Sep::Sequence | Sep::End)
+    }
+
+    /// Does reaching this command mean a caller should stop trusting
+    /// locally-assigned shell variables for the rest of the script? A
+    /// control keyword (see `is_control_keyword`) or an explicit
+    /// `{ }`/`( )` group (see `grouped`) are both constructs this
+    /// parser doesn't track the scope or conditional execution of.
+    pub fn breaks_local_trust(&self) -> bool {
+        self.is_control_keyword() || self.grouped
+    }
 }
 
 /// Text arguments of `bash -c`, `sh -c`, `powershell -Command`,
-/// `pwsh -c`, `cmd /c|/k` invocations, to be checked recursively.
+/// `pwsh -c`, `cmd /c|/k`, `eval` and `Invoke-Expression`/`iex`
+/// invocations, to be checked recursively.
 pub fn shell_recurse_arg(cmd: &SimpleCommand) -> Option<String> {
     let idx = cmd.command_index()?;
     let base = basename_noext(&cmd.words[idx]);
     let rest = &cmd.words[idx + 1..];
+    // `eval`/`Invoke-Expression` run the concatenation of all their
+    // arguments as a new command, unlike `-c`, which takes exactly one.
+    if matches!(base.as_str(), "eval" | "invoke-expression" | "iex") {
+        return if rest.is_empty() {
+            None
+        } else {
+            Some(rest.join(" "))
+        };
+    }
+    // `env -S '...'` (see `locate_command`/`env_uses_split_string`).
+    if base == "env" {
+        return env_split_string_value(rest);
+    }
     let flags: &[&str] = match base.as_str() {
         "bash" | "sh" | "zsh" | "ksh" => &["-c"],
         "powershell" | "pwsh" => &["-c", "-command"],
@@ -116,6 +489,71 @@ pub fn shell_recurse_arg(cmd: &SimpleCommand) -> Option<String> {
         }
     }
     None
+}
+
+/// Strip a leading `{`/`(` and trailing `}`/`)` grouping token from
+/// `words`, glued to the first/last word or standing alone — e.g.
+/// `{rm`/`rm}`/`{`/`}` and the `(`/`)` equivalents. Loops so nested or
+/// doubled grouping (`{(rm ...)}`) is fully unwrapped. Returns whether
+/// anything was stripped, so the caller can mark the command as having
+/// come from an untracked group (see `SimpleCommand::grouped`).
+fn strip_grouping_tokens(words: &mut Vec<String>) -> bool {
+    let mut stripped = false;
+    // PowerShell's call operator (`&`) or dot-sourcing (`.`) applied
+    // directly to a script block — `& { ... }` / `. { ... }` — names
+    // the block, not a background job (`&`, which `split_simple`
+    // already keeps out of this word list — see its own `&` handling)
+    // or a literal `.` command; strip the operator explicitly so the
+    // block's own leading `{`/`(` is then stripped by the loop below.
+    if words.len() >= 2
+        && (words[0] == "&" || words[0] == ".")
+        && (words[1].starts_with('{') || words[1].starts_with('('))
+    {
+        words.remove(0);
+        stripped = true;
+    }
+    while let Some(first) = words.first() {
+        // A placeholder (`xargs -I {}`) is never the first word, so a
+        // leading `{}`/`()` is an empty group: strip it, or the command
+        // after it would pass as its arguments.
+        if first == "{" || first == "(" || first == "{}" || first == "()" {
+            words.remove(0);
+            stripped = true;
+            continue;
+        }
+        if let Some(rest) = first.strip_prefix('{').or_else(|| first.strip_prefix('(')) {
+            stripped = true;
+            if rest.is_empty() {
+                words.remove(0);
+            } else {
+                words[0] = rest.to_string();
+            }
+            continue;
+        }
+        break;
+    }
+    while let Some(last) = words.last() {
+        if last == "{}" || last == "()" {
+            break;
+        }
+        if last == "}" || last == ")" {
+            words.pop();
+            stripped = true;
+            continue;
+        }
+        if let Some(rest) = last.strip_suffix('}').or_else(|| last.strip_suffix(')')) {
+            stripped = true;
+            let idx = words.len() - 1;
+            if rest.is_empty() {
+                words.pop();
+            } else {
+                words[idx] = rest.to_string();
+            }
+            continue;
+        }
+        break;
+    }
+    stripped
 }
 
 /// Strip heredoc bodies (`<<WORD`, `<<-WORD`, `<<'WORD'`, `<<"WORD"`)
@@ -364,10 +802,11 @@ fn extract_subshells(s: &str) -> (String, Vec<String>) {
     (out, recurse)
 }
 
-/// Split on top-level `;`, `&&`, `||`, `|`, `&` and newlines. A bare
-/// `&` right after `>` (as in `2>&1`) is kept — it is a redirect
-/// duplication target, not the background operator.
-fn split_simple(s: &str) -> Vec<String> {
+/// Split on top-level `;`, `&&`, `||`, `|`, `&` and newlines, pairing
+/// each part with the separator that follows it (`Sep::End` for the
+/// last). A bare `&` right after `>` (as in `2>&1`) is kept — it is a
+/// redirect duplication target, not the background operator.
+fn split_simple(s: &str) -> Vec<(String, Sep)> {
     let chars: Vec<char> = s.chars().collect();
     let mut out = Vec::new();
     let mut cur = String::new();
@@ -427,26 +866,37 @@ fn split_simple(s: &str) -> Vec<String> {
                 }
             }
             '\n' | ';' => {
-                out.push(std::mem::take(&mut cur));
+                out.push((std::mem::take(&mut cur), Sep::Sequence));
                 i += 1;
             }
             '&' if i + 1 < chars.len() && chars[i + 1] == '&' => {
-                out.push(std::mem::take(&mut cur));
+                out.push((std::mem::take(&mut cur), Sep::Conditional));
                 i += 2;
             }
             '|' if i + 1 < chars.len() && chars[i + 1] == '|' => {
-                out.push(std::mem::take(&mut cur));
+                out.push((std::mem::take(&mut cur), Sep::Conditional));
                 i += 2;
             }
             '|' => {
-                out.push(std::mem::take(&mut cur));
+                out.push((std::mem::take(&mut cur), Sep::Pipe));
                 i += 1;
             }
             '&' => {
-                if cur.ends_with('>') {
+                // PowerShell's call operator directly applied to a
+                // script block (`& { ... }` / `& ( ... )`) — nothing
+                // accumulated yet in this segment, and the next
+                // non-space character opens a block — is not the
+                // background operator; leave it as a literal character
+                // so it stays in the same simple command as the block,
+                // and `strip_grouping_tokens` makes the call explicit.
+                let opens_block = chars[i + 1..]
+                    .iter()
+                    .find(|ch| **ch != ' ' && **ch != '\t')
+                    .is_some_and(|ch| *ch == '{' || *ch == '(');
+                if cur.ends_with('>') || (cur.trim().is_empty() && opens_block) {
                     cur.push(c);
                 } else {
-                    out.push(std::mem::take(&mut cur));
+                    out.push((std::mem::take(&mut cur), Sep::Background));
                 }
                 i += 1;
             }
@@ -456,7 +906,7 @@ fn split_simple(s: &str) -> Vec<String> {
             }
         }
     }
-    out.push(cur);
+    out.push((cur, Sep::End));
     out
 }
 
@@ -488,7 +938,17 @@ fn tokenize_simple(s: &str) -> (Vec<String>, Vec<String>) {
             '"' => {
                 *i += 1;
                 while *i < chars.len() && chars[*i] != '"' {
-                    if chars[*i] == '\\' && *i + 1 < chars.len() {
+                    // POSIX double-quote escaping only gives `\` special
+                    // meaning before `$`, `` ` ``, `"` or `\` itself;
+                    // before anything else (notably a Windows path
+                    // separator, as in `"C:\Users\..."`) the backslash
+                    // is literal and must survive along with the next
+                    // character — dropping it here used to mangle every
+                    // double-quoted Windows path into one run-on word.
+                    if chars[*i] == '\\'
+                        && *i + 1 < chars.len()
+                        && matches!(chars[*i + 1], '$' | '`' | '"' | '\\')
+                    {
                         out.push(chars[*i + 1]);
                         *i += 2;
                         continue;
@@ -600,32 +1060,49 @@ fn tokenize_simple(s: &str) -> (Vec<String>, Vec<String>) {
 
 pub fn parse(raw: &str) -> ParsedCommand {
     let stripped = strip_heredocs(raw);
-    let (sub_stripped, mut recurse) = extract_subshells(&stripped);
+    let (sub_stripped, subshell_recurse) = extract_subshells(&stripped);
     let parts = split_simple(&sub_stripped);
     let mut simple_commands = Vec::new();
-    for part in parts {
+    let mut subshell_idx = 0usize;
+    let mut sep_before = Sep::Start;
+    for (part, sep_after) in parts {
         let trimmed = part.trim();
         if trimmed.is_empty() {
+            sep_before = sep_after;
             continue;
         }
-        let (words, redirect_targets) = tokenize_simple(trimmed);
+        let (mut words, redirect_targets) = tokenize_simple(trimmed);
+        let grouped = strip_grouping_tokens(&mut words);
         if words.is_empty() && redirect_targets.is_empty() {
+            sep_before = sep_after;
             continue;
         }
-        let sc = SimpleCommand {
+        let mut sc = SimpleCommand {
             words,
             redirect_targets,
             raw: trimmed.to_string(),
+            recurse: Vec::new(),
+            sep_before,
+            sep_after,
+            grouped,
         };
         if let Some(arg) = shell_recurse_arg(&sc) {
-            recurse.push(arg);
+            sc.recurse.push(arg);
+        }
+        // `$(...)` placeholders were substituted left-to-right in text
+        // order before splitting, so this command's share of
+        // `subshell_recurse` is exactly as many entries, taken in
+        // order, as it has placeholders in its own text.
+        for _ in 0..trimmed.matches("__SUBSH__").count() {
+            if let Some(inner) = subshell_recurse.get(subshell_idx) {
+                sc.recurse.push(inner.clone());
+            }
+            subshell_idx += 1;
         }
         simple_commands.push(sc);
+        sep_before = sep_after;
     }
-    ParsedCommand {
-        simple_commands,
-        recurse,
-    }
+    ParsedCommand { simple_commands }
 }
 
 #[cfg(test)]
@@ -665,8 +1142,9 @@ mod tests {
                 .all(|c| c.command_word().as_deref() != Some("rm"))
         );
         assert!(
-            p.recurse
+            p.simple_commands
                 .iter()
+                .flat_map(|c| &c.recurse)
                 .all(|r| !r.contains("rm -rf") || r.contains("cat"))
         );
     }
@@ -674,18 +1152,306 @@ mod tests {
     #[test]
     fn subshell_recurses() {
         let p = parse("echo $(rm -rf /)");
-        assert_eq!(p.recurse, vec!["rm -rf /".to_string()]);
+        assert_eq!(p.simple_commands[0].recurse, vec!["rm -rf /".to_string()]);
     }
 
     #[test]
     fn bash_dash_c_recurses() {
         let p = parse(r#"bash -c "rm -rf build""#);
-        assert_eq!(p.recurse, vec!["rm -rf build".to_string()]);
+        assert_eq!(
+            p.simple_commands[0].recurse,
+            vec!["rm -rf build".to_string()]
+        );
     }
 
     #[test]
     fn env_and_sudo_are_skipped_for_command_word() {
         let p = parse("FOO=bar sudo rm -rf x");
         assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+    }
+
+    #[test]
+    fn double_quoted_windows_path_keeps_backslashes() {
+        let p = parse(r#"tee "C:\Users\u\AppData\Local\Temp\claude\sess\scratchpad\out.txt""#);
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("tee"));
+        assert_eq!(
+            p.simple_commands[0].args(),
+            &[r"C:\Users\u\AppData\Local\Temp\claude\sess\scratchpad\out.txt"]
+        );
+    }
+
+    #[test]
+    fn double_quoted_redirect_target_keeps_backslashes() {
+        let p = parse(r#"git diff > "C:\Users\u\scratchpad\out.diff""#);
+        assert_eq!(
+            p.simple_commands[0].redirect_targets,
+            vec![r"C:\Users\u\scratchpad\out.diff".to_string()]
+        );
+    }
+
+    #[test]
+    fn double_quote_escapes_only_the_posix_set() {
+        // `\$`, `` \` ``, `\"`, `\\` are real escapes; anything else
+        // keeps the backslash.
+        let p = parse(r#"echo "a\$b\`c\"d\\e\nf""#);
+        assert_eq!(p.simple_commands[0].args(), &[r#"a$b`c"d\e\nf"#]);
+    }
+
+    #[test]
+    fn pure_assignment_is_tracked_not_a_command() {
+        let p = parse("SCRATCH=/tmp/work");
+        assert_eq!(p.simple_commands[0].command_word(), None);
+        assert_eq!(
+            p.simple_commands[0].pure_assignments(),
+            vec![("SCRATCH".to_string(), "/tmp/work".to_string())]
+        );
+    }
+
+    #[test]
+    fn scoped_assignment_before_a_command_is_not_a_pure_assignment() {
+        let p = parse("FOO=bar rm -rf x");
+        assert_eq!(p.simple_commands[0].pure_assignments(), Vec::new());
+    }
+
+    // --- Grouping (`{ }`/`( )`) ---
+
+    #[test]
+    fn brace_group_spaced_strips_to_inner_command() {
+        let p = parse("{ rm -rf /outside; }");
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+        assert_eq!(p.simple_commands[0].args(), &["-rf", "/outside"]);
+        assert!(p.simple_commands[0].grouped);
+    }
+
+    #[test]
+    fn brace_group_glued_leading_strips_to_inner_command() {
+        let p = parse("{rm -rf /outside; }");
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+        assert!(p.simple_commands[0].grouped);
+    }
+
+    #[test]
+    fn paren_group_glued_both_sides_strips_to_inner_command() {
+        let p = parse("(rm -rf /outside)");
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+        assert_eq!(p.simple_commands[0].args(), &["-rf", "/outside"]);
+        assert!(p.simple_commands[0].grouped);
+    }
+
+    #[test]
+    fn paren_group_spaced_strips_to_inner_command() {
+        let p = parse("( rm -rf /outside )");
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+        assert_eq!(p.simple_commands[0].args(), &["-rf", "/outside"]);
+        assert!(p.simple_commands[0].grouped);
+    }
+
+    #[test]
+    fn ungrouped_command_is_not_marked_grouped() {
+        let p = parse("rm -rf /outside");
+        assert!(!p.simple_commands[0].grouped);
+    }
+
+    // --- `eval`/`Invoke-Expression` recurse into their joined args ---
+
+    #[test]
+    fn eval_quoted_arg_recurses() {
+        let p = parse(r#"eval "rm -rf /outside""#);
+        assert_eq!(p.simple_commands[0].recurse, vec!["rm -rf /outside".to_string()]);
+    }
+
+    #[test]
+    fn eval_unquoted_args_join_and_recurse() {
+        let p = parse("eval rm -rf /outside");
+        assert_eq!(p.simple_commands[0].recurse, vec!["rm -rf /outside".to_string()]);
+    }
+
+    #[test]
+    fn invoke_expression_alias_iex_recurses() {
+        let p = parse(r#"iex "rm -rf /outside""#);
+        assert_eq!(p.simple_commands[0].recurse, vec!["rm -rf /outside".to_string()]);
+    }
+
+    // --- Wrapper words ---
+
+    #[test]
+    fn xargs_skips_flags_to_find_command() {
+        let p = parse("xargs -n1 -I{} rm -rf /outside");
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+    }
+
+    #[test]
+    fn timeout_skips_duration_to_find_command() {
+        let p = parse("timeout 5 rm -rf /outside");
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+    }
+
+    #[test]
+    fn env_skips_i_flag_and_assignments_to_find_command() {
+        let p = parse("env -i FOO=bar rm -rf /outside");
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+    }
+
+    #[test]
+    fn nice_and_stdbuf_and_builtin_find_inner_command() {
+        assert_eq!(
+            parse("nice rm -rf /outside").simple_commands[0]
+                .command_word()
+                .as_deref(),
+            Some("rm")
+        );
+        assert_eq!(
+            parse("stdbuf -oL rm -rf /outside").simple_commands[0]
+                .command_word()
+                .as_deref(),
+            Some("rm")
+        );
+        assert_eq!(
+            parse("builtin rm -rf /outside").simple_commands[0]
+                .command_word()
+                .as_deref(),
+            Some("rm")
+        );
+    }
+
+    #[test]
+    fn bare_wrapper_with_no_target_is_reported() {
+        let p = parse("sudo");
+        assert_eq!(p.simple_commands[0].command_word(), None);
+        assert!(p.simple_commands[0].wrapper_without_target());
+    }
+
+    #[test]
+    fn env_with_no_target_is_reported() {
+        let p = parse("env -i FOO=bar");
+        assert_eq!(p.simple_commands[0].command_word(), None);
+        assert!(p.simple_commands[0].wrapper_without_target());
+    }
+
+    #[test]
+    fn plain_assignment_is_not_a_wrapper_without_target() {
+        // A bare `SCRATCH=x` has no command word either, but it's not
+        // a wrapper that failed to find its target.
+        let p = parse("SCRATCH=x");
+        assert_eq!(p.simple_commands[0].command_word(), None);
+        assert!(!p.simple_commands[0].wrapper_without_target());
+    }
+
+    // --- Value-taking wrapper flags (separate word and glued forms) ---
+
+    #[test]
+    fn nice_value_flag_separate_word_skips_flag_and_value() {
+        let p = parse("nice -n 10 rm -rf /outside");
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+        assert_eq!(p.simple_commands[0].args(), &["-rf", "/outside"]);
+    }
+
+    #[test]
+    fn nice_value_flag_glued_skips_one_word() {
+        let p = parse("nice -n10 rm -rf /outside");
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+    }
+
+    #[test]
+    fn env_unset_value_flag_finds_command() {
+        let p = parse("env -u NAME rm -rf /outside");
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+    }
+
+    #[test]
+    fn timeout_signal_value_flag_then_duration_finds_command() {
+        let p = parse("timeout -s KILL 5 rm -rf /outside");
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+    }
+
+    #[test]
+    fn timeout_signal_glued_long_flag_then_duration_finds_command() {
+        let p = parse("timeout --signal=KILL 5 rm -rf /outside");
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+    }
+
+    #[test]
+    fn sudo_user_value_flag_finds_command() {
+        let p = parse("sudo -u root rm -rf /outside");
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+    }
+
+    #[test]
+    fn xargs_capital_i_value_flag_finds_command_and_keeps_placeholder() {
+        let p = parse("xargs -I {} rm -rf {}");
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+        // The trailing `{}` placeholder must survive intact, not be
+        // mistaken for a dangling group delimiter.
+        assert_eq!(p.simple_commands[0].args(), &["-rf", "{}"]);
+    }
+
+    // --- Fail closed on an unrecognised wrapper flag ---
+
+    #[test]
+    fn nice_unrecognised_flag_fails_closed() {
+        let p = parse("nice --bogus-flag rm -rf /outside");
+        assert_eq!(p.simple_commands[0].command_word(), None);
+        assert!(p.simple_commands[0].wrapper_without_target());
+    }
+
+    #[test]
+    fn sudo_bare_dash_s_denies_no_target() {
+        let p = parse("sudo -s");
+        assert_eq!(p.simple_commands[0].command_word(), None);
+        assert!(p.simple_commands[0].wrapper_without_target());
+    }
+
+    #[test]
+    fn sudo_bare_dash_i_denies_no_target() {
+        let p = parse("sudo -i");
+        assert_eq!(p.simple_commands[0].command_word(), None);
+        assert!(p.simple_commands[0].wrapper_without_target());
+    }
+
+    // --- `env -S` recurses like `eval` ---
+
+    #[test]
+    fn env_split_string_recurses() {
+        let p = parse(r#"env -S "rm -rf /outside""#);
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("env"));
+        assert_eq!(
+            p.simple_commands[0].recurse,
+            vec!["rm -rf /outside".to_string()]
+        );
+    }
+
+    #[test]
+    fn env_split_string_long_flag_glued_recurses() {
+        let p = parse(r#"env --split-string="rm -rf /outside""#);
+        assert_eq!(
+            p.simple_commands[0].recurse,
+            vec!["rm -rf /outside".to_string()]
+        );
+    }
+
+    // --- `& { ... }` / `. { ... }` script-block call operator ---
+
+    #[test]
+    fn ampersand_brace_block_is_one_command_not_a_background_split() {
+        let p = parse("& { rm -rf /outside }");
+        assert_eq!(p.simple_commands.len(), 1);
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+        assert!(p.simple_commands[0].grouped);
+    }
+
+    #[test]
+    fn dot_brace_block_finds_inner_command() {
+        let p = parse(". { rm -rf /outside }");
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+        assert!(p.simple_commands[0].grouped);
+    }
+
+    #[test]
+    fn ampersand_still_backgrounds_a_plain_command() {
+        // Only a *leading* `&` directly opening a block is special;
+        // an ordinary trailing background `&` is unaffected.
+        let p = parse("sleep 5 &");
+        assert_eq!(p.simple_commands.len(), 1);
+        assert_eq!(p.simple_commands[0].sep_after, Sep::Background);
     }
 }

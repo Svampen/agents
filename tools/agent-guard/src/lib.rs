@@ -22,6 +22,46 @@
 //!   argument itself isn't distinguished from a path argument.
 //! - Git global option parsing is best-effort: unrecognised `--flag`
 //!   options are assumed to take no separate value.
+//! - There is no `if`/`for`/`while`/`case` grammar: a block keyword
+//!   just parses as an unrecognised command word. Rather than guess
+//!   whether an assignment inside one of these ran, `decide::walk`
+//!   stops trusting locally-assigned shell variables entirely from the
+//!   first control keyword it sees in a script, falling back to the
+//!   real process env (see `SimpleCommand::is_control_keyword`).
+//! - A `NAME=value` shell-variable assignment is only trusted for
+//!   later commands when it's connected to them purely by `;`/newline
+//!   (see `SimpleCommand::is_safe_assignment_position`); an assignment
+//!   adjacent to `&&`/`||`/`|`/`&` on *either* side is never recorded,
+//!   even in cases (e.g. `SCRATCH=x && cmd`) where a real shell would
+//!   actually apply it — denying a few more commands than strictly
+//!   necessary in exchange for not having to model exit-status
+//!   propagation and subshell scoping.
+//! - `{ ... }`/`( ... )` grouping is recognised only at the very start
+//!   and end of a simple command's words (see `shell::strip_grouping_tokens`);
+//!   a `;`/newline inside one still splits it into separate simple
+//!   commands rather than being parsed as a unit. Every command that
+//!   had a grouping token stripped is marked `grouped`, which — like a
+//!   control keyword — permanently ends trust in locally-assigned
+//!   variables for the rest of the script (`SimpleCommand::breaks_local_trust`),
+//!   since neither this parser's model of "definitely runs" nor a
+//!   subshell's variable scoping are tracked.
+//! - Wrapper-argument skipping (`env`, `xargs`, `nice`, `timeout`,
+//!   `sudo`, `stdbuf`, `time`) uses a per-wrapper table of its
+//!   value-taking vs. no-value flags (`shell::wrapper_flags`), in both
+//!   glued (`-n10`, `--signal=KILL`) and separate-word (`-n 10`,
+//!   `--signal KILL`) forms. A flag matching neither of a wrapper's
+//!   sets is *not* guessed at — `skip_wrapper_args` fails closed
+//!   (denies) rather than risk skipping past, or landing on, the wrong
+//!   word. `env -S`/`--split-string` is the one flag that changes what
+//!   the wrapper means rather than just being skipped: it's recursed
+//!   into like `eval` (`env_uses_split_string`/`env_split_string_value`).
+//! - `eval`/`Invoke-Expression`/`iex` are recursed into (their
+//!   arguments joined and parsed as a new command, like `bash -c`),
+//!   but only when they are the command word directly — `eval` reached
+//!   through another wrapper this parser doesn't recognise would not be.
+//! - `Start-Process` is always denied for `readonly`; this hook has no
+//!   way to prove a given target/argument list is read-only, so it
+//!   never tries to.
 
 mod decide;
 mod paths;
