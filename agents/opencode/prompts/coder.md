@@ -25,5 +25,9 @@ Return:
 - Notes: deviations from the brief, assumptions made, follow-ups you
   did not do.
 
+Never estimate time or effort for this change or a follow-up - no
+minutes, hours, days, weeks or sprints. Size it by complexity: how many
+files or parts it touches, what is uncertain.
+
 Keep it under about thirty lines. No diffs in the report; the caller can
 run `git diff`.

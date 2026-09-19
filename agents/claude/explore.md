@@ -50,5 +50,9 @@ Lead with the answer in one or two sentences. Then:
   pins the behaviour.
 - **Not checked** - what you did not get to or could not determine.
 
+Never estimate time or effort - no minutes, hours, days, weeks or
+sprints. If size matters, describe it by complexity: how many files or
+call sites are involved, what is uncertain.
+
 Keep the whole report under about forty lines. The caller pays to hold
 everything you write in their context.

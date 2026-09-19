@@ -72,5 +72,9 @@ Then two short lists: **By design** (things that looked risky but are
 not, with the citation) and **Not checked** (what you did not reach or
 could not confirm, and what you searched for when claiming absence).
 
+Never estimate time or effort to address a finding - no minutes, hours,
+days, weeks or sprints. Describe its size by complexity: how many parts
+or files it touches, what is uncertain.
+
 Under about sixty lines. No general security advice; only what this
 codebase does.

@@ -19,5 +19,8 @@ Return, leading with the answer in one or two sentences:
   the behaviour.
 - Open questions: what you could not determine and why.
 
+Never estimate time or effort. If size matters, describe it by
+complexity: how many files or call sites are involved.
+
 Keep the whole report under about forty lines. The caller pays to hold
 everything you write in their context.

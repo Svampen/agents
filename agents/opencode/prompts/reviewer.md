@@ -23,4 +23,10 @@ Return, most severe first, for each finding:
 
 Then a two-line verdict: ship, ship after fixing the bugs, or do not
 ship. If you found nothing, say so in one line rather than inventing
-nits. Under about forty lines.
+nits.
+
+Never estimate the time or effort to fix a finding - no minutes, hours,
+days, weeks or sprints. Describe the fix's size by complexity: how many
+places it touches, what is risky.
+
+Under about forty lines.

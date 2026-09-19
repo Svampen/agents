@@ -25,4 +25,4 @@ Rules:
 
 Return: branch name, commit SHA(s) and subject(s); pull request URL if
 one was opened and confirmation the body landed; anything you refused to
-do and why. Under fifteen lines.
+do and why. Never estimate time or effort. Under fifteen lines.

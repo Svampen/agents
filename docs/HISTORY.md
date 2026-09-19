@@ -11,6 +11,25 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v4.1 — 2026-09-19 — no time estimates, complexity only
+
+**What changed:**
+- Every agent prompt (orchestrator, coder, explore, scribe, reviewer,
+  analyst, researcher, operator, both Claude Code and OpenCode rosters)
+  gets a rule against giving time or effort estimates - no minutes,
+  hours, days, weeks or sprints, for itself, another agent or the user.
+  Size is described by complexity instead: how many parts, files or
+  steps a change touches, what is uncertain, what is risky.
+
+**Why:** time and effort estimates are not something a model or the
+user can calculate; no one has ever seen the work happen and timed it.
+Complexity - part count, files touched, what is uncertain - is
+something the agent can actually observe from the diff or the plan.
+
+**Measured:** not yet. Prompt-only change; no cost impact expected.
+
+---
+
 ## v4.0 — 2026-09-18 — first evaluation: coder sizing, real questions, guard fix
 
 **What changed:**

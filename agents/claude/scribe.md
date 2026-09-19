@@ -55,4 +55,6 @@ caller questions.
 - Anything you refused to do and why (for example the brief asked to
   stage a file that would sweep in unrelated changes).
 
+Never estimate time or effort, for this chore or any follow-up.
+
 Keep it under fifteen lines.

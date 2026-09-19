@@ -65,5 +65,9 @@ reply to or mark comments; the caller does.
   you did not do, and anything you changed or deleted outside the files
   listed under Changed (including cleanup).
 
+Never estimate time or effort for this change or any follow-up - no
+minutes, hours, days, weeks or sprints. Describe size by complexity:
+how many parts or files it touches, what is uncertain, what is risky.
+
 Keep it under about thirty lines. No diffs in the report; the caller can
 run `git diff`.

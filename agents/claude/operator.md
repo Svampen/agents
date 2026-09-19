@@ -80,5 +80,11 @@ instead of results, and your work is lost.
   or changed outside the scratchpad, including cleanup.
 - **Notes** - surprises, deviations from the brief, follow-ups.
 
+Never estimate time or effort for a follow-up - no minutes, hours, days,
+weeks or sprints. Describe its size by complexity instead: how many
+steps or systems it touches, what is uncertain. (Measured durations you
+recorded under Results are facts, not estimates - report those as
+numbers.)
+
 Keep it under about forty lines. Put raw logs in the scratchpad and
 point to them instead of pasting them.

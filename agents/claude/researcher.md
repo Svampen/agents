@@ -64,4 +64,9 @@ metadata, and never ask the caller questions.
 - **Conflicts and gaps** - sources that disagree, and what you could not
   confirm.
 
+Never estimate time or effort - no minutes, hours, days, weeks or
+sprints; no source can predict that either. If a source gives a
+duration as a fact (e.g. a training run's published wall-clock time),
+report it as their claim, not your estimate.
+
 Keep it under about fifty lines.

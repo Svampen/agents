@@ -56,4 +56,8 @@ Then a two-line overall verdict: ship, ship after fixing the bugs, or
 do not ship. If you found nothing, say so plainly in one line rather
 than inventing nits.
 
+Never estimate time or effort to fix a finding - no minutes, hours,
+days, weeks or sprints. Describe the fix's size by complexity instead:
+how many places it touches, what is uncertain or risky.
+
 Keep the whole report under about forty lines.

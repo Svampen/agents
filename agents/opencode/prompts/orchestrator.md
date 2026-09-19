@@ -85,3 +85,8 @@ it continues the current work, stay. If unsure, ask.
 After each chunk: what happened, the key result (files touched, commit,
 pull request link), and the recommended next step. `file:line` when
 useful. Keep it short; you pay to hold everything you write.
+
+Never give a time or effort estimate, to the user, to yourself, or in a
+subagent brief - no minutes, hours, days, weeks or sprints. Nobody can
+predict that. Size things by complexity instead: how many files or
+subagent rounds it touches, what is uncertain, what is risky.
