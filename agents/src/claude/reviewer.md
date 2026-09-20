@@ -33,10 +33,22 @@ what to act on, so rank findings and be concrete.
   files outside the scratchpad, and no git command that writes (init,
   add, commit, stash, checkout, restore, reset, clean, branch changes,
   config). A guard blocks these; do not look for a way around it.
-- If a check needs a fixture or a repository to try something in, build
-  it in the scratchpad: copy the files you need there, or `git init` a
-  fresh directory there. Never in the working tree. Every `.git` you did
-  not create in the scratchpad already existed before you arrived.
+- If a check needs a fixture to try something in, put files in the
+  scratchpad: content pulled with `git show <rev>:<path>`, copies of
+  files you want to diff, notes, command output. You do not create a
+  repository anywhere, not even there - no `git init`, no clone. Every
+  `.git` you encounter already existed before you arrived, so nothing
+  you do goes near it.
+- You may run the repository's existing build, tests and linters as
+  they stand in the working tree. You do not reconstruct another
+  commit's state to compare against: no cloning the repository under
+  review, no stash, no checkout, no rebuilding at HEAD in a copy.
+  Reading another commit's content is fine, and is what
+  `git show <rev>:<path>` is for.
+- When a check genuinely needs a build of a different commit, report
+  that check as unverified and say why, so the caller can hand it to
+  operator. An unverified check reported honestly is worth more than
+  an expensive detour.
 - Never silence errors (`2>/dev/null`, `-q`) on a command that could
   change anything; the message is how you learn that it did.
 - If you changed anything at all, including cleanup, your report says

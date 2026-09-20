@@ -11,6 +11,53 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v4.3 — 2026-09-20 — reviewer does not rebuild another commit
+
+**What changed:**
+- Reviewer's "Hands off" section now says explicitly that it may run
+  the repository's existing build, tests and linters as they stand in
+  the working tree, but does not reconstruct another commit's state to
+  compare against: no cloning the repository under review, no stash,
+  no checkout, no rebuilding at HEAD in a copy. Reading another
+  commit's content with `git show <rev>:<path>` is still fine.
+- Added a fallback: when a check genuinely needs a build of a
+  different commit, the reviewer reports that check as unverified and
+  says why, rather than attempting the build itself.
+- The existing fixture bullet is reworded so "a repository to try
+  something in" cannot be read as permission to copy the repository
+  under review - it now says a fresh scratch repository, for
+  reproducing a behaviour.
+- Same version drops the reviewer's `git init` fixture-repository
+  allowance entirely: the scratchpad is for files - content pulled
+  with `git show`, copies to diff, notes, command output - and the
+  reviewer creates no repositories at all, not even there.
+
+**Why:** in a Skein room, a reviewer verifying a pure-move refactor
+wanted to compare rustdoc output before and after the change. It tried
+`git stash push -u` and then `git checkout -q HEAD`; agent-guard
+blocked both correctly, since the change under review was untracked
+new files and `stash -u` could have swallowed the user's uncommitted
+work. It then cloned the worktree into its scratchpad with `git clone
+--no-hardlinks` and ran `cargo doc` there twice, a cold build of a
+wasmtime-dependent crate with no shared target directory. Nothing
+outside the scratchpad was touched and it cleaned up afterwards, so
+the guard worked as designed - but that build is operator work, it was
+never asked for in the brief, and the verbatim `git show HEAD:<path>`
+diff the reviewer had already run settled the question. The `git init`
+allowance itself had no demonstrated use, was the only such allowance
+among the read-only roles - analyst and researcher tell fixtures to go
+to the scratchpad without ever mentioning `init` - and, read together
+with the bullet above it that lists `init` among the git commands the
+guard blocks, contradicted itself.
+
+**Measured:** prompt-only change; no cost measurement yet. Prompted by
+one observed incident: the transcript showed 24 bash calls, 2 guard
+blocks, a scratchpad clone of the repository under review, and two
+cold `cargo doc` runs to answer a question the reviewer had already
+answered with a diff.
+
+---
+
 ## v4.2 — 2026-09-20 — size Hindsight recalls so they actually load
 
 **What changed:**
