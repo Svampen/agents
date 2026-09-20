@@ -11,6 +11,63 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v4.2 — 2026-09-20 — size Hindsight recalls so they actually load
+
+**What changed:**
+- Orchestrator's ad hoc recall now passes an explicit `max_tokens`
+  sized to the question (a few hundred for one fact).
+- Start-of-work recall now passes an explicit `max_tokens: 1500` on the
+  same `tags: ["project:<name>"]`, `tags_match: "any"` call it already
+  used - `tags_match` itself is unchanged.
+- New sizing rule: every recall passes `max_tokens` explicitly, because
+  the server's documented default is not applied when the parameter is
+  omitted and `budget` does not cap the payload.
+
+**Why:** the start-of-work recall was returning 64,293 characters and
+being rejected outright by Claude Code, so the orchestrator ran with no
+memory at all rather than a large one. The cause was the missing size
+cap, not the tag mode: an uncapped recall against a bank this size
+returns tens of thousands of characters regardless of `tags_match`, and
+`tags_match: "any"` is still the right default - it returns this
+project's tagged facts plus the user's untagged global facts, while
+keeping other projects' tagged facts out. A tag is a pre-filter for a
+hybrid semantic/keyword/reranked search, not a precondition for a fact
+being found, so nothing should require a fact to be tagged to surface
+in recall.
+
+**Measured** against the user's live Hindsight bank on 2026-09-20, same
+query each time:
+- `tags_match: "any"`, no `max_tokens`: 64,293 characters, rejected by
+  Claude Code ("exceeds maximum allowed tokens") and saved to a file -
+  no memory loaded.
+- same call plus `budget: "low"`: 63,053 characters, still rejected -
+  `budget` does not cap the payload.
+- same call plus `max_tokens: 1200`: 26 facts, loaded normally.
+- `tags_match: "any_strict"` plus `max_tokens: 1200`: 8 facts, all
+  genuinely tagged `project:agents`.
+
+Also surveyed the bank read-only on 2026-09-20: 1,732 memories across
+260 documents; 1,105 tagged across 22 distinct tags (largest:
+`project:example-a` 253, `project:example-b` 170, `project:example-c`
+148, `project:skein` 144); 627 untagged, of which 272 have
+`document_id: null` and so can never be tagged in place (tags live on
+documents, not memories). `project:agents` has only 8 tagged memories
+against 19 further untagged ones about this repo, 9 of them likewise
+stuck with no `document_id`.
+
+**Correction:** an intermediate version of this change also switched
+the start-of-work `tags_match` from `"any"` to `"any_strict"`, on the
+reasoning that most of the bank was untagged. That reasoning was wrong:
+it read the `any` query's own result set (tagged-for-this-project plus
+all untagged, by construction) as evidence that the bank itself was
+mostly untagged. The switch restricted retrieval without fixing the
+actual failure and was reverted before commit.
+
+Prompt-only change; no cost impact expected beyond the recall payload
+itself.
+
+---
+
 ## v4.1 — 2026-09-19 — no time estimates, complexity only
 
 **What changed:**

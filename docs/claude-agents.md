@@ -138,6 +138,50 @@ excluded), and `exact` (tag set equals the filter); the MCP bank is
 resolved from the URL path `/mcp/<bank>/`, then an `X-Bank-Id` header,
 then the `HINDSIGHT_MCP_BANK_ID` env var.
 
+Measured against the user's live Hindsight bank on 2026-09-20, same
+query each time: `tags_match: "any"` with no `max_tokens` returned
+64,293 characters, which Claude Code rejected ("exceeds maximum allowed
+tokens") and saved to a file instead, so the orchestrator got no
+memory; adding `budget: "low"` to that same call returned 63,053
+characters and was still rejected - `budget` does not cap the payload;
+adding `max_tokens: 1200` instead returned 26 facts and loaded
+normally; `tags_match: "any_strict"` with `max_tokens: 1200` returned 8
+facts, all genuinely tagged `project:agents`. Cause: the missing
+`max_tokens`, not the tag mode - the documented 4096-token recall
+default did not apply when `max_tokens` was omitted, so an uncapped
+`any` recall against a bank this size returns tens of thousands of
+characters regardless of how the tag filter is set.
+
+Surveyed read-only against the user's live bank on 2026-09-20: bank
+"global" holds 1,732 memories across 260 documents; 1,105 memories are
+tagged, spanning 22 distinct tags (largest: `project:example-a` 253,
+`project:example-b` 170, `project:example-c` 148, `project:skein`
+144); 627 memories are untagged. `project:agents` itself has only 8
+tagged memories, plus 19 further untagged memories about this repo.
+Of the 627 untagged memories, 272 have `document_id: null`; 9 of the 19
+untagged agents-related memories are among them.
+
+Verified from the live OpenAPI spec at the user's server and
+hindsight.vectorize.io/developer/ on 2026-09-20: tags live on documents,
+not memories - `UpdateMemoryRequest` has no `tags` field. Tagging is
+`PATCH /v1/default/banks/{bank_id}/documents/{document_id}` with
+`UpdateDocumentRequest{tags}`, which replaces the document's tags,
+propagates them to the document's memory units, and invalidates any
+derived observations. A memory whose `document_id` is `null` therefore
+cannot be tagged in place at all - which is why 272 of the bank's 627
+untagged memories, and 9 of the 19 untagged agents-related ones, are
+stuck untagged regardless of intent.
+
+Verified against code.claude.com/docs/en/env-vars and
+code.claude.com/docs/en/mcp on 2026-09-20: Claude Code enforces
+`MAX_MCP_OUTPUT_TOKENS`, default 25000, per MCP tool result; a result
+that exceeds it is written to a file and replaced in the conversation
+with the file path. The fix adopted (roster v4.2) is prompt-side
+sizing only: explicit `max_tokens` on every recall, `tags_match: "any"`
+kept for start-of-work recall, and tags used purely to exclude other
+projects' tagged facts - never as a precondition for a fact being
+found.
+
 | Agent | Hindsight tools |
 |---|---|
 | orchestrator (+ variants) | `recall`, `retain` |

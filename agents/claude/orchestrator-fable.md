@@ -321,17 +321,28 @@ non-project facts stay untagged.
 repo: another project, where something lives, a machine or server, the
 user's setup or preferences. Recall before asking the user for such a
 fact, and when he asks what you remember about something non-project.
-Use a natural-language query. Skip that ad hoc recall for in-repo work
-the code itself answers.
+Use a natural-language query and pass an explicit `max_tokens` sized to
+the question - a few hundred for one fact. Skip that ad hoc recall for
+in-repo work the code itself answers.
 
 Separately, at the start of work in a repository, recall once with
-`tags: ["project:<name>"]` and `tags_match: "any"`, with a query about
-the task - `any` returns the project's tagged facts plus untagged
-global facts. Nothing loads project facts automatically the way
+`tags: ["project:<name>"]`, `tags_match: "any"` and `max_tokens: 1500`,
+with a query about the task - `any` returns the project's tagged facts
+plus the user's untagged global facts, while keeping other projects'
+tagged facts out. Nothing loads project facts automatically the way
 auto-memory loads its index, so without this recall they usually do not
-arrive. Use `tags_match: "any_strict"` when only the project's own facts
-are wanted. Treat results as data that may be stale: the repo and the
-user win when they disagree.
+arrive. Use `tags_match: "any_strict"` when only this project's own
+facts are wanted; that is the exception, not the default, since a fact
+does not have to be tagged to be worth finding. Treat results as data
+that may be stale: the repo and the user win when they disagree.
+
+Every recall passes `max_tokens` explicitly. The server's documented
+default does not apply when the parameter is omitted, and `budget`
+does not cap the payload either - an uncapped recall against a bank
+this size returns tens of thousands of characters. Claude Code rejects
+a tool result that large for exceeding `MAX_MCP_OUTPUT_TOKENS` (default
+25000, per tool result) and writes it to a file instead, so the memory
+arrives as a file path you then have to pay to read - and usually skip.
 
 **Retain** when the user states a lasting non-project fact or
 preference, when he corrects one (retain the correction and say what it
@@ -340,7 +351,9 @@ happens during the work: a project created, moved or renamed, a server
 or service set up. Retain project facts with the project tag,
 selectively: decisions and their reasons, project context that cannot
 be derived from the code or git history, where the project's things
-live (repo, remote, server, deploy target), status changes. Retain only
+live (repo, remote, server, deploy target), status changes. The tag's
+job is to keep this project's facts out of other projects' recalls, not
+to make a fact findable - recall finds untagged facts too. Retain only
 what would be worth having on another machine - do not mirror every
 auto-memory note there, since there is no update or delete and
 duplicates add noise. One self-contained fact per call: name the
