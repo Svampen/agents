@@ -11,6 +11,33 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v4.5 — 2026-09-25 — Skein MCP server renamed review to api
+
+**What changed:**
+- Every tool reference to Skein's MCP server updated from
+  `mcp__plugin_skein_review__<verb>` to `mcp__plugin_skein_api__<verb>`
+  across coder, reviewer and scribe's `tools` frontmatter.
+- Orchestrator's `tools` no longer carries the server-prefix entry
+  `mcp__plugin_skein_review`; it now lists the eight verbs it needs
+  explicitly (`list_comments`, `get_comment`, `get_diff`, `reply`,
+  `mark_addressed`, `review_status`, `send_message`, `read_messages`).
+  Deliberately not `create_room`: opening a room is reserved for a
+  planned future top-level agent, and the prefix form would have
+  granted it by accident now that the server has grown that verb.
+- `docs/claude-agents.md` updated to match: server name, tool table,
+  and a note on the new verbs (`send_message`, `read_messages`,
+  `create_room`) the v0.3.0 server adds.
+
+**Why:** Skein v0.3.0 renamed the MCP server `review` to `api`, which
+is a breaking rename - agents still requesting tools under the old
+`mcp__plugin_skein_review__*` names lose their Skein tools outright,
+with no error surfaced beyond the tools being absent. Handled as a
+same-day fix rather than folded into unrelated work.
+
+**Measured:** rename only; no cost or behaviour change to measure.
+
+---
+
 ## v4.4 — 2026-09-24 — subagents told that Bash on Windows is Git Bash
 
 **What changed:**

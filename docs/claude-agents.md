@@ -98,19 +98,27 @@ permission rules as `Bash`.
 | researcher | sonnet | facts outside the repo (docs, releases, models, upstream issues); read-only, sourced answer |
 | operator | sonnet | live tests, benchmarks, downloads, deploys; scratchpad scripts, no tracked edits, restores state |
 
-## MCP: Skein review
+## MCP: Skein api
 
 Plugin MCP tools are named `mcp__plugin_<plugin>_<server>__<tool>`
-(docs: code.claude.com/docs/en/mcp), so Skein's `review` server is
-`mcp__plugin_skein_review`. Tested 2026-09-13 with `claude -p
+(docs: code.claude.com/docs/en/mcp), so Skein's `api` server is
+`mcp__plugin_skein_api`. Tested 2026-09-13 with `claude -p
 --plugin-dir`: the server-level entry in `tools` exposes all six tools
 and calls succeed without `ToolSearch` in the list; a subagent gets the
 tools its own `tools` lists even when the main agent's list lacks them;
 outside Skein the entry resolves to nothing and the agent still starts.
 
+As of Skein v0.3.0 (2026-09-25) the server is `api` (renamed from
+`review`), and it adds `send_message`, `read_messages` and
+`create_room` to the original six verbs. The orchestrator's `tools`
+now lists the mail verbs (`send_message`, `read_messages`) alongside
+the original six explicitly, rather than the server-prefix entry, so
+it does not inherit `create_room`: opening a room is reserved for a
+planned future top-level agent.
+
 | Agent | Skein tools |
 |---|---|
-| orchestrator (+ variants) | all, plus `Skill` for the skein-review skill |
+| orchestrator (+ variants) | `list_comments`, `get_comment`, `get_diff`, `reply`, `mark_addressed`, `review_status`, `send_message`, `read_messages`, plus `Skill` for the skein-review skill |
 | scribe | `review_status`, the gate before push/PR |
 | coder | `get_comment`, `get_diff` |
 | reviewer | `list_comments`, `get_diff` |
