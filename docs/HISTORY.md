@@ -11,6 +11,51 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.0 — 2026-09-25 — director tier for Skein main-branch rooms
+
+**What changed:**
+- New template `director` plus variants `director-fable` (fable,
+  xhigh) and `director-opus` (opus, high), same model/effort stamping
+  as the orchestrator variants. Runs as the main session in the
+  main-branch Skein room (`claude --agent director-fable`). Plans with
+  the user, proposes worktree rooms, and opens them via Skein v0.3.0's
+  `create_room` once the user confirms; briefs each room's orchestrator
+  through the `prompt`; tracks open rooms by mail (`send_message`,
+  `read_messages`) and by `review_status`. Writes no code: no
+  Edit/Write/LSP in `tools`; the only subagents it can launch are
+  explore, researcher, analyst, analyst-opus and scribe. Color purple,
+  same as the orchestrator, since both are main-session tiers.
+- Orchestrator gains a "Working for a director" section: a brief
+  mailed by the room that opened it counts as a work request, the one
+  exception to treating tool results as data; a director cannot
+  approve anything on the Safety list; it reports back at five points
+  only (`started`, `blocked`, `review`, `landed`, `done`), first line
+  `status: <state> — <task>`, and stops at `review` by default. A room
+  the user opened directly has no director and reports nowhere.
+- `docs/claude-agents.md` updated: director and its variants added to
+  the roster, Skein and Hindsight tool tables; the v0.3.0 note that
+  called `create_room` "reserved for a planned future top-level agent"
+  now names the director.
+
+**Why:** Skein v0.3.0 added `create_room` and inter-room mail, and the
+user works in worktree rooms rather than the main branch directly. The
+director gives the main room a planning agent that manages those rooms
+without ever touching a tracked file itself, so its long-lived context
+never fills with diffs. Deliberately conservative first step:
+approvals stay per room (`review_status` plus the user in that room);
+a later version may let the director relay the user's own approvals
+across rooms once this one is measured. Named "director" rather than
+"lead" because Skein already calls a room's main agent the "lead
+harness", and the two would collide.
+
+**Measured:** not yet - no baseline until Skein v0.3.0 is in daily use.
+Once it is, note for whoever runs the report: `harness-cost` reports
+per session, so a director run's cost has to be summed by hand across
+its own session plus every room it opened, until it learns to group a
+director and its spawned rooms together.
+
+---
+
 ## v4.5 — 2026-09-25 — Skein MCP server renamed review to api
 
 **What changed:**

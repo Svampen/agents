@@ -89,6 +89,9 @@ permission rules as `Bash`.
 | orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default |
 | orchestrator-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
 | orchestrator-opus | opus, effort high | same body, stamped from `variants.toml` |
+| director | inherits (pick with `/model`) | main session for a Skein main-branch room; plans with the user, opens worktree rooms via `create_room`, tracks them by mail; no Edit/Write/LSP, writes no code itself |
+| director-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
+| director-opus | opus, effort high | same body, stamped from `variants.toml` |
 | explore | haiku | fact-finding, one narrow question, read-only, short summary |
 | analyst | sonnet | judgment: risk, security, design-conformance; read-only, may run tests |
 | analyst-opus | opus | same body, stamped from `variants.toml`, for questions that warrant it |
@@ -113,12 +116,13 @@ As of Skein v0.3.0 (2026-09-25) the server is `api` (renamed from
 `create_room` to the original six verbs. The orchestrator's `tools`
 now lists the mail verbs (`send_message`, `read_messages`) alongside
 the original six explicitly, rather than the server-prefix entry, so
-it does not inherit `create_room`: opening a room is reserved for a
-planned future top-level agent.
+it does not inherit `create_room`: opening a room is the director's
+job (roster v5.0), not the orchestrator's.
 
 | Agent | Skein tools |
 |---|---|
 | orchestrator (+ variants) | `list_comments`, `get_comment`, `get_diff`, `reply`, `mark_addressed`, `review_status`, `send_message`, `read_messages`, plus `Skill` for the skein-review skill |
+| director (+ variants) | `create_room`, `send_message`, `read_messages`, `review_status` |
 | scribe | `review_status`, the gate before push/PR |
 | coder | `get_comment`, `get_diff` |
 | reviewer | `list_comments`, `get_diff` |
@@ -193,6 +197,7 @@ found.
 | Agent | Hindsight tools |
 |---|---|
 | orchestrator (+ variants) | `recall`, `retain` |
+| director (+ variants) | `recall`, `retain` |
 | explore | none |
 | analyst (+ opus) | none |
 | coder | none |

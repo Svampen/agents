@@ -22,6 +22,22 @@ from = "orchestrator"
 model = "opus"
 effort = "high"
 
+# Director runs as the main session in a Skein main-branch room, so the
+# same model/effort logic applies as the orchestrator variants above.
+[[variant]]
+name = "director-fable"
+from = "director"
+[variant.set]
+model = "fable"
+effort = "xhigh"
+
+[[variant]]
+name = "director-opus"
+from = "director"
+[variant.set]
+model = "opus"
+effort = "high"
+
 # Analyst on Opus for the security / design questions where sonnet's
 # judgment is not enough. The orchestrator can launch it; ask for it by
 # name when the question warrants the stronger model.
