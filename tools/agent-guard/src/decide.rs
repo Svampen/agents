@@ -9,18 +9,22 @@ use crate::shell::{self, SimpleCommand};
 
 /// Decide whether `command` should be denied for `role`. `None` means
 /// allow (including for unrecognised roles — the caller allows by
-/// default on those too).
+/// default on those too). `tool_name` is the hook's `tool_name`
+/// (`"Bash"` or `"PowerShell"`); it only affects the unquoted-backslash
+/// check (see `unquoted_backslash_deny`), which is meaningless outside
+/// Git Bash.
 pub fn decide(
     role: &str,
     command: &str,
     cwd: &str,
     scratchpad: Option<&str>,
     env: &HashMap<String, String>,
+    tool_name: &str,
 ) -> Option<String> {
     match role {
-        "readonly" => decide_readonly(command, cwd, scratchpad, env),
-        "git" => decide_git(command, cwd, scratchpad, env),
-        "build" => decide_build(command, cwd, scratchpad, env),
+        "readonly" => decide_readonly(command, cwd, scratchpad, env, tool_name),
+        "git" => decide_git(command, cwd, scratchpad, env, tool_name),
+        "build" => decide_build(command, cwd, scratchpad, env, tool_name),
         _ => None,
     }
 }
@@ -94,7 +98,10 @@ fn non_path_value_flags(word: &str) -> &'static [&'static str] {
     }
 }
 
-fn path_args<'a>(word: &str, args: &'a [String]) -> Vec<&'a String> {
+/// Non-flag arguments of `args`, paired with their index in `args` so
+/// callers can look up a parallel per-argument value (e.g.
+/// `SimpleCommand::args_unquoted_backslash`) at the same position.
+fn path_args<'a>(word: &str, args: &'a [String]) -> Vec<(usize, &'a String)> {
     let skip_values = non_path_value_flags(word);
     let mut out = Vec::new();
     let mut i = 0;
@@ -108,7 +115,7 @@ fn path_args<'a>(word: &str, args: &'a [String]) -> Vec<&'a String> {
             }
             continue;
         }
-        out.push(a);
+        out.push((i, a));
         i += 1;
     }
     out
@@ -127,7 +134,7 @@ fn all_temp(
     }
     pargs
         .iter()
-        .all(|p| paths::is_temp_path(p, cur_cwd, scratchpad, env))
+        .all(|(_, p)| paths::is_temp_path(p, cur_cwd, scratchpad, env))
 }
 
 fn is_redirect_ok(
@@ -287,6 +294,7 @@ fn decide_readonly(
     cwd: &str,
     scratchpad: Option<&str>,
     env: &HashMap<String, String>,
+    tool_name: &str,
 ) -> Option<String> {
     let check = |sc: &SimpleCommand, cur_cwd: &str, env: &HashMap<String, String>| -> Option<String> {
         let Some(word) = sc.command_word() else {
@@ -294,6 +302,11 @@ fn decide_readonly(
         };
         let args = sc.args();
 
+        if let Some(r) =
+            unquoted_backslash_deny(sc, &word, args, READONLY_STATE_CMDS, tool_name, reason_readonly)
+        {
+            return Some(r);
+        }
         if (word == "sed" || word == "perl")
             && args
                 .iter()
@@ -442,6 +455,7 @@ fn decide_git(
     cwd: &str,
     scratchpad: Option<&str>,
     env: &HashMap<String, String>,
+    tool_name: &str,
 ) -> Option<String> {
     let excluded = [
         "mkdir",
@@ -459,6 +473,16 @@ fn decide_git(
         };
         let args = sc.args();
 
+        // Unlike the scratchpad-boundary check below, this ignores
+        // `excluded`: even a command the git role may freely run
+        // outside the scratchpad (`mkdir`, `cp`, ...) still shouldn't
+        // silently land in a mangled path when its argument was meant
+        // to be a Windows path.
+        if let Some(r) =
+            unquoted_backslash_deny(sc, &word, args, READONLY_STATE_CMDS, tool_name, reason_git)
+        {
+            return Some(r);
+        }
         if (word == "sed" || word == "perl")
             && args
                 .iter()
@@ -562,6 +586,7 @@ fn decide_build(
     cwd: &str,
     _scratchpad: Option<&str>,
     env: &HashMap<String, String>,
+    tool_name: &str,
 ) -> Option<String> {
     let delete_move_cmds = [
         "rm",
@@ -596,14 +621,19 @@ fn decide_build(
         };
         let args = sc.args();
 
+        if let Some(r) =
+            unquoted_backslash_deny(sc, &word, args, &delete_move_cmds, tool_name, reason_build)
+        {
+            return Some(r);
+        }
         if delete_move_cmds.contains(&word.as_str()) {
-            for p in path_args(&word, args) {
+            for (_, p) in path_args(&word, args) {
                 if touches_git_dir(p, cur_cwd, env) {
                     return Some(reason_build(&format!("`{}` touches `.git`", sc.raw)));
                 }
             }
             if has_recursive_flag(args) {
-                for p in path_args(&word, args) {
+                for (_, p) in path_args(&word, args) {
                     if is_whole_tree_target(p, cur_cwd, env) {
                         return Some(reason_build(&format!(
                             "`{}` recursively deletes the whole working tree",
@@ -684,6 +714,64 @@ fn git_build_check(g: &GitInvocation, cur_cwd: &str, raw: &str) -> Option<String
     None
 }
 
+/// What Git Bash actually names the file once every backslash that
+/// fell outside quoting is dropped: Bash treats a bare `\` as an
+/// escape character and removes it, keeping only the character that
+/// followed — e.g. `C:\Users\u\arch.diff` becomes `C:Usersuarch.diff`.
+fn drop_unquoted_backslashes(word: &str) -> String {
+    word.chars().filter(|&c| c != '\\').collect()
+}
+
+/// Deny a redirect target, `tee` argument, or path argument of an
+/// already-tracked file-changing command (`file_changing_cmds`) that is
+/// an unquoted word containing a `\` — only when `tool_name` is
+/// `"Bash"`. Git Bash silently drops such a backslash rather than
+/// keeping it as a literal Windows path separator, so the file the
+/// shell actually touches is never the one the word names (it lands,
+/// mangled, in the working directory). PowerShell keeps a bare
+/// backslash as-is, so this never applies to the PowerShell tool.
+fn unquoted_backslash_deny(
+    sc: &SimpleCommand,
+    word: &str,
+    args: &[String],
+    file_changing_cmds: &[&str],
+    tool_name: &str,
+    reason: fn(&str) -> String,
+) -> Option<String> {
+    if tool_name != "Bash" {
+        return None;
+    }
+    for (idx, target) in sc.redirect_targets.iter().enumerate() {
+        if target.contains('\\')
+            && sc
+                .redirect_unquoted_backslash
+                .get(idx)
+                .copied()
+                .unwrap_or(false)
+        {
+            return Some(reason(&unquoted_backslash_what(target)));
+        }
+    }
+    if file_changing_cmds.contains(&word) {
+        let flags = sc.args_unquoted_backslash();
+        for (idx, a) in path_args(word, args) {
+            if a.contains('\\') && flags.get(idx).copied().unwrap_or(false) {
+                return Some(reason(&unquoted_backslash_what(a)));
+            }
+        }
+    }
+    None
+}
+
+fn unquoted_backslash_what(word: &str) -> String {
+    let produced = drop_unquoted_backslashes(word);
+    format!(
+        "Git Bash drops unquoted backslashes, so `{word}` means `{produced}` relative to \
+         the working directory, not the Windows path. Use forward slashes (C:/Users/... or \
+         /c/Users/...) or quote the path"
+    )
+}
+
 fn short_flags_contain(args: &[String], flags: &[char]) -> bool {
     args.iter().any(|a| {
         a.starts_with('-') && !a.starts_with("--") && a[1..].chars().any(|c| flags.contains(&c))
@@ -742,19 +830,19 @@ mod tests {
     const WCWD: &str = "C:\\repo";
 
     fn ro(cmd: &str) -> Option<String> {
-        decide("readonly", cmd, CWD, None, &env(&[]))
+        decide("readonly", cmd, CWD, None, &env(&[]), "Bash")
     }
     fn ro_env(cmd: &str, e: &HashMap<String, String>) -> Option<String> {
-        decide("readonly", cmd, CWD, None, e)
+        decide("readonly", cmd, CWD, None, e, "Bash")
     }
     fn ro_scratch(cmd: &str, scratch: &str) -> Option<String> {
-        decide("readonly", cmd, CWD, Some(scratch), &env(&[]))
+        decide("readonly", cmd, CWD, Some(scratch), &env(&[]), "Bash")
     }
     fn git_role(cmd: &str) -> Option<String> {
-        decide("git", cmd, CWD, None, &env(&[]))
+        decide("git", cmd, CWD, None, &env(&[]), "Bash")
     }
     fn build(cmd: &str, cwd: &str) -> Option<String> {
-        decide("build", cmd, cwd, None, &env(&[]))
+        decide("build", cmd, cwd, None, &env(&[]), "Bash")
     }
 
     // --- readonly: deny ---
@@ -774,7 +862,8 @@ mod tests {
                 "Remove-Item -Recurse -Force .git",
                 WCWD,
                 None,
-                &env(&[])
+                &env(&[]),
+                "PowerShell"
             )
             .is_some()
         );
@@ -923,8 +1012,10 @@ mod tests {
         let tmp = std::env::temp_dir().join(format!("agent-guard-test-{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let dir = tmp.to_string_lossy().to_string();
+        // Quoted, as a real caller must on Windows: an unquoted backslash
+        // path here would now correctly trip the unquoted-backslash check.
         assert_eq!(
-            build(&format!("mkdir -p {dir} && git init {dir}"), CWD),
+            build(&format!("mkdir -p \"{dir}\" && git init \"{dir}\""), CWD),
             None
         );
         std::fs::remove_dir_all(&tmp).ok();
@@ -937,7 +1028,8 @@ mod tests {
                 r"Remove-Item -Recurse -Force .\target",
                 WCWD,
                 None,
-                &env(&[])
+                &env(&[]),
+                "PowerShell"
             ),
             None
         );
@@ -952,7 +1044,17 @@ mod tests {
     }
     #[test]
     fn build_denies_remove_item_recurse_git() {
-        assert!(decide("build", "Remove-Item -Recurse .git", WCWD, None, &env(&[])).is_some());
+        assert!(
+            decide(
+                "build",
+                "Remove-Item -Recurse .git",
+                WCWD,
+                None,
+                &env(&[]),
+                "PowerShell"
+            )
+            .is_some()
+        );
     }
     #[test]
     fn build_denies_rm_rf_dot() {
@@ -989,10 +1091,10 @@ mod tests {
     const WCWD2: &str = r"C:\git\proj";
 
     fn ro_win(cmd: &str) -> Option<String> {
-        decide("readonly", cmd, WCWD2, Some(WSCRATCH), &env(&[]))
+        decide("readonly", cmd, WCWD2, Some(WSCRATCH), &env(&[]), "Bash")
     }
     fn git_win(cmd: &str) -> Option<String> {
-        decide("git", cmd, WCWD2, Some(WSCRATCH), &env(&[]))
+        decide("git", cmd, WCWD2, Some(WSCRATCH), &env(&[]), "Bash")
     }
 
     #[test]
@@ -1065,6 +1167,137 @@ mod tests {
         assert_eq!(ro_win(cmd), None);
     }
 
+    // --- Unquoted Windows backslash paths (Git Bash drops the
+    // backslashes, so the file actually created is never the scratchpad
+    // path the word names) — only for the Bash tool. ---
+
+    #[test]
+    fn readonly_denies_unquoted_backslash_redirect_target() {
+        let cmd = r"git diff HEAD -- src/x.json > C:\Users\u\AppData\Local\Temp\claude\proj\sess123\scratchpad\x.diff";
+        assert!(ro_win(cmd).is_some());
+    }
+
+    #[test]
+    fn git_denies_unquoted_backslash_redirect_target() {
+        let cmd = r"git diff HEAD -- src/x.json > C:\Users\u\AppData\Local\Temp\claude\proj\sess123\scratchpad\x.diff";
+        assert!(git_win(cmd).is_some());
+    }
+
+    #[test]
+    fn build_denies_unquoted_backslash_redirect_target() {
+        let cmd = format!(
+            "git diff HEAD -- src/x.json > {}\\x.diff",
+            WSCRATCH
+        );
+        assert!(decide("build", &cmd, WCWD2, Some(WSCRATCH), &env(&[]), "Bash").is_some());
+    }
+
+    #[test]
+    fn git_denies_unquoted_backslash_tee_target() {
+        let cmd = format!("gh pr create --fill | tee {}\\pr_create_output.txt", WSCRATCH);
+        assert!(git_win(&cmd).is_some());
+    }
+
+    #[test]
+    fn git_allows_unquoted_backslash_redirect_target_when_tool_is_powershell() {
+        // Same word, but PowerShell keeps a bare `\` as-is — this
+        // check must only fire for the Bash tool.
+        let cmd = r"git diff HEAD -- src/x.json > C:\Users\u\AppData\Local\Temp\claude\proj\sess123\scratchpad\x.diff";
+        assert_eq!(
+            decide("git", cmd, WCWD2, Some(WSCRATCH), &env(&[]), "PowerShell"),
+            None
+        );
+    }
+
+    #[test]
+    fn git_allows_double_quoted_backslash_redirect_target_still() {
+        // Double-quoted: Git Bash keeps the backslashes, so this must
+        // stay allowed — regression check alongside the unquoted deny.
+        let cmd = r#"gh pr create --fill | tee "C:\Users\u\AppData\Local\Temp\claude\proj\sess123\scratchpad\pr_create_output.txt""#;
+        assert_eq!(git_win(cmd), None);
+    }
+
+    #[test]
+    fn readonly_allows_forward_slash_redirect_target_still() {
+        let cmd =
+            "git diff -- a.md b.md > /c/Users/u/AppData/Local/Temp/claude/proj/sess123/scratchpad/diff.txt";
+        assert_eq!(ro_win(cmd), None);
+    }
+
+    #[test]
+    fn readonly_allows_single_quoted_backslash_redirect_target_still() {
+        // Single-quoted: Git Bash keeps every character literal,
+        // including the backslashes.
+        let cmd = r"gh pr create --fill | tee 'C:\Users\u\AppData\Local\Temp\claude\proj\sess123\scratchpad\pr_create_output.txt'";
+        assert_eq!(git_win(cmd), None);
+    }
+
+    // --- `&>`/`&>>` must be checked like `>`, not skipped as an empty
+    // "command" behind the background operator (review finding #1) ---
+
+    #[test]
+    fn readonly_denies_ampersand_greater_than_unquoted_backslash() {
+        let cmd = r"git diff HEAD -- x.json &> C:\Users\u\AppData\Local\Temp\claude\proj\sess123\scratchpad\x.diff";
+        assert!(ro_win(cmd).is_some());
+    }
+
+    #[test]
+    fn git_denies_ampersand_double_greater_than_unquoted_backslash() {
+        let cmd = r"git diff HEAD -- x.json &>> C:\Users\u\AppData\Local\Temp\claude\proj\sess123\scratchpad\x.diff";
+        assert!(git_win(cmd).is_some());
+    }
+
+    #[test]
+    fn build_denies_ampersand_greater_than_unquoted_backslash() {
+        let cmd = format!("git diff HEAD -- x.json &> {}\\x.diff", WSCRATCH);
+        assert!(decide("build", &cmd, WCWD2, Some(WSCRATCH), &env(&[]), "Bash").is_some());
+    }
+
+    #[test]
+    fn readonly_allows_ampersand_greater_than_quoted_scratchpad_path() {
+        let cmd = r#"git diff HEAD -- x.json &> "C:\Users\u\AppData\Local\Temp\claude\proj\sess123\scratchpad\x.diff""#;
+        assert_eq!(ro_win(cmd), None);
+    }
+
+    #[test]
+    fn readonly_allows_plain_backgrounded_command_still() {
+        // `cmd & other` — an ordinary background separator, not `&>` —
+        // must still split into two commands and background the first.
+        assert_eq!(ro("sleep 5 & echo done"), None);
+    }
+
+    // --- Escaped ordinary characters vs. legitimate POSIX escapes
+    // (review finding #2): only a `\` Git Bash would actually drop from
+    // a path is flagged, not every unquoted `\`. ---
+
+    #[test]
+    fn build_allows_escaped_space_in_filename() {
+        assert_eq!(build(r"rm my\ file.txt", CWD), None);
+    }
+
+    #[test]
+    fn build_allows_escaped_space_in_move_args() {
+        assert_eq!(build(r"mv a\ b c", CWD), None);
+    }
+
+    #[test]
+    fn readonly_denies_unquoted_backslash_redirect_still_after_escape_fix() {
+        let cmd = r"echo hi > C:\Users\x";
+        assert!(ro(cmd).is_some());
+    }
+
+    // --- git role's scratchpad-exclusion list must not also excuse the
+    // unquoted-backslash check (review finding #3) ---
+
+    #[test]
+    fn git_denies_unquoted_backslash_mkdir_even_though_mkdir_is_excluded() {
+        // `mkdir` is excluded from git role's scratchpad-boundary check
+        // (it may create dirs anywhere), but an unquoted backslash
+        // argument is the same mangled-path problem regardless.
+        let cmd = r"mkdir C:\Users\u\AppData\Local\Temp\claude\proj\sess123\scratchpad\out";
+        assert!(git_win(cmd).is_some());
+    }
+
     // --- Left denied on purpose ---
 
     #[test]
@@ -1127,7 +1360,7 @@ mod tests {
             "bash -c \"rm -rf $HOME/Documents\"; HOME={}",
             WSCRATCH
         );
-        assert!(decide("readonly", &cmd, WCWD2, Some(WSCRATCH), &e).is_some());
+        assert!(decide("readonly", &cmd, WCWD2, Some(WSCRATCH), &e, "Bash").is_some());
     }
 
     #[test]

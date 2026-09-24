@@ -44,7 +44,11 @@ say which one you picked.
    `grep -r` or `find` from the repository root in a shell: build
    output (`target/`, `node_modules/`, `dist/`) turns it into a
    multi-minute scan that hits the command timeout.
-6. Never commit. Leave the working tree for the caller or scribe. Never
+6. On Windows the Bash tool runs Git Bash: write paths with forward
+   slashes (`C:/Users/...` or `/c/Users/...`) or quote them. An unquoted
+   `C:\Users\...` loses its backslashes and lands as a stray file in the
+   working tree.
+7. Never commit. Leave the working tree for the caller or scribe. Never
    run destructive git commands: nothing that deletes, moves or
    re-initialises a `.git` directory, no `git clean -x/-d`, no
    `reset --hard`, no force push (a guard blocks these). Put throwaway

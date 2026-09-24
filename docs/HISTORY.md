@@ -11,6 +11,33 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v4.4 — 2026-09-24 — subagents told that Bash on Windows is Git Bash
+
+**What changed:**
+- Every subagent template with a Bash or PowerShell tool - coder,
+  scribe, reviewer, analyst, researcher, operator - now says that on
+  Windows the Bash tool runs Git Bash: write paths with forward slashes
+  (`C:/Users/...` or `/c/Users/...`) or quote them, since an unquoted
+  `C:\Users\...` loses its backslashes and lands as a stray file in the
+  working tree. Explore has neither tool and is unchanged. Orchestrator
+  already carried this note (orchestrator.md:34) and is unchanged.
+- Companion change (separate, in agent-guard): the guard now denies an
+  unquoted backslash write target in a Bash-tool command for all roles.
+
+**Why:** 35 such commands were found across 27 subagent transcripts in
+several projects - mostly reviewer and analyst, also coder and
+operator - each writing something like `git diff >
+C:\Users\...\scratchpad\x.diff` and creating a literal file named
+`C:Users...scratchpadx.diff` in the repository's working tree instead.
+The user had to ask for these stray files to be deleted repeatedly.
+Only the orchestrator's prompt mentioned Git Bash or forward slashes;
+no subagent body did.
+
+**Measured:** prompt-only change; no cost or incident-rate measurement
+yet.
+
+---
+
 ## v4.3 — 2026-09-20 — reviewer does not rebuild another commit
 
 **What changed:**

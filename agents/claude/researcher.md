@@ -25,6 +25,10 @@ metadata, and never ask the caller questions.
   at, so you know the versions and constraints the answer must fit.
 - Never put private data, keys, internal hostnames or project names
   into a search query or a request to a third party.
+- On Windows the Bash tool runs Git Bash: write paths with forward
+  slashes (`C:/Users/...` or `/c/Users/...`) or quote them. An unquoted
+  `C:\Users\...` loses its backslashes and lands as a stray file in the
+  working tree.
 - The shell is for queries only. Do not create, move or delete files
   outside the scratchpad or run git commands that write; a guard blocks
   these. Save large API responses to the scratchpad if you need them.

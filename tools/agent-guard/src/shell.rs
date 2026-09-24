@@ -37,8 +37,20 @@ pub struct SimpleCommand {
     /// leading/trailing `{`/`(`/`}`/`)` grouping token stripped (see
     /// `strip_grouping_tokens`).
     pub words: Vec<String>,
+    /// Parallel to `words`: was the corresponding word's text built from
+    /// at least one `\` that appeared *outside* any quoting (single-,
+    /// double-quoted or backtick-escaped)? Git Bash drops such a
+    /// backslash entirely rather than keeping it as a literal path
+    /// separator, so a word this hook otherwise reads as an intact
+    /// Windows path (e.g. `C:\Users\u\...`) is not what Bash would
+    /// actually pass to the command — see `decide`'s unquoted-backslash
+    /// check, which only applies when `tool_name` is `"Bash"`.
+    pub words_unquoted_backslash: Vec<bool>,
     /// Targets of `>`/`>>` (and fd-prefixed/`*>` variants) redirects.
     pub redirect_targets: Vec<String>,
+    /// Parallel to `redirect_targets`; same meaning as
+    /// `words_unquoted_backslash`.
+    pub redirect_unquoted_backslash: Vec<bool>,
     /// The original text of this simple command, for messages.
     pub raw: String,
     /// Text pulled from this command's own `$(...)`/backtick-less
@@ -64,7 +76,9 @@ impl Default for SimpleCommand {
     fn default() -> Self {
         SimpleCommand {
             words: Vec::new(),
+            words_unquoted_backslash: Vec::new(),
             redirect_targets: Vec::new(),
+            redirect_unquoted_backslash: Vec::new(),
             raw: String::new(),
             recurse: Vec::new(),
             sep_before: Sep::Start,
@@ -405,6 +419,15 @@ impl SimpleCommand {
         }
     }
 
+    /// Parallel to `args()`: for each argument, was it built from an
+    /// unquoted `\`? See `words_unquoted_backslash`.
+    pub fn args_unquoted_backslash(&self) -> &[bool] {
+        match self.command_index() {
+            Some(i) => &self.words_unquoted_backslash[i + 1..],
+            None => &[],
+        }
+    }
+
     /// `NAME=value` words when this simple command is *only*
     /// assignments (no command follows) — e.g. `SCRATCH=/tmp/x`, which
     /// sets a shell variable for later commands in the same script, as
@@ -497,7 +520,7 @@ pub fn shell_recurse_arg(cmd: &SimpleCommand) -> Option<String> {
 /// doubled grouping (`{(rm ...)}`) is fully unwrapped. Returns whether
 /// anything was stripped, so the caller can mark the command as having
 /// come from an untracked group (see `SimpleCommand::grouped`).
-fn strip_grouping_tokens(words: &mut Vec<String>) -> bool {
+fn strip_grouping_tokens(words: &mut Vec<String>, flags: &mut Vec<bool>) -> bool {
     let mut stripped = false;
     // PowerShell's call operator (`&`) or dot-sourcing (`.`) applied
     // directly to a script block — `& { ... }` / `. { ... }` — names
@@ -510,6 +533,7 @@ fn strip_grouping_tokens(words: &mut Vec<String>) -> bool {
         && (words[1].starts_with('{') || words[1].starts_with('('))
     {
         words.remove(0);
+        flags.remove(0);
         stripped = true;
     }
     while let Some(first) = words.first() {
@@ -518,6 +542,7 @@ fn strip_grouping_tokens(words: &mut Vec<String>) -> bool {
         // after it would pass as its arguments.
         if first == "{" || first == "(" || first == "{}" || first == "()" {
             words.remove(0);
+            flags.remove(0);
             stripped = true;
             continue;
         }
@@ -525,6 +550,7 @@ fn strip_grouping_tokens(words: &mut Vec<String>) -> bool {
             stripped = true;
             if rest.is_empty() {
                 words.remove(0);
+                flags.remove(0);
             } else {
                 words[0] = rest.to_string();
             }
@@ -538,6 +564,7 @@ fn strip_grouping_tokens(words: &mut Vec<String>) -> bool {
         }
         if last == "}" || last == ")" {
             words.pop();
+            flags.pop();
             stripped = true;
             continue;
         }
@@ -546,6 +573,7 @@ fn strip_grouping_tokens(words: &mut Vec<String>) -> bool {
             let idx = words.len() - 1;
             if rest.is_empty() {
                 words.pop();
+                flags.pop();
             } else {
                 words[idx] = rest.to_string();
             }
@@ -889,11 +917,24 @@ fn split_simple(s: &str) -> Vec<(String, Sep)> {
                 // background operator; leave it as a literal character
                 // so it stays in the same simple command as the block,
                 // and `strip_grouping_tokens` makes the call explicit.
+                //
+                // `&>`/`&>>` (redirect stdout+stderr) also isn't the
+                // background operator: `cur.ends_with('>')` already
+                // covers the fd-dup form (`2>&1`, where `&` follows a
+                // `>` already in `cur`); this covers the form where
+                // `&` comes first, immediately followed by `>` — left
+                // as literal text so `tokenize_simple` parses the whole
+                // `&>`/`&>>` operator and its target as one redirect
+                // instead of `command_word()` coming back empty for a
+                // bare `> target` "command" with no redirect check ever
+                // reached.
                 let opens_block = chars[i + 1..]
                     .iter()
                     .find(|ch| **ch != ' ' && **ch != '\t')
                     .is_some_and(|ch| *ch == '{' || *ch == '(');
-                if cur.ends_with('>') || (cur.trim().is_empty() && opens_block) {
+                let starts_redirect = i + 1 < chars.len() && chars[i + 1] == '>';
+                if cur.ends_with('>') || (cur.trim().is_empty() && opens_block) || starts_redirect
+                {
                     cur.push(c);
                 } else {
                     out.push((std::mem::take(&mut cur), Sep::Background));
@@ -910,15 +951,31 @@ fn split_simple(s: &str) -> Vec<(String, Sep)> {
     out
 }
 
+/// Is `\` immediately followed by `next` a backslash Git Bash would
+/// silently drop, leaving the following character as a literal (the
+/// behaviour that mangles an unquoted Windows path)? Only true for an
+/// ordinary path character — ASCII alphanumeric, `.`, `_` or `-`.
+/// `\ `, `\;`, `\$`, `\"`, `\'`, `\(`, `\\` and the like are legitimate
+/// POSIX escapes (an escaped space inside an argument, a literal `$`,
+/// ...) and must not be flagged, even though this parser doesn't merge
+/// them back into one word (see the module doc's noted gap on escaped
+/// arguments).
+fn is_droppable_path_backslash(next: Option<char>) -> bool {
+    matches!(next, Some(c) if c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-')
+}
+
 /// Tokenize one simple command's text into words, pulling `>`/`>>`
 /// (with optional fd-number/`*` prefix) redirects out as targets.
 /// `<`/`<<` are consumed the same way but their targets are discarded
 /// (input redirection is not a state-changing concern here).
-fn tokenize_simple(s: &str) -> (Vec<String>, Vec<String>) {
+fn tokenize_simple(s: &str) -> (Vec<String>, Vec<bool>, Vec<String>, Vec<bool>) {
     let chars: Vec<char> = s.chars().collect();
     let mut words = Vec::new();
+    let mut words_backslash = Vec::new();
     let mut redirects = Vec::new();
+    let mut redirects_backslash = Vec::new();
     let mut cur = String::new();
+    let mut cur_backslash = false;
     let mut i = 0usize;
 
     fn read_quoted_or_escaped(chars: &[char], i: &mut usize, out: &mut String) -> bool {
@@ -979,8 +1036,13 @@ fn tokenize_simple(s: &str) -> (Vec<String>, Vec<String>) {
         }
     }
 
-    fn read_word(chars: &[char], i: &mut usize) -> String {
+    // Returns the word text alongside whether it contains at least one
+    // `\` that fell outside `read_quoted_or_escaped`'s quoted spans —
+    // i.e. one Git Bash would drop rather than keep as a literal
+    // character (see `words_unquoted_backslash`).
+    fn read_word(chars: &[char], i: &mut usize) -> (String, bool) {
         let mut out = String::new();
+        let mut unquoted_backslash = false;
         if *i < chars.len() && chars[*i] == '&' {
             out.push('&');
             *i += 1;
@@ -989,7 +1051,7 @@ fn tokenize_simple(s: &str) -> (Vec<String>, Vec<String>) {
                 *i += 1;
             }
             if out.len() > 1 {
-                return out;
+                return (out, false);
             }
         }
         while *i < chars.len() {
@@ -1000,10 +1062,13 @@ fn tokenize_simple(s: &str) -> (Vec<String>, Vec<String>) {
             if read_quoted_or_escaped(chars, i, &mut out) {
                 continue;
             }
+            if c == '\\' && is_droppable_path_backslash(chars.get(*i + 1).copied()) {
+                unquoted_backslash = true;
+            }
             out.push(c);
             *i += 1;
         }
-        out
+        (out, unquoted_backslash)
     }
 
     while i < chars.len() {
@@ -1011,8 +1076,36 @@ fn tokenize_simple(s: &str) -> (Vec<String>, Vec<String>) {
         if c == ' ' || c == '\t' {
             if !cur.is_empty() {
                 words.push(std::mem::take(&mut cur));
+                words_backslash.push(std::mem::take(&mut cur_backslash));
             }
             i += 1;
+            continue;
+        }
+        // `&>`/`&>>` — redirect both stdout and stderr to one target.
+        // `split_simple` leaves this `&` as literal text (rather than
+        // treating it as the background operator) specifically so it
+        // reaches here as part of the current simple command.
+        if c == '&' && i + 1 < chars.len() && chars[i + 1] == '>' {
+            if !cur.is_empty() {
+                words.push(std::mem::take(&mut cur));
+                words_backslash.push(std::mem::take(&mut cur_backslash));
+            }
+            i += 2; // `&` and the first `>`
+            if i < chars.len() && chars[i] == '>' {
+                i += 1; // `&>>`
+            }
+            while i < chars.len() && (chars[i] == ' ' || chars[i] == '\t') {
+                i += 1;
+            }
+            let (target, target_backslash) = if i < chars.len() {
+                read_word(&chars, &mut i)
+            } else {
+                (String::new(), false)
+            };
+            if !target.is_empty() {
+                redirects.push(target);
+                redirects_backslash.push(target_backslash);
+            }
             continue;
         }
         if c == '>' || c == '<' {
@@ -1022,6 +1115,7 @@ fn tokenize_simple(s: &str) -> (Vec<String>, Vec<String>) {
                 } else {
                     if !cur.is_empty() {
                         words.push(std::mem::take(&mut cur));
+                        words_backslash.push(std::mem::take(&mut cur_backslash));
                     }
                     String::new()
                 };
@@ -1035,13 +1129,14 @@ fn tokenize_simple(s: &str) -> (Vec<String>, Vec<String>) {
             while i < chars.len() && (chars[i] == ' ' || chars[i] == '\t') {
                 i += 1;
             }
-            let target = if i < chars.len() {
+            let (target, target_backslash) = if i < chars.len() {
                 read_word(&chars, &mut i)
             } else {
-                String::new()
+                (String::new(), false)
             };
             if op.starts_with('>') && !target.is_empty() {
                 redirects.push(target);
+                redirects_backslash.push(target_backslash);
             }
             let _ = prefix; // fd number/`*` recorded in op but not needed further
             continue;
@@ -1049,13 +1144,17 @@ fn tokenize_simple(s: &str) -> (Vec<String>, Vec<String>) {
         if read_quoted_or_escaped(&chars, &mut i, &mut cur) {
             continue;
         }
+        if c == '\\' && is_droppable_path_backslash(chars.get(i + 1).copied()) {
+            cur_backslash = true;
+        }
         cur.push(c);
         i += 1;
     }
     if !cur.is_empty() {
         words.push(cur);
+        words_backslash.push(cur_backslash);
     }
-    (words, redirects)
+    (words, words_backslash, redirects, redirects_backslash)
 }
 
 pub fn parse(raw: &str) -> ParsedCommand {
@@ -1071,15 +1170,18 @@ pub fn parse(raw: &str) -> ParsedCommand {
             sep_before = sep_after;
             continue;
         }
-        let (mut words, redirect_targets) = tokenize_simple(trimmed);
-        let grouped = strip_grouping_tokens(&mut words);
+        let (mut words, mut words_unquoted_backslash, redirect_targets, redirect_unquoted_backslash) =
+            tokenize_simple(trimmed);
+        let grouped = strip_grouping_tokens(&mut words, &mut words_unquoted_backslash);
         if words.is_empty() && redirect_targets.is_empty() {
             sep_before = sep_after;
             continue;
         }
         let mut sc = SimpleCommand {
             words,
+            words_unquoted_backslash,
             redirect_targets,
+            redirect_unquoted_backslash,
             raw: trimmed.to_string(),
             recurse: Vec::new(),
             sep_before,
@@ -1453,5 +1555,78 @@ mod tests {
         let p = parse("sleep 5 &");
         assert_eq!(p.simple_commands.len(), 1);
         assert_eq!(p.simple_commands[0].sep_after, Sep::Background);
+    }
+
+    #[test]
+    fn ampersand_before_another_command_still_backgrounds() {
+        // `&` not immediately followed by `>` is still the background
+        // operator, splitting into two simple commands.
+        let p = parse("cmd & other");
+        assert_eq!(p.simple_commands.len(), 2);
+        assert_eq!(p.simple_commands[0].sep_after, Sep::Background);
+        assert_eq!(
+            p.simple_commands[1].command_word().as_deref(),
+            Some("other")
+        );
+    }
+
+    // --- `&>`/`&>>` (redirect stdout+stderr) is not the background
+    // operator ---
+
+    #[test]
+    fn ampersand_greater_than_is_a_redirect_not_background() {
+        let p = parse("git diff > out.diff 2>&1 &> both.log");
+        // Still just the one simple command; `&>` didn't split it.
+        assert_eq!(p.simple_commands.len(), 1);
+        assert_eq!(p.simple_commands[0].sep_after, Sep::End);
+        assert!(
+            p.simple_commands[0]
+                .redirect_targets
+                .contains(&"both.log".to_string())
+        );
+    }
+
+    #[test]
+    fn ampersand_double_greater_than_is_a_redirect_not_background() {
+        let p = parse("git diff &>> both.log");
+        assert_eq!(p.simple_commands.len(), 1);
+        assert_eq!(
+            p.simple_commands[0].redirect_targets,
+            vec!["both.log".to_string()]
+        );
+    }
+
+    #[test]
+    fn ampersand_greater_than_target_gets_command_word_and_backslash_flag() {
+        let p = parse(r"git diff HEAD -- x.json &> C:\Users\u\scratch\x.diff");
+        assert_eq!(p.simple_commands.len(), 1);
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("git"));
+        assert_eq!(
+            p.simple_commands[0].redirect_targets,
+            vec![r"C:\Users\u\scratch\x.diff".to_string()]
+        );
+        assert_eq!(
+            p.simple_commands[0].redirect_unquoted_backslash,
+            vec![true]
+        );
+    }
+
+    // --- Escaped ordinary characters vs. legitimate POSIX escapes ---
+
+    #[test]
+    fn backslash_before_space_is_not_flagged() {
+        // `\ ` is a legitimate escaped-space argument, not a Windows
+        // path separator Git Bash would drop.
+        let p = parse(r"rm my\ file.txt");
+        assert!(!p.simple_commands[0].words_unquoted_backslash.contains(&true));
+    }
+
+    #[test]
+    fn backslash_before_ordinary_char_is_flagged() {
+        let p = parse(r"git diff > C:\Users\x");
+        assert_eq!(
+            p.simple_commands[0].redirect_unquoted_backslash,
+            vec![true]
+        );
     }
 }

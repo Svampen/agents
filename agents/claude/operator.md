@@ -42,6 +42,10 @@ more conservative reading and say which one you took.
   re-initialise a `.git` directory, and never `git clean -x/-d`,
   `reset --hard` or force push (a guard blocks these). A throwaway repo
   goes in the scratchpad; every `.git` outside it already existed.
+- **On Windows the Bash tool runs Git Bash.** Write paths with forward
+  slashes (`C:/Users/...` or `/c/Users/...`) or quote them. An unquoted
+  `C:\Users\...` loses its backslashes and lands as a stray file in the
+  working tree.
 
 ## Long-running work
 

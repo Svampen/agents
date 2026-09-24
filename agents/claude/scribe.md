@@ -35,6 +35,10 @@ caller questions.
   brief seems to need one, stop and report that instead.
 - Never commit secrets, generated lockfile churn the brief did not ask
   for, or scratch files.
+- On Windows the Bash tool runs Git Bash: write paths with forward
+  slashes (`C:/Users/...` or `/c/Users/...`) or quote them. An unquoted
+  `C:\Users\...` loses its backslashes and lands as a stray file in the
+  working tree.
 - Commit messages: imperative subject, lowercase unless the repo does
   otherwise, no trailing period. Use the brief's "why" for the body.
   Add the trailers the caller specifies; do not invent attribution.

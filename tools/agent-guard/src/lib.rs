@@ -73,6 +73,7 @@ pub use decide::decide;
 
 #[derive(serde::Deserialize)]
 struct HookInput {
+    tool_name: Option<String>,
     tool_input: Option<ToolInput>,
     cwd: Option<String>,
     scratchpad_dir: Option<String>,
@@ -90,11 +91,19 @@ pub fn run(input: &str, role: &str, env: &HashMap<String, String>) -> String {
     let Ok(parsed) = serde_json::from_str::<HookInput>(input) else {
         return String::new();
     };
+    let tool_name = parsed.tool_name.clone().unwrap_or_default();
     let Some(command) = parsed.tool_input.and_then(|t| t.command) else {
         return String::new();
     };
     let cwd = parsed.cwd.unwrap_or_default();
-    match decide(role, &command, &cwd, parsed.scratchpad_dir.as_deref(), env) {
+    match decide(
+        role,
+        &command,
+        &cwd,
+        parsed.scratchpad_dir.as_deref(),
+        env,
+        &tool_name,
+    ) {
         Some(reason) => deny_json(&reason),
         None => String::new(),
     }
@@ -159,5 +168,23 @@ mod tests {
         let input = r#"{"tool_name":"PowerShell","tool_input":{"command":"Remove-Item -Recurse -Force .git","description":"clean"},"cwd":"C:/repo"}"#;
         let out = run(input, "readonly", &env());
         assert!(!out.is_empty());
+    }
+
+    #[test]
+    fn bash_tool_denies_unquoted_backslash_redirect() {
+        // Git Bash drops the backslashes in an unquoted Windows path;
+        // the file it actually creates is never the one named here.
+        let input = r#"{"tool_name":"Bash","tool_input":{"command":"git diff HEAD -- x.json > C:\\Users\\u\\scratch\\x.diff"},"cwd":"C:/repo"}"#;
+        let out = run(input, "git", &env());
+        assert!(!out.is_empty());
+    }
+
+    #[test]
+    fn powershell_tool_allows_same_unquoted_backslash_redirect() {
+        // Same word, but PowerShell keeps a bare `\` as-is, so this
+        // hook's unquoted-backslash check must only fire for Bash.
+        let input = r#"{"tool_name":"PowerShell","tool_input":{"command":"git diff HEAD -- x.json > C:\\Users\\u\\scratch\\x.diff"},"cwd":"C:/repo"}"#;
+        let out = run(input, "git", &env());
+        assert_eq!(out, "");
     }
 }

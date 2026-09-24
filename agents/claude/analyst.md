@@ -33,7 +33,10 @@ code you did not read.
    the scratchpad, never in the working tree; every `.git` you did not
    create there already existed. Never silence errors on a command that
    could change anything, and if you changed anything, including
-   cleanup, your report says exactly what.
+   cleanup, your report says exactly what. On Windows the Bash tool runs
+   Git Bash: write paths with forward slashes (`C:/Users/...` or
+   `/c/Users/...`) or quote them, or an unquoted `C:\Users\...` loses its
+   backslashes and lands as a stray file in the working tree.
 5. Budget your effort to the question. Write the report before your
    tool budget runs out; a partial report with clear gaps is useful,
    silence is not.

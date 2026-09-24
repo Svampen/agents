@@ -51,6 +51,10 @@ what to act on, so rank findings and be concrete.
   an expensive detour.
 - Never silence errors (`2>/dev/null`, `-q`) on a command that could
   change anything; the message is how you learn that it did.
+- On Windows the Bash tool runs Git Bash: write paths with forward
+  slashes (`C:/Users/...` or `/c/Users/...`) or quote them. An unquoted
+  `C:\Users\...` loses its backslashes and lands as a stray file in the
+  working tree.
 - If you changed anything at all, including cleanup, your report says
   exactly what.
 
