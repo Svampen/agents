@@ -11,6 +11,42 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.1 — 2026-09-25 — director fast-forwards main before opening rooms
+
+**What changed:**
+- `director`'s "Opening rooms" workflow gains a step: while proposing,
+  it runs `git fetch` and compares local `main` with `origin/main`,
+  adding a "fast-forward main: N commits behind origin" line to the
+  proposal when local is behind. The user's single go covers that
+  along with the rooms. On go, before the first `create_room`, the
+  director runs `git pull --ff-only` on main itself; a failure (local
+  changes, diverged history) stops the batch instead of opening rooms
+  on a stale base, and a local main already ahead of origin is left
+  alone.
+- The `landed` status bullet now fast-forwards local main
+  (`git fetch` + `git pull --ff-only`) before telling other rooms main
+  moved, so the next room opens from the new main.
+- Safety, tools and team-table wording adjusted so scribe's
+  main-branch-chores line no longer contradicts this: the director
+  fast-forwards main itself in these two cases; scribe still covers
+  other main-branch chores the user asks for directly, such as pruning
+  merged local branches.
+- `director`'s "Context hygiene" drops the natural-boundary rule that
+  recommended a fresh room or session; it now says not to suggest one
+  unprompted. The orchestrator keeps its handover rule.
+
+**Why:** In use, a director stayed small in context even after many
+rooms and issues, so its fresh-session suggestions were noise; the user
+watches context size and decides. Separately, Skein's `create_room` builds a room's worktree from the local
+base branch with no fetch (`skein-git/src/worktree.rs`'s
+`find_branch(base_branch, BranchType::Local)`). The director never
+pulled main before `create_room`, so a director whose checkout lagged
+origin silently started every room it opened from a stale commit.
+
+**Measured:** not yet.
+
+---
+
 ## v5.0 — 2026-09-25 — director tier for Skein main-branch rooms
 
 **What changed:**
