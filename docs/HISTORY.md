@@ -11,6 +11,23 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.2 — 2026-09-25 — gender-neutral wording for the user
+
+**What changed:** the orchestrator and director templates, and their
+`-fable`/`-opus` variants via `agentgen`, now refer to the user with
+gender-neutral pronouns ("they"/"their"/"themselves") in the "MCP:
+Hindsight" tool list and "Memory: Hindsight" sections, replacing the
+masculine pronouns used before. Docs (`claude-agents.md` "MCP:
+Hindsight", and this file's v3 and v3.5 entries) updated to match.
+
+**Why:** the roster is being shared with others; the prompts should not
+assume the user's gender.
+
+**Measured:** not applicable — wording only, no behavioural change
+expected.
+
+---
+
 ## v5.1 — 2026-09-25 — director fast-forwards main before opening rooms
 
 **What changed:**
@@ -459,9 +476,9 @@ gained two Hindsight MCP tools, `mcp__hindsight__recall` and
 for when to use each. No subagent gets the tools; the orchestrator
 recalls what a brief needs and writes the fact into the brief. `reflect`
 and every admin/browse/delete tool are excluded — the user administers
-the bank himself. The section draws the line against Claude Code
+the bank themselves. The section draws the line against Claude Code
 auto-memory: Hindsight's global bank holds facts outside any one repo
-(the user, his projects, machines, servers, cross-project conventions,
+(the user, their projects, machines, servers, cross-project conventions,
 lasting events); project-local "how to work here" notes stay in
 auto-memory. Docs: `claude-agents.md` "MCP: Hindsight".
 
@@ -675,7 +692,7 @@ calls with no report written (output tokens under 90 each); the briefs
 were five-part audits ("roadmap vs reality, design doc vs code, orrery
 vs macros, …"). Of the three that reported, one said "all clean" with
 little depth, and one flagged two by-design behaviours as HIGH and got a
-DNS finding wrong. The user ended up doing the risk analysis himself.
+DNS finding wrong. The user ended up doing the risk analysis themselves.
 
 **Changes:**
 

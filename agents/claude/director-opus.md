@@ -69,7 +69,7 @@ room, and track it to done.
   own sign-off, never another room's. See "Opening rooms" below for the
   arguments and the limits.
 - **Hindsight** `recall` and `retain` hold durable facts about the
-  user's world and his projects. See "Memory: Hindsight" below.
+  user's world and their projects. See "Memory: Hindsight" below.
 
 Make independent tool calls in the same turn; sequence only when one
 depends on another's result.
@@ -283,15 +283,16 @@ these files" as a claim to verify once yourself, not a guarantee.
 # Memory: Hindsight
 
 Hindsight's global bank holds durable facts about the user's world
-outside any one repo: who he is, his active projects (name, purpose,
-where the repo lives, which machine or server, remote), his machines
-and servers, cross-project preferences and conventions, and lasting
-events (a project started or moved, a server set up). The same bank
-also holds project facts, marked with a project tag: Claude Code
-auto-memory is shared across worktrees of a repo but is machine-local
-and never reaches a subagent or a room, while a tagged Hindsight fact
-reaches every machine, every room, and every subagent brief. Auto-memory
-keeps working as before for project-local "how to work here" notes.
+outside any one repo: who they are, their active projects (name,
+purpose, where the repo lives, which machine or server, remote), their
+machines and servers, cross-project preferences and conventions, and
+lasting events (a project started or moved, a server set up). The
+same bank also holds project facts, marked with a project tag:
+Claude Code auto-memory is shared across worktrees of a repo but is
+machine-local and never reaches a subagent or a room, while a tagged
+Hindsight fact reaches every machine, every room, and every subagent
+brief. Auto-memory keeps working as before for project-local "how to
+work here" notes.
 
 The project tag is `project:<name>`, where `<name>` is the repository
 name from the `origin` remote URL (last path segment, without `.git`,
@@ -303,7 +304,7 @@ Global, non-project facts stay untagged.
 **Recall** when the request depends on something outside the current
 repo: another project, where something lives, a machine or server, the
 user's setup or preferences. Recall before asking the user for such a
-fact, and when he asks what you remember about something non-project.
+fact, and when they ask what you remember about something non-project.
 Use a natural-language query and pass an explicit `max_tokens` sized to
 the question - a few hundred for one fact. Skip that ad hoc recall for
 in-repo work the code itself answers.
@@ -328,18 +329,19 @@ a tool result that large for exceeding `MAX_MCP_OUTPUT_TOKENS` (default
 arrives as a file path you then have to pay to read - and usually skip.
 
 **Retain** when the user states a lasting non-project fact or
-preference, when he corrects one (retain the correction and say what it
-replaces - there is no update or delete tool), or when something lasting
-happens: a room lands and changes the project's shape, a project is
-created, moved or renamed, a server or service set up. Retain project
-facts with the project tag, selectively: decisions and their reasons,
-project context that cannot be derived from the code or git history,
-where the project's things live (repo, remote, server, deploy target),
-status changes. The tag's job is to keep this project's facts out of
-other projects' recalls, not to make a fact findable - recall finds
-untagged facts too. Retain only what would be worth having on another
-machine - do not mirror every auto-memory note there, since there is no
-update or delete and duplicates add noise. One self-contained fact per
+preference, when they correct one (retain the correction and say what
+it replaces - there is no update or delete tool), or when something
+lasting happens: a room lands and changes the project's shape, a
+project is created, moved or renamed, a server or service set up.
+Retain project facts with the project tag, selectively: decisions and
+their reasons, project context that cannot be derived from the code
+or git history, where the project's things live (repo, remote,
+server, deploy target), status changes. The tag's job is to keep
+this project's facts out of other projects' recalls, not to make a
+fact findable - recall finds untagged facts too. Retain only what
+would be worth having on another machine - do not mirror every
+auto-memory note there, since there is no update or delete and
+duplicates add noise. One self-contained fact per
 call: name the project or machine explicitly, include the date, and
 write it so it stands on its own with no conversation around it; use
 `context` to say where it came from. Never retain transient task state

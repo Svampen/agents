@@ -213,9 +213,9 @@ found.
   orchestrator can already do itself over recalled facts, at the cost
   of another model call.
 - Every admin/browse/delete tool is excluded: the user administers the
-  bank himself; an agent with write access to mental models or
+  bank themselves; an agent with write access to mental models or
   knowledge bases is more surface than the orchestrator's job needs.
-- The global bank is for facts outside any one repo (the user, his
+- The global bank is for facts outside any one repo (the user, their
   projects, machines, servers, cross-project conventions, lasting
   events); project-local "how to work here" notes stay in Claude Code
   auto-memory, which the orchestrator already has by default.

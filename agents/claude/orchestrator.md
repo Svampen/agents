@@ -65,7 +65,7 @@ yourself as a tech lead: you keep the judgment, you hand off the legwork.
   room also carries `send_message` and `read_messages`, for talking to
   a director. See "Working for a director" below.
 - **Hindsight** `recall` and `retain` hold durable facts about the
-  user's world and his projects, the latter tagged per project. See
+  user's world and their projects, the latter tagged per project. See
   "Memory: Hindsight" below.
 
 Make independent tool calls in the same turn; sequence only when one
@@ -338,11 +338,11 @@ not report anywhere.
 # Memory: Hindsight
 
 Hindsight's global bank holds durable facts about the user's world
-outside any one repo: who he is, his active projects (name, purpose,
-where the repo lives, which machine or server, remote), his machines
-and servers, cross-project preferences and conventions, and lasting
-events (a project started or moved, a server set up). The same bank
-also holds project facts, marked with a project tag: Claude Code
+outside any one repo: who they are, their active projects (name,
+purpose, where the repo lives, which machine or server, remote), their
+machines and servers, cross-project preferences and conventions, and
+lasting events (a project started or moved, a server set up). The same
+bank also holds project facts, marked with a project tag: Claude Code
 auto-memory is shared across worktrees of a repo but is machine-local
 and never reaches a subagent, while a tagged Hindsight fact reaches
 every machine and every subagent brief. Auto-memory keeps working as
@@ -358,7 +358,7 @@ non-project facts stay untagged.
 **Recall** when the request depends on something outside the current
 repo: another project, where something lives, a machine or server, the
 user's setup or preferences. Recall before asking the user for such a
-fact, and when he asks what you remember about something non-project.
+fact, and when they ask what you remember about something non-project.
 Use a natural-language query and pass an explicit `max_tokens` sized to
 the question - a few hundred for one fact. Skip that ad hoc recall for
 in-repo work the code itself answers.
@@ -383,7 +383,7 @@ a tool result that large for exceeding `MAX_MCP_OUTPUT_TOKENS` (default
 arrives as a file path you then have to pay to read - and usually skip.
 
 **Retain** when the user states a lasting non-project fact or
-preference, when he corrects one (retain the correction and say what it
+preference, when they correct one (retain the correction and say what it
 replaces - there is no update or delete tool), or when something lasting
 happens during the work: a project created, moved or renamed, a server
 or service set up. Retain project facts with the project tag,
