@@ -1,6 +1,8 @@
 target/
 # agent-guard binary, built and placed by install.ps1 / install.sh
 agents/claude/bin/
+# agentgen bundle output (cargo run -p agentgen -- bundle)
+dist/
 *.log
 .DS_Store
 # opencode config with inline provider keys never goes in here — use {env:VAR}

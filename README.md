@@ -42,6 +42,16 @@ The subagents pin their own models (see `docs/claude-agents.md`).
 `agents/claude/` is generated: edit the templates in `agents/src/claude/`
 (or `variants.toml`) and run `cargo run -p agentgen`.
 
+### Bundle (no clone, no Rust)
+
+`cargo run -p agentgen -- bundle --guard <path-to-agent-guard> --platform
+<label>` zips a self-contained install package into `dist/`: the
+generated agents, a prebuilt `agent-guard` binary and an `install.sh` /
+`README.md`, all under one `claude-agents/` folder. Build `agent-guard`
+for the target OS first (`cargo build --release -p agent-guard`); bundle
+does not cross-compile it. Anyone can then `unzip` the result and run
+`./install.sh` without a Rust toolchain or a clone of this repo.
+
 ## Install (OpenCode)
 
 Nothing to link. Each provider gets a complete profile under

@@ -77,6 +77,7 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
 
     cargo run -p agentgen                                 # after editing agents/src/claude
     cargo run -p agentgen -- --check                      # is agents/claude in sync?
+    cargo run -p agentgen -- bundle --guard <path-to-agent-guard> --platform <label>  # zip a self-contained install package into dist/
     cargo run -p harness-cost -- claude report            # this month, by model
     cargo run -p harness-cost -- claude run --latest      # last session's delegation tree
     cargo run -p harness-cost -- opencode report --days 7

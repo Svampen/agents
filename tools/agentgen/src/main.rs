@@ -12,15 +12,22 @@
 //! appended. Frontmatter is handled line by line (`key: value`), no
 //! YAML library: the fields Claude Code reads are flat scalars.
 //!
-//!   cargo run -p agentgen            # regenerate agents/claude
-//!   cargo run -p agentgen -- --check # exit 1 if agents/claude is stale
+//!   cargo run -p agentgen                     # regenerate agents/claude
+//!   cargo run -p agentgen -- --check          # exit 1 if agents/claude is stale
+//!   cargo run -p agentgen -- bundle \
+//!       --guard <path-to-agent-guard> --platform <label> [--out <dir>]
+//!                                              # zip a self-contained install package
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
+
+const INSTALL_SH: &str = include_str!("../bundle/install.sh");
+const README_MD: &str = include_str!("../bundle/README.md");
 
 #[derive(Debug, Deserialize)]
 struct Variants {
@@ -117,16 +124,14 @@ fn repo_root() -> Result<PathBuf> {
         .context("repo root")
 }
 
-fn main() -> Result<()> {
-    let check = std::env::args().any(|a| a == "--check");
-    let root = repo_root()?;
-    let src = root.join("agents").join("src").join("claude");
-    let dst = root.join("agents").join("claude");
-    fs::create_dir_all(&dst)?;
-
+/// Renders every template under `src` plus its `variants.toml` variants
+/// into `name -> generated file contents`. Shared by the default
+/// generate/`--check` run and by `bundle`, which needs the same output
+/// in memory without requiring `agents/claude` on disk.
+fn generate(src: &Path) -> Result<BTreeMap<String, String>> {
     let mut outputs: BTreeMap<String, String> = BTreeMap::new();
     let mut templates: BTreeMap<String, Template> = BTreeMap::new();
-    for entry in fs::read_dir(&src).with_context(|| format!("read {}", src.display()))? {
+    for entry in fs::read_dir(src).with_context(|| format!("read {}", src.display()))? {
         let path = entry?.path();
         if path.extension().is_none_or(|e| e != "md") {
             continue;
@@ -156,6 +161,16 @@ fn main() -> Result<()> {
             outputs.insert(variant.name.clone(), render(&apply(base, variant)));
         }
     }
+    Ok(outputs)
+}
+
+fn generate_agents(check: bool) -> Result<()> {
+    let root = repo_root()?;
+    let src = root.join("agents").join("src").join("claude");
+    let dst = root.join("agents").join("claude");
+    fs::create_dir_all(&dst)?;
+
+    let outputs = generate(&src)?;
 
     let mut stale = Vec::new();
     for (name, text) in &outputs {
@@ -199,4 +214,168 @@ fn main() -> Result<()> {
         stale.len()
     );
     Ok(())
+}
+
+/// Zips a self-contained install package: the generated agents, a
+/// prebuilt `agent-guard` binary and an installer/README, under a
+/// single top-level `claude-agents/` folder. Generates fresh in memory
+/// rather than requiring `agents/claude` on disk to be up to date
+/// (equivalent to `--check` passing, but simpler to run standalone).
+fn bundle(args: &[String]) -> Result<()> {
+    let mut guard: Option<PathBuf> = None;
+    let mut platform: Option<String> = None;
+    let mut out = PathBuf::from("dist");
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--guard" => {
+                i += 1;
+                let v = args.get(i).context("--guard requires a path")?;
+                guard = Some(PathBuf::from(v));
+            }
+            "--platform" => {
+                i += 1;
+                let v = args.get(i).context("--platform requires a label")?;
+                platform = Some(v.clone());
+            }
+            "--out" => {
+                i += 1;
+                let v = args.get(i).context("--out requires a directory")?;
+                out = PathBuf::from(v);
+            }
+            other => bail!("bundle: unknown argument '{other}'"),
+        }
+        i += 1;
+    }
+    let guard = guard.context("bundle requires --guard <path-to-agent-guard-binary>")?;
+    let platform = platform.context("bundle requires --platform <label>")?;
+
+    if !guard.is_file() {
+        bail!("--guard path does not exist or is not a file: {}", guard.display());
+    }
+    let guard_bytes = fs::read(&guard).with_context(|| format!("read {}", guard.display()))?;
+    let guard_name = if guard
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+    {
+        "agent-guard.exe"
+    } else {
+        "agent-guard"
+    };
+
+    let root = repo_root()?;
+    let src = root.join("agents").join("src").join("claude");
+    let outputs = generate(&src)?;
+
+    let zip_bytes = build_zip(&outputs, &guard_bytes, guard_name)?;
+
+    fs::create_dir_all(&out)?;
+    let zip_path = out.join(format!("claude-agents-{platform}.zip"));
+    fs::write(&zip_path, &zip_bytes)?;
+
+    println!(
+        "wrote {} ({} agents, guard: {})",
+        zip_path.display(),
+        outputs.len(),
+        guard_name
+    );
+    Ok(())
+}
+
+/// Builds the bundle zip's bytes in memory so it can be unit-tested
+/// without touching the filesystem.
+fn build_zip(
+    outputs: &BTreeMap<String, String>,
+    guard_bytes: &[u8],
+    guard_name: &str,
+) -> Result<Vec<u8>> {
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+
+    // Force the Unix host-system byte explicitly: the zip crate otherwise
+    // defaults to System::Dos when built on Windows, which makes unzip
+    // and tar ignore the (still-correct) unix-mode bits it writes.
+    let dir_opts = zip::write::SimpleFileOptions::default()
+        .system(zip::System::Unix)
+        .unix_permissions(0o755);
+    let file_opts = zip::write::SimpleFileOptions::default()
+        .system(zip::System::Unix)
+        .compression_method(zip::CompressionMethod::Deflated)
+        .unix_permissions(0o644);
+    let exec_opts = zip::write::SimpleFileOptions::default()
+        .system(zip::System::Unix)
+        .compression_method(zip::CompressionMethod::Deflated)
+        .unix_permissions(0o755);
+
+    zip.add_directory("claude-agents/", dir_opts)?;
+    zip.add_directory("claude-agents/agents/", dir_opts)?;
+    zip.add_directory("claude-agents/agents/bin/", dir_opts)?;
+
+    for (name, text) in outputs {
+        zip.start_file(format!("claude-agents/agents/{name}.md"), file_opts)?;
+        zip.write_all(text.as_bytes())?;
+    }
+
+    zip.start_file(format!("claude-agents/agents/bin/{guard_name}"), exec_opts)?;
+    zip.write_all(guard_bytes)?;
+
+    zip.start_file("claude-agents/install.sh", exec_opts)?;
+    zip.write_all(INSTALL_SH.as_bytes())?;
+
+    zip.start_file("claude-agents/README.md", file_opts)?;
+    zip.write_all(README_MD.as_bytes())?;
+
+    Ok(zip.finish()?.into_inner())
+}
+
+fn main() -> Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "bundle") {
+        return bundle(&args[1..]);
+    }
+    let check = args.iter().any(|a| a == "--check");
+    generate_agents(check)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read as _;
+
+    #[test]
+    fn bundle_zip_has_expected_entries_and_modes() {
+        let mut outputs = BTreeMap::new();
+        outputs.insert("coder".to_string(), "---\nname: coder\n---\nbody\n".to_string());
+        let guard_bytes = b"fake-binary";
+
+        let bytes = build_zip(&outputs, guard_bytes, "agent-guard.exe").expect("build_zip");
+        let mut zip =
+            zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("read back the zip");
+
+        let names: Vec<String> = (0..zip.len())
+            .map(|i| zip.by_index(i).unwrap().name().to_string())
+            .collect();
+        assert!(names.contains(&"claude-agents/agents/coder.md".to_string()));
+        assert!(names.contains(&"claude-agents/agents/bin/agent-guard.exe".to_string()));
+        assert!(names.contains(&"claude-agents/install.sh".to_string()));
+        assert!(names.contains(&"claude-agents/README.md".to_string()));
+
+        let mut coder = zip.by_name("claude-agents/agents/coder.md").unwrap();
+        assert_eq!(coder.unix_mode(), Some(0o100_644));
+        let mut buf = String::new();
+        coder.read_to_string(&mut buf).unwrap();
+        assert_eq!(buf, "---\nname: coder\n---\nbody\n");
+        drop(coder);
+
+        let install = zip.by_name("claude-agents/install.sh").unwrap();
+        assert_eq!(install.unix_mode(), Some(0o100_755));
+        drop(install);
+
+        let guard = zip.by_name("claude-agents/agents/bin/agent-guard.exe").unwrap();
+        assert_eq!(guard.unix_mode(), Some(0o100_755));
+        drop(guard);
+
+        let root_dir = zip.by_name("claude-agents/").unwrap();
+        assert_eq!(root_dir.unix_mode(), Some(0o40_755));
+    }
 }
