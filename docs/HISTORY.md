@@ -11,6 +11,27 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.3 — 2026-09-25 — Skein 0.3.1 find_rooms_for_path
+
+**What changed:** the orchestrator and director templates gain the new
+Skein 0.3.1 agent-API tool `mcp__plugin_skein_api__find_rooms_for_path`
+in their `tools:` frontmatter, and a sentence in each prompt's tool list
+("Skein review" for the orchestrator, "Skein `api`" for the director)
+describing it: it lists the Skein rooms whose folder is, contains, or
+sits under a path, with `safe_to_remove` false for an open room, and
+skills that remove worktrees (such as a worktree sweep) call it first.
+Subagents do not get it: the `worktree-sweep` skill that needs it runs
+only in the main session. `docs/claude-agents.md`'s Skein tools table
+updated to match.
+
+**Why:** Skein 0.3.1 added the tool for exactly this purpose - the
+`worktree-sweep` skill calls it once per worktree before removing any -
+so the two main-session agents need it granted.
+
+**Measured:** not applicable — tool grant only.
+
+---
+
 ## v5.2 — 2026-09-25 — gender-neutral wording for the user
 
 **What changed:** the orchestrator and director templates, and their

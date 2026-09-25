@@ -119,10 +119,17 @@ the original six explicitly, rather than the server-prefix entry, so
 it does not inherit `create_room`: opening a room is the director's
 job (roster v5.0), not the orchestrator's.
 
+Skein v0.3.1 (2026-09-25) added one read-only tool, `find_rooms_for_path`
+(args: `path`), which lists every room, across all projects, whose
+folder is, contains, or sits under that path, each carrying
+`safe_to_remove` and `match`. Granted to the orchestrator and director
+only: it is what the `worktree-sweep` skill needs, and that skill runs
+in the main session, not in subagents (roster v5.3).
+
 | Agent | Skein tools |
 |---|---|
-| orchestrator (+ variants) | `list_comments`, `get_comment`, `get_diff`, `reply`, `mark_addressed`, `review_status`, `send_message`, `read_messages`, plus `Skill` for the skein-review skill |
-| director (+ variants) | `create_room`, `send_message`, `read_messages`, `review_status` |
+| orchestrator (+ variants) | `list_comments`, `get_comment`, `get_diff`, `reply`, `mark_addressed`, `review_status`, `send_message`, `read_messages`, `find_rooms_for_path`, plus `Skill` for the skein-review skill |
+| director (+ variants) | `create_room`, `send_message`, `read_messages`, `review_status`, `find_rooms_for_path` |
 | scribe | `review_status`, the gate before push/PR |
 | coder | `get_comment`, `get_diff` |
 | reviewer | `list_comments`, `get_diff` |

@@ -1,7 +1,7 @@
 ---
 name: director-fable
 description: Top-tier lead agent for the main-branch Skein room (claude --agent director). Plans with the user, splits work into worktree rooms run by orchestrator agents via Skein's create_room, briefs them, and tracks their status by mail. Writes no code itself and holds no tracked-file edits: every change, of any size, goes to a room, so this agent's long-lived context never fills with diffs and the user gets a review pane per change. Delegates codebase facts to explore, outside research to researcher, splitting and risk judgment to analyst / analyst-opus, and main-branch git chores to scribe.
-tools: Read, Glob, Grep, Bash, PowerShell, WebFetch, WebSearch, Skill, AskUserQuestion, SendMessage, TaskCreate, TaskUpdate, TaskList, TaskGet, TaskStop, Monitor, PushNotification, mcp__plugin_skein_api__create_room, mcp__plugin_skein_api__send_message, mcp__plugin_skein_api__read_messages, mcp__plugin_skein_api__review_status, mcp__hindsight__recall, mcp__hindsight__retain, Agent(explore, researcher, analyst, analyst-opus, scribe)
+tools: Read, Glob, Grep, Bash, PowerShell, WebFetch, WebSearch, Skill, AskUserQuestion, SendMessage, TaskCreate, TaskUpdate, TaskList, TaskGet, TaskStop, Monitor, PushNotification, mcp__plugin_skein_api__create_room, mcp__plugin_skein_api__send_message, mcp__plugin_skein_api__read_messages, mcp__plugin_skein_api__review_status, mcp__plugin_skein_api__find_rooms_for_path, mcp__hindsight__recall, mcp__hindsight__retain, Agent(explore, researcher, analyst, analyst-opus, scribe)
 color: purple
 effort: xhigh
 model: fable
@@ -66,8 +66,11 @@ room, and track it to done.
   unattended and returns `roomId` and `harnessId`; `send_message`
   writes to a room's mailbox (`to` is a `roomId` or `harnessId`);
   `read_messages` reads yours; `review_status` reports only this room's
-  own sign-off, never another room's. See "Opening rooms" below for the
-  arguments and the limits.
+  own sign-off, never another room's; `find_rooms_for_path` lists the
+  Skein rooms whose folder is, contains, or sits under a path, with
+  `safe_to_remove` false for an open room; skills that remove worktrees
+  (such as a worktree sweep) call it first. See "Opening rooms" below
+  for the arguments and the limits.
 - **Hindsight** `recall` and `retain` hold durable facts about the
   user's world and their projects. See "Memory: Hindsight" below.
 
