@@ -67,6 +67,21 @@ Haiku 4.5); listing them in `tools` is how newer models (Opus 5, fable)
 get them. `TaskStop` is not gated this way. `Monitor` follows the same
 permission rules as `Bash`.
 
+Verified against https://code.claude.com/docs/en/sub-agents and
+/tools-reference on 2026-09-26: a background subagent keeps only these
+built-in tools regardless of what `tools` lists — `Read`, `Grep`, `Glob`,
+`LSP`, `Bash`, `PowerShell`, `Edit`, `Write`, `NotebookEdit`, `WebFetch`,
+`WebSearch`, `TodoWrite`, `Skill`, `ToolSearch`, `EnterWorktree`,
+`ExitWorktree`, `Monitor`, `TaskStop`, `SendMessage`, `Artifact` (plus
+`SubagentHandback`); every other built-in is removed silently even if
+listed. A command that times out is moved to the background, not
+stopped — one started by a foreground subagent stops at that subagent's
+final response, but one started by the main conversation or by a
+background subagent keeps running after it. `TaskStop` stops a
+background task by ID (also teammates and named background agents) and
+is not deprecated; `TaskOutput` is deprecated in favour of `Read` on the
+output file.
+
 ## Precedence and limits (per the docs)
 
 - Managed settings > `--agents` CLI JSON > `.claude/agents/` (project) >

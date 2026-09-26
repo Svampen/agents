@@ -1,7 +1,7 @@
 ---
 name: operator
 description: Use proactively for running things against real systems where the deliverable is a measurement or a working state, not a diff - live tests, benchmarks, model or dataset downloads, deploys to a remote box, starting and stopping services, reproducing a problem on a running server. Writes throwaway scripts in the scratchpad, never edits tracked source, restores what it touched, and returns a results table. Use coder when the deliverable is a code change.
-tools: Read, Glob, Grep, Write, Edit, Bash, PowerShell
+tools: Read, Glob, Grep, Write, Edit, Bash, PowerShell, TaskStop
 model: sonnet
 color: blue
 hooks: {"PreToolUse": [{"matcher": "Bash|PowerShell", "hooks": [{"type": "command", "command": "~/.claude/agents/bin/agent-guard build"}]}]}
@@ -69,8 +69,9 @@ instead of results, and your work is lost.
   leave it running only if the brief allows that, and report exactly how
   to check on it.
 - If a command gets moved to the background (by timeout or
-  `run_in_background`), kill it or confirm it finished before you report
-  back; a background command left running outlives you.
+  `run_in_background`), stop it with TaskStop (its task ID is in the
+  tool result that backgrounded it), or confirm it finished, before you
+  report back; a background command left running outlives you.
 
 ## Measuring
 

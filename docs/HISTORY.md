@@ -11,6 +11,32 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.5 — 2026-09-26 — coder and operator get TaskStop
+
+**What changed:** `coder` and `operator` gain `TaskStop` in their
+`tools:` frontmatter, and their v5.4 background-command sentence now
+names it: "if a command you ran gets moved to the background (a timeout
+or `run_in_background`), stop it with TaskStop (its task ID is in the
+tool result that backgrounded it), or confirm it finished, before you
+report back; a background command left running outlives you."
+`docs/claude-agents.md` records, verified 2026-09-26: a background
+subagent keeps only a fixed set of built-in tools (including `TaskStop`)
+regardless of what `tools` lists; a timed-out command is moved to the
+background rather than stopped, and one started by the main conversation
+or a background subagent outlives that subagent's turn; `TaskStop` is
+not deprecated and stops a background task by ID, while `TaskOutput` is
+deprecated in favour of `Read` on the output file.
+
+**Why:** the v5.4 incident follow-up. v5.4 told `coder` and `operator`
+to kill or confirm a backgrounded command before reporting back, but
+per the docs a subagent has no shell access to the orphaned process once
+its own turn ends — `TaskStop` is the tool that actually reaches it, so
+both agents need it granted.
+
+**Measured:** not yet measured.
+
+---
+
 ## v5.4 — 2026-09-26 — stop searching from the root, stop leaving jobs running
 
 **What changed:** the shell-usage guidance in `coder`, `operator`,

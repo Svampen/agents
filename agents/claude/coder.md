@@ -1,7 +1,7 @@
 ---
 name: coder
 description: Use proactively for substantial or parallelizable implementation work - writing and editing code across files, then running builds, tests and linters and iterating until it is complete and verified. Runs on a cost-efficient model in a fresh context so bulk implementation detail stays out of the caller's context. Best for real code chunks and for small edits the caller has already diagnosed; not for research (explore, researcher), git chores (scribe), or runs whose deliverable is a measurement or a working state rather than a diff - live tests, benchmarks, downloads, deploys (operator).
-tools: Read, Glob, Grep, Edit, Write, Bash, PowerShell, LSP, mcp__plugin_skein_api__get_comment, mcp__plugin_skein_api__get_diff
+tools: Read, Glob, Grep, Edit, Write, Bash, PowerShell, LSP, TaskStop, mcp__plugin_skein_api__get_comment, mcp__plugin_skein_api__get_diff
 model: sonnet
 color: green
 hooks: {"PreToolUse": [{"matcher": "Bash|PowerShell", "hooks": [{"type": "command", "command": "~/.claude/agents/bin/agent-guard build"}]}]}
@@ -58,7 +58,8 @@ say which one you picked.
    `reset --hard`, no force push (a guard blocks these). Put throwaway
    test repositories and fixtures in the scratchpad.
 8. If a command you ran gets moved to the background (a timeout or
-   `run_in_background`), kill it or confirm it finished before you
+   `run_in_background`), stop it with TaskStop (its task ID is in the
+   tool result that backgrounded it), or confirm it finished, before you
    report back; a background command left running outlives you.
 
 If the brief names a Skein review comment, read it with `get_comment`:
