@@ -7,8 +7,6 @@
 //! `paths` and `decide`; `run` only wires JSON in and out.
 //!
 //! Known gaps (documented rather than fixed, per the brief):
-//! - `$(...)`/backtick command substitution *inside double quotes* is
-//!   treated as data, not recursed into — real shells still expand it.
 //! - Backtick command substitution (`` `cmd` ``) is not recursed into
 //!   at all; backtick is instead treated purely as PowerShell's escape
 //!   character, since the two uses can't be told apart from text alone
@@ -62,6 +60,15 @@
 //! - `Start-Process` is always denied for `readonly`; this hook has no
 //!   way to prove a given target/argument list is read-only, so it
 //!   never tries to.
+//! - `decide::recursive_root_search_deny`'s `grep`/`egrep`/`rg` check
+//!   assumes the first non-flag argument is the search pattern and any
+//!   argument after it is a path; a pattern supplied via `-e`/`--regexp`/
+//!   `-f`/`--file` instead is not modelled specially (it happens to work
+//!   out for `-e`/`--regexp`, whose value takes the pattern's usual
+//!   position, but not in general). Only `-Recurse`'s abbreviations are
+//!   recognised for PowerShell's `Get-ChildItem`/`gci`/`ls`/`dir` — an
+//!   abbreviated or colon-form (`-Path:C:\`) `-Path`/`-LiteralPath` is
+//!   not.
 
 mod decide;
 mod paths;

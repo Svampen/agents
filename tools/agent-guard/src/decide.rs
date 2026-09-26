@@ -205,6 +205,220 @@ fn is_whole_tree_target(path: &str, cur_cwd: &str, env: &HashMap<String, String>
     false
 }
 
+/// Single deny message for `recursive_root_search_deny`: the danger is
+/// purely how long the command runs and how much of the disk it
+/// touches, not anything role-specific, so unlike the other checks in
+/// this module there's no per-command "what" to fill in.
+const RECURSIVE_ROOT_SEARCH_REASON: &str = r"Recursive search from a filesystem root, drive root or home directory is blocked: it walks every drive and outlives the tool timeout. Search inside the repo, or use Glob/Grep with a specific path. For toolchain sources resolve the location first (`where flutter` / `Get-Command flutter`, the pub cache under %LOCALAPPDATA%\Pub\Cache, the cargo registry under ~/.cargo/registry) and search there.";
+
+/// Strip a single trailing `/` or `\` from `s`, unless doing so would
+/// leave it empty (bare `/`/`\` are handled as their own exact match by
+/// `is_root_or_home_path` before this ever runs).
+fn strip_trailing_sep(s: &str) -> &str {
+    s.strip_suffix('/')
+        .or_else(|| s.strip_suffix('\\'))
+        .filter(|rest| !rest.is_empty())
+        .unwrap_or(s)
+}
+
+/// Is `path` one of the root-path or bare-home-dir forms a recursive
+/// search must not be allowed to start from? Unlike `is_whole_tree_target`
+/// (used for `rm -rf`'s "whole working tree" check), `.`/`..`/`*` are
+/// deliberately not included here: an ordinary relative traversal from
+/// the working directory is fine for a search — only an actual
+/// filesystem/drive root or the bare home directory is not.
+fn is_root_or_home_path(path: &str, cur_cwd: &str, env: &HashMap<String, String>) -> bool {
+    let p = path.trim();
+    if p.is_empty() {
+        return false;
+    }
+    if p == "/" || p == "\\" {
+        return true;
+    }
+    let bare = strip_trailing_sep(p);
+    if bare.eq_ignore_ascii_case("~")
+        || bare.eq_ignore_ascii_case("$HOME")
+        || bare.eq_ignore_ascii_case("${HOME}")
+        || bare.eq_ignore_ascii_case("$env:HOME")
+        || bare.eq_ignore_ascii_case("$env:USERPROFILE")
+    {
+        return true;
+    }
+    let norm_full = p.replace('\\', "/").to_lowercase();
+    let norm = strip_trailing_sep(&norm_full);
+    if norm.len() == 2 {
+        let bytes = norm.as_bytes();
+        if bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+            return true; // c: (from C:, C:\ or C:/)
+        }
+        if bytes[0] == b'/' && bytes[1].is_ascii_alphabetic() {
+            return true; // /c (from /c or /c/ — git-bash drive shorthand)
+        }
+    }
+    let home = paths::resolve(p, cur_cwd, env);
+    for var in ["HOME", "USERPROFILE"] {
+        if let Some(v) = env
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(var))
+            .map(|(_, v)| v)
+            && !v.trim().is_empty()
+            && home == paths::resolve(v, cur_cwd, env)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// A bare `dir /s <root>` (cmd.exe's `dir`, reached without an explicit
+/// `cmd /c` wrapper — e.g. a plain `dir` invocation the caller expects
+/// cmd.exe to run): find the `/s` switch and the first non-switch
+/// argument.
+fn dir_slash_s_root(args: &[String]) -> Option<&String> {
+    if !args.iter().any(|a| a.eq_ignore_ascii_case("/s")) {
+        return None;
+    }
+    args.iter().find(|a| !a.starts_with('/'))
+}
+
+/// `cmd /c dir /s <root>` (also `cmd /k`): the `/c`/`/k` argument may
+/// arrive as one quoted argv word (`cmd /c "dir /s C:\"`) or split
+/// across several (`cmd /c dir /s C:\`) — re-splitting every word on
+/// whitespace handles both, then looks for the same `dir`/`/s`/root
+/// shape as `dir_slash_s_root`.
+fn cmd_dir_slash_s_root(args: &[String]) -> Option<String> {
+    let idx = args
+        .iter()
+        .position(|a| a.eq_ignore_ascii_case("/c") || a.eq_ignore_ascii_case("/k"))?;
+    let rest: Vec<&str> = args[idx + 1..]
+        .iter()
+        .flat_map(|a| a.split_whitespace())
+        .collect();
+    if !rest.iter().any(|t| t.eq_ignore_ascii_case("dir")) {
+        return None;
+    }
+    if !rest.iter().any(|t| t.eq_ignore_ascii_case("/s")) {
+        return None;
+    }
+    rest.iter()
+        .find(|t| !t.starts_with('/') && !t.eq_ignore_ascii_case("dir"))
+        .map(|s| s.to_string())
+}
+
+/// Does `args` carry a recursive-listing flag for `word` (one of
+/// `get-childitem`/`gci`/`ls`/`dir`), given the tool that's actually
+/// running it? `get-childitem`/`gci` have no Bash equivalent at all, so
+/// they always use PowerShell's abbreviated-parameter-name matching
+/// (`-r`, `-rec`, ..., `-Recurse`). `ls`/`dir` exist in both: under the
+/// PowerShell tool they're aliases for `Get-ChildItem` and get the same
+/// abbreviation matching; under any other tool (Bash) they're the Unix
+/// commands, where only `-R`/`--recursive` is recursive — `-r` there is
+/// unrelated (e.g. `ls -r` reverse-sorts) and must not be mistaken for
+/// it.
+fn ls_dir_has_recurse_flag(word: &str, tool_name: &str, args: &[String]) -> bool {
+    if word == "get-childitem" || word == "gci" || tool_name == "PowerShell" {
+        args.iter().any(|a| {
+            a.starts_with('-') && {
+                let rest = a[1..].to_lowercase();
+                !rest.is_empty() && "recurse".starts_with(rest.as_str())
+            }
+        })
+    } else {
+        args.iter().any(|a| {
+            a.eq_ignore_ascii_case("--recursive")
+                || (a.starts_with('-') && !a.starts_with("--") && a[1..].contains('R'))
+        })
+    }
+}
+
+/// Deny a recursive directory search/listing whose starting point is a
+/// filesystem root, drive root, or the bare home directory: `find` with
+/// a root among its starting points, `grep`/`egrep`/`rg` in recursive
+/// mode with a root argument, PowerShell `Get-ChildItem`/`gci`/`ls`/`dir`
+/// with `-Recurse` and a root `-Path`/`-LiteralPath`/positional argument
+/// (or, under Bash, `ls`/`dir` with `-R`/`--recursive` — see
+/// `ls_dir_has_recurse_flag`), `cmd /c dir /s <root>` (and a bare
+/// `dir /s <root>`), and `where /r <root>`. Applies identically to every
+/// role — this is dangerous purely because of how long it runs and how
+/// much it touches, not because of anything role-specific.
+fn recursive_root_search_deny(
+    word: &str,
+    args: &[String],
+    cur_cwd: &str,
+    env: &HashMap<String, String>,
+    tool_name: &str,
+    reason: fn(&str) -> String,
+) -> Option<String> {
+    let is_root = |p: &str| is_root_or_home_path(p, cur_cwd, env);
+    let deny = || Some(reason(RECURSIVE_ROOT_SEARCH_REASON));
+    match word {
+        "find" => {
+            let mut starts: Vec<&str> = Vec::new();
+            for a in args {
+                if a.starts_with('-') || a.starts_with('(') || a.starts_with('!') {
+                    break;
+                }
+                starts.push(a.as_str());
+            }
+            if starts.into_iter().any(is_root) {
+                return deny();
+            }
+        }
+        "grep" | "egrep" | "rg" if word == "rg" || has_recursive_flag(args) => {
+            let pargs = path_args(word, args);
+            if pargs.into_iter().skip(1).any(|(_, p)| is_root(p.as_str())) {
+                return deny();
+            }
+        }
+        "get-childitem" | "gci" | "ls" | "dir" => {
+            if ls_dir_has_recurse_flag(word, tool_name, args) {
+                let flag_path = args.iter().enumerate().find_map(|(i, a)| {
+                    if !a.starts_with('-') {
+                        return None;
+                    }
+                    let name = a[1..].to_lowercase();
+                    if name == "path" || name == "literalpath" {
+                        args.get(i + 1)
+                    } else {
+                        None
+                    }
+                });
+                let path = flag_path.or_else(|| args.iter().find(|a| !a.starts_with('-')));
+                if let Some(p) = path
+                    && is_root(p)
+                {
+                    return deny();
+                }
+            }
+            if word == "dir"
+                && let Some(p) = dir_slash_s_root(args)
+                && is_root(p)
+            {
+                return deny();
+            }
+        }
+        "where" => {
+            for (i, a) in args.iter().enumerate() {
+                if a.eq_ignore_ascii_case("/r")
+                    && let Some(p) = args.get(i + 1)
+                    && is_root(p)
+                {
+                    return deny();
+                }
+            }
+        }
+        "cmd" => {
+            if let Some(p) = cmd_dir_slash_s_root(args)
+                && is_root(&p)
+            {
+                return deny();
+            }
+        }
+        _ => {}
+    }
+    None
+}
+
 struct GitInvocation {
     global_dir: Option<String>,
     subcommand: String,
@@ -296,61 +510,72 @@ fn decide_readonly(
     env: &HashMap<String, String>,
     tool_name: &str,
 ) -> Option<String> {
-    let check = |sc: &SimpleCommand, cur_cwd: &str, env: &HashMap<String, String>| -> Option<String> {
-        let Some(word) = sc.command_word() else {
-            return wrapper_deny(sc, reason_readonly);
-        };
-        let args = sc.args();
+    let check =
+        |sc: &SimpleCommand, cur_cwd: &str, env: &HashMap<String, String>| -> Option<String> {
+            let Some(word) = sc.command_word() else {
+                return wrapper_deny(sc, reason_readonly);
+            };
+            let args = sc.args();
 
-        if let Some(r) =
-            unquoted_backslash_deny(sc, &word, args, READONLY_STATE_CMDS, tool_name, reason_readonly)
-        {
-            return Some(r);
-        }
-        if (word == "sed" || word == "perl")
-            && args
-                .iter()
-                .any(|a| a == "-i" || (a.starts_with("-i") && !a.starts_with("--")))
-        {
-            return Some(reason_readonly(&format!(
-                "`{}` edits a file in place",
-                sc.raw
-            )));
-        }
-        if word == "start-process" {
-            // Launches a new process; this hook can't prove the
-            // target and its arguments are read-only, so it never
-            // treats any invocation as "clearly read-only" — the safe
-            // direction, matching the rest of this module.
-            return Some(reason_readonly(&format!(
-                "`{}` starts a new process",
-                sc.raw
-            )));
-        }
-        if READONLY_STATE_CMDS.contains(&word.as_str())
-            && !all_temp(&word, args, cur_cwd, scratchpad, env)
-        {
-            return Some(reason_readonly(&format!(
-                "`{}` changes files outside the scratchpad",
-                sc.raw
-            )));
-        }
-        if word == "git"
-            && let Some(g) = parse_git(args)
-            && let Some(r) = git_readonly_check(&g, cur_cwd, scratchpad, env, &sc.raw)
-        {
-            return Some(r);
-        }
-        for target in &sc.redirect_targets {
-            if !is_redirect_ok(target, cur_cwd, scratchpad, env) {
+            if let Some(r) = unquoted_backslash_deny(
+                sc,
+                &word,
+                args,
+                READONLY_STATE_CMDS,
+                tool_name,
+                reason_readonly,
+            ) {
+                return Some(r);
+            }
+            if let Some(r) =
+                recursive_root_search_deny(&word, args, cur_cwd, env, tool_name, reason_readonly)
+            {
+                return Some(r);
+            }
+            if (word == "sed" || word == "perl")
+                && args
+                    .iter()
+                    .any(|a| a == "-i" || (a.starts_with("-i") && !a.starts_with("--")))
+            {
                 return Some(reason_readonly(&format!(
-                    "`{}` redirects output outside the scratchpad",
+                    "`{}` edits a file in place",
                     sc.raw
                 )));
             }
-        }
-        None
-    };
+            if word == "start-process" {
+                // Launches a new process; this hook can't prove the
+                // target and its arguments are read-only, so it never
+                // treats any invocation as "clearly read-only" — the safe
+                // direction, matching the rest of this module.
+                return Some(reason_readonly(&format!(
+                    "`{}` starts a new process",
+                    sc.raw
+                )));
+            }
+            if READONLY_STATE_CMDS.contains(&word.as_str())
+                && !all_temp(&word, args, cur_cwd, scratchpad, env)
+            {
+                return Some(reason_readonly(&format!(
+                    "`{}` changes files outside the scratchpad",
+                    sc.raw
+                )));
+            }
+            if word == "git"
+                && let Some(g) = parse_git(args)
+                && let Some(r) = git_readonly_check(&g, cur_cwd, scratchpad, env, &sc.raw)
+            {
+                return Some(r);
+            }
+            for target in &sc.redirect_targets {
+                if !is_redirect_ok(target, cur_cwd, scratchpad, env) {
+                    return Some(reason_readonly(&format!(
+                        "`{}` redirects output outside the scratchpad",
+                        sc.raw
+                    )));
+                }
+            }
+            None
+        };
     walk(command, cwd, env, &check)
 }
 
@@ -467,46 +692,52 @@ fn decide_git(
         "copy-item",
         "cpi",
     ];
-    let check = |sc: &SimpleCommand, cur_cwd: &str, env: &HashMap<String, String>| -> Option<String> {
-        let Some(word) = sc.command_word() else {
-            return wrapper_deny(sc, reason_git);
-        };
-        let args = sc.args();
+    let check =
+        |sc: &SimpleCommand, cur_cwd: &str, env: &HashMap<String, String>| -> Option<String> {
+            let Some(word) = sc.command_word() else {
+                return wrapper_deny(sc, reason_git);
+            };
+            let args = sc.args();
 
-        // Unlike the scratchpad-boundary check below, this ignores
-        // `excluded`: even a command the git role may freely run
-        // outside the scratchpad (`mkdir`, `cp`, ...) still shouldn't
-        // silently land in a mangled path when its argument was meant
-        // to be a Windows path.
-        if let Some(r) =
-            unquoted_backslash_deny(sc, &word, args, READONLY_STATE_CMDS, tool_name, reason_git)
-        {
-            return Some(r);
-        }
-        if (word == "sed" || word == "perl")
-            && args
-                .iter()
-                .any(|a| a == "-i" || (a.starts_with("-i") && !a.starts_with("--")))
-        {
-            return Some(reason_git(&format!("`{}` edits a file in place", sc.raw)));
-        }
-        if READONLY_STATE_CMDS.contains(&word.as_str())
-            && !excluded.contains(&word.as_str())
-            && !all_temp(&word, args, cur_cwd, scratchpad, env)
-        {
-            return Some(reason_git(&format!(
-                "`{}` changes files outside the scratchpad",
-                sc.raw
-            )));
-        }
-        if word == "git"
-            && let Some(g) = parse_git(args)
-            && let Some(r) = git_scribe_check(&g, cur_cwd, scratchpad, env, &sc.raw)
-        {
-            return Some(r);
-        }
-        None
-    };
+            // Unlike the scratchpad-boundary check below, this ignores
+            // `excluded`: even a command the git role may freely run
+            // outside the scratchpad (`mkdir`, `cp`, ...) still shouldn't
+            // silently land in a mangled path when its argument was meant
+            // to be a Windows path.
+            if let Some(r) =
+                unquoted_backslash_deny(sc, &word, args, READONLY_STATE_CMDS, tool_name, reason_git)
+            {
+                return Some(r);
+            }
+            if let Some(r) =
+                recursive_root_search_deny(&word, args, cur_cwd, env, tool_name, reason_git)
+            {
+                return Some(r);
+            }
+            if (word == "sed" || word == "perl")
+                && args
+                    .iter()
+                    .any(|a| a == "-i" || (a.starts_with("-i") && !a.starts_with("--")))
+            {
+                return Some(reason_git(&format!("`{}` edits a file in place", sc.raw)));
+            }
+            if READONLY_STATE_CMDS.contains(&word.as_str())
+                && !excluded.contains(&word.as_str())
+                && !all_temp(&word, args, cur_cwd, scratchpad, env)
+            {
+                return Some(reason_git(&format!(
+                    "`{}` changes files outside the scratchpad",
+                    sc.raw
+                )));
+            }
+            if word == "git"
+                && let Some(g) = parse_git(args)
+                && let Some(r) = git_scribe_check(&g, cur_cwd, scratchpad, env, &sc.raw)
+            {
+                return Some(r);
+            }
+            None
+        };
     walk(command, cwd, env, &check)
 }
 
@@ -615,47 +846,53 @@ fn decide_build(
         "cpi",
         "rename-item",
     ];
-    let check = |sc: &SimpleCommand, cur_cwd: &str, env: &HashMap<String, String>| -> Option<String> {
-        let Some(word) = sc.command_word() else {
-            return wrapper_deny(sc, reason_build);
-        };
-        let args = sc.args();
+    let check =
+        |sc: &SimpleCommand, cur_cwd: &str, env: &HashMap<String, String>| -> Option<String> {
+            let Some(word) = sc.command_word() else {
+                return wrapper_deny(sc, reason_build);
+            };
+            let args = sc.args();
 
-        if let Some(r) =
-            unquoted_backslash_deny(sc, &word, args, &delete_move_cmds, tool_name, reason_build)
-        {
-            return Some(r);
-        }
-        if delete_move_cmds.contains(&word.as_str()) {
-            for (_, p) in path_args(&word, args) {
-                if touches_git_dir(p, cur_cwd, env) {
-                    return Some(reason_build(&format!("`{}` touches `.git`", sc.raw)));
-                }
+            if let Some(r) =
+                unquoted_backslash_deny(sc, &word, args, &delete_move_cmds, tool_name, reason_build)
+            {
+                return Some(r);
             }
-            if has_recursive_flag(args) {
+            if let Some(r) =
+                recursive_root_search_deny(&word, args, cur_cwd, env, tool_name, reason_build)
+            {
+                return Some(r);
+            }
+            if delete_move_cmds.contains(&word.as_str()) {
                 for (_, p) in path_args(&word, args) {
-                    if is_whole_tree_target(p, cur_cwd, env) {
-                        return Some(reason_build(&format!(
-                            "`{}` recursively deletes the whole working tree",
-                            sc.raw
-                        )));
+                    if touches_git_dir(p, cur_cwd, env) {
+                        return Some(reason_build(&format!("`{}` touches `.git`", sc.raw)));
+                    }
+                }
+                if has_recursive_flag(args) {
+                    for (_, p) in path_args(&word, args) {
+                        if is_whole_tree_target(p, cur_cwd, env) {
+                            return Some(reason_build(&format!(
+                                "`{}` recursively deletes the whole working tree",
+                                sc.raw
+                            )));
+                        }
                     }
                 }
             }
-        }
-        for target in &sc.redirect_targets {
-            if touches_git_dir(target, cur_cwd, env) {
-                return Some(reason_build(&format!("`{}` redirects into `.git`", sc.raw)));
+            for target in &sc.redirect_targets {
+                if touches_git_dir(target, cur_cwd, env) {
+                    return Some(reason_build(&format!("`{}` redirects into `.git`", sc.raw)));
+                }
             }
-        }
-        if word == "git"
-            && let Some(g) = parse_git(args)
-            && let Some(r) = git_build_check(&g, cur_cwd, &sc.raw)
-        {
-            return Some(r);
-        }
-        None
-    };
+            if word == "git"
+                && let Some(g) = parse_git(args)
+                && let Some(r) = git_build_check(&g, cur_cwd, &sc.raw)
+            {
+                return Some(r);
+            }
+            None
+        };
     walk(command, cwd, env, &check)
 }
 
@@ -1102,8 +1339,7 @@ mod tests {
         // researcher: literal scratchpad path, but in Git-Bash's
         // `/c/...` form instead of `C:\...` — used to be denied even
         // though it's the exact scratchpad directory.
-        let cmd =
-            r#"mkdir -p "/c/Users/u/AppData/Local/Temp/claude/proj/sess123/scratchpad/hindsight/src""#;
+        let cmd = r#"mkdir -p "/c/Users/u/AppData/Local/Temp/claude/proj/sess123/scratchpad/hindsight/src""#;
         assert_eq!(ro_win(cmd), None);
     }
 
@@ -1162,8 +1398,7 @@ mod tests {
     #[test]
     fn readonly_allows_git_diff_redirect_git_bash_scratchpad_path() {
         // reviewer: unquoted redirect target in Git-Bash `/c/...` form.
-        let cmd =
-            "git diff -- a.md b.md > /c/Users/u/AppData/Local/Temp/claude/proj/sess123/scratchpad/diff.txt";
+        let cmd = "git diff -- a.md b.md > /c/Users/u/AppData/Local/Temp/claude/proj/sess123/scratchpad/diff.txt";
         assert_eq!(ro_win(cmd), None);
     }
 
@@ -1185,16 +1420,16 @@ mod tests {
 
     #[test]
     fn build_denies_unquoted_backslash_redirect_target() {
-        let cmd = format!(
-            "git diff HEAD -- src/x.json > {}\\x.diff",
-            WSCRATCH
-        );
+        let cmd = format!("git diff HEAD -- src/x.json > {}\\x.diff", WSCRATCH);
         assert!(decide("build", &cmd, WCWD2, Some(WSCRATCH), &env(&[]), "Bash").is_some());
     }
 
     #[test]
     fn git_denies_unquoted_backslash_tee_target() {
-        let cmd = format!("gh pr create --fill | tee {}\\pr_create_output.txt", WSCRATCH);
+        let cmd = format!(
+            "gh pr create --fill | tee {}\\pr_create_output.txt",
+            WSCRATCH
+        );
         assert!(git_win(&cmd).is_some());
     }
 
@@ -1219,8 +1454,7 @@ mod tests {
 
     #[test]
     fn readonly_allows_forward_slash_redirect_target_still() {
-        let cmd =
-            "git diff -- a.md b.md > /c/Users/u/AppData/Local/Temp/claude/proj/sess123/scratchpad/diff.txt";
+        let cmd = "git diff -- a.md b.md > /c/Users/u/AppData/Local/Temp/claude/proj/sess123/scratchpad/diff.txt";
         assert_eq!(ro_win(cmd), None);
     }
 
@@ -1326,7 +1560,8 @@ mod tests {
 
     #[test]
     fn readonly_denies_git_bash_dot_dot_traversal_out_of_scratchpad() {
-        let cmd = r#"mkdir -p "/c/Users/u/AppData/Local/Temp/claude/proj/sess123/scratchpad/../../x""#;
+        let cmd =
+            r#"mkdir -p "/c/Users/u/AppData/Local/Temp/claude/proj/sess123/scratchpad/../../x""#;
         assert!(ro_win(cmd).is_some());
     }
 
@@ -1356,10 +1591,7 @@ mod tests {
         // this must stay denied regardless of the later reassignment.
         let mut e = env(&[]);
         e.insert("HOME".to_string(), r"C:\Users\u".to_string());
-        let cmd = format!(
-            "bash -c \"rm -rf $HOME/Documents\"; HOME={}",
-            WSCRATCH
-        );
+        let cmd = format!("bash -c \"rm -rf $HOME/Documents\"; HOME={}", WSCRATCH);
         assert!(decide("readonly", &cmd, WCWD2, Some(WSCRATCH), &e, "Bash").is_some());
     }
 
@@ -1368,10 +1600,7 @@ mod tests {
         // `false && SCRATCH=...` — the assignment only runs if `false`
         // succeeds, which it never does. It must not be trusted for
         // the unconditional command after the `;`.
-        let cmd = format!(
-            "false && SCRATCH={}\nmkdir -p \"$SCRATCH/x\"",
-            WSCRATCH
-        );
+        let cmd = format!("false && SCRATCH={}\nmkdir -p \"$SCRATCH/x\"", WSCRATCH);
         assert!(ro_win(&cmd).is_some());
     }
 
@@ -1522,10 +1751,7 @@ mod tests {
 
     #[test]
     fn readonly_denies_assignment_inside_brace_group_not_trusted() {
-        let cmd = format!(
-            "{{ SCRATCH={}; }}\nmkdir -p \"$SCRATCH/x\"",
-            WSCRATCH
-        );
+        let cmd = format!("{{ SCRATCH={}; }}\nmkdir -p \"$SCRATCH/x\"", WSCRATCH);
         assert!(ro_win(&cmd).is_some());
     }
 
@@ -1637,5 +1863,343 @@ mod tests {
     #[test]
     fn readonly_denies_timeout_glued_long_signal_wrapped_rm() {
         assert!(ro("timeout --signal=KILL 5 rm -rf /outside").is_some());
+    }
+
+    // --- Recursive search rooted at a filesystem/drive root or home
+    // dir (incident: orphaned hours-long `find /` / `grep -r` from a
+    // Windows coder subagent) — blocked for every role. ---
+
+    fn ps(cmd: &str) -> Option<String> {
+        decide("readonly", cmd, WCWD, None, &env(&[]), "PowerShell")
+    }
+
+    const INCIDENT_FIND: &str = r#"find / -iname "ios-screens.jsx" 2>/dev/null; find / -iname "m3-screens.jsx" 2>/dev/null"#;
+    const INCIDENT_GREP: &str = r#"grep -n foo "$(find / -iname "event_channel.dart" 2>/dev/null | grep flutter/lib | head -1)""#;
+
+    #[test]
+    fn readonly_denies_incident_find_root_chain() {
+        assert!(ro(INCIDENT_FIND).is_some());
+    }
+    #[test]
+    fn git_denies_incident_find_root_chain() {
+        assert!(git_role(INCIDENT_FIND).is_some());
+    }
+    #[test]
+    fn build_denies_incident_find_root_chain() {
+        assert!(build(INCIDENT_FIND, CWD).is_some());
+    }
+
+    #[test]
+    fn readonly_denies_incident_grep_nested_find_root() {
+        assert!(ro(INCIDENT_GREP).is_some());
+    }
+    #[test]
+    fn git_denies_incident_grep_nested_find_root() {
+        assert!(git_role(INCIDENT_GREP).is_some());
+    }
+    #[test]
+    fn build_denies_incident_grep_nested_find_root() {
+        assert!(build(INCIDENT_GREP, CWD).is_some());
+    }
+
+    #[test]
+    fn readonly_denies_second_chained_find_when_first_is_safe() {
+        // The walk must not stop scanning after the first (safe) `find`.
+        assert!(ro("find . -iname foo; find / -iname bar").is_some());
+    }
+
+    #[test]
+    fn readonly_denies_double_quoted_subshell_find_root() {
+        // Depends on the `$(...)`-inside-double-quotes recursion fix.
+        assert!(ro(r#"echo "$(find / -iname foo)""#).is_some());
+    }
+
+    // --- Each root/home form, via `find` ---
+
+    #[test]
+    fn readonly_denies_find_slash() {
+        assert!(ro("find / -iname x").is_some());
+    }
+    #[test]
+    fn readonly_denies_find_slash_c() {
+        assert!(ro("find /c -iname x").is_some());
+    }
+    #[test]
+    fn readonly_denies_find_slash_c_slash() {
+        assert!(ro("find /c/ -iname x").is_some());
+    }
+    #[test]
+    fn readonly_denies_find_drive_colon() {
+        assert!(ro("find C: -iname x").is_some());
+    }
+    #[test]
+    fn readonly_denies_find_drive_colon_backslash() {
+        assert!(ro(r"find C:\ -iname x").is_some());
+    }
+    #[test]
+    fn readonly_denies_find_drive_colon_slash() {
+        assert!(ro("find C:/ -iname x").is_some());
+    }
+    #[test]
+    fn readonly_denies_find_backslash_root() {
+        assert!(ro(r"find \ -iname x").is_some());
+    }
+    #[test]
+    fn readonly_denies_find_tilde() {
+        assert!(ro("find ~ -iname x").is_some());
+    }
+    #[test]
+    fn readonly_denies_find_tilde_slash() {
+        assert!(ro("find ~/ -iname x").is_some());
+    }
+    #[test]
+    fn readonly_denies_find_dollar_home() {
+        assert!(ro("find $HOME -iname x").is_some());
+    }
+    #[test]
+    fn readonly_denies_find_dollar_brace_home() {
+        assert!(ro("find ${HOME} -iname x").is_some());
+    }
+    #[test]
+    fn readonly_denies_find_env_userprofile() {
+        assert!(
+            decide(
+                "readonly",
+                r"find $env:USERPROFILE -iname x",
+                CWD,
+                None,
+                &env(&[]),
+                "PowerShell"
+            )
+            .is_some()
+        );
+    }
+    #[test]
+    fn readonly_denies_find_env_home() {
+        assert!(
+            decide(
+                "readonly",
+                r"find $env:HOME -iname x",
+                CWD,
+                None,
+                &env(&[]),
+                "PowerShell"
+            )
+            .is_some()
+        );
+    }
+    #[test]
+    fn readonly_denies_find_literal_home_env_value() {
+        let e = env(&[("HOME", "/home/u")]);
+        assert!(ro_env("find /home/u -iname x", &e).is_some());
+    }
+    #[test]
+    fn readonly_allows_find_home_subdirectory() {
+        let e = env(&[("HOME", "/home/u")]);
+        assert_eq!(ro_env("find /home/u/project -iname foo", &e), None);
+    }
+
+    // --- Allowed: no path (cwd), `.`, and ordinary subdirectories ---
+
+    #[test]
+    fn readonly_allows_find_no_path() {
+        assert_eq!(ro("find -iname foo"), None);
+    }
+    #[test]
+    fn readonly_allows_find_dot() {
+        assert_eq!(ro("find . -iname foo"), None);
+    }
+    #[test]
+    fn readonly_allows_find_subdirectory() {
+        assert_eq!(ro("find /c/tools/flutter -iname foo"), None);
+    }
+
+    // --- grep/egrep/rg recursive ---
+
+    #[test]
+    fn readonly_denies_grep_recursive_root() {
+        assert!(ro("grep -rn foo /").is_some());
+    }
+    #[test]
+    fn readonly_denies_egrep_recursive_root() {
+        assert!(ro("egrep -r foo /").is_some());
+    }
+    #[test]
+    fn readonly_denies_rg_root_even_without_recursive_flag() {
+        // rg is always recursive.
+        assert!(ro("rg foo /").is_some());
+    }
+    #[test]
+    fn readonly_allows_grep_recursive_subdirectory() {
+        assert_eq!(ro("grep -rn foo docs/"), None);
+    }
+    #[test]
+    fn readonly_allows_grep_root_argument_without_recursive_flag() {
+        assert_eq!(ro("grep foo /"), None);
+    }
+    #[test]
+    fn readonly_allows_rg_no_path() {
+        assert_eq!(ro("rg foo"), None);
+    }
+
+    // --- PowerShell Get-ChildItem/gci/ls/dir -Recurse ---
+
+    #[test]
+    fn readonly_denies_get_childitem_recurse_drive_root() {
+        assert!(ps(r"Get-ChildItem -Recurse -Path C:\").is_some());
+    }
+    #[test]
+    fn readonly_denies_gci_abbreviated_recurse_flag() {
+        assert!(ps(r"gci -r C:\").is_some());
+    }
+    #[test]
+    fn readonly_denies_ls_recurse_home() {
+        assert!(ps("ls -Recurse ~").is_some());
+    }
+    #[test]
+    fn readonly_denies_dir_recurse_backslash_root() {
+        assert!(ps(r"dir -Recurse \").is_some());
+    }
+    #[test]
+    fn readonly_allows_get_childitem_recurse_without_path_cwd() {
+        assert_eq!(ps("Get-ChildItem -Recurse"), None);
+    }
+    #[test]
+    fn readonly_allows_get_childitem_recurse_subdirectory() {
+        assert_eq!(ps(r"Get-ChildItem -Recurse -Path .\src"), None);
+    }
+    #[test]
+    fn build_denies_get_childitem_recurse_drive_root() {
+        assert!(
+            decide(
+                "build",
+                r"Get-ChildItem -Recurse -Path C:\",
+                WCWD,
+                None,
+                &env(&[]),
+                "PowerShell"
+            )
+            .is_some()
+        );
+    }
+    #[test]
+    fn git_denies_get_childitem_recurse_drive_root() {
+        assert!(
+            decide(
+                "git",
+                r"Get-ChildItem -Recurse -Path C:\",
+                WCWD,
+                None,
+                &env(&[]),
+                "PowerShell"
+            )
+            .is_some()
+        );
+    }
+
+    // --- cmd /c dir /s <root>, and bare dir /s <root> ---
+
+    #[test]
+    fn readonly_denies_cmd_dir_slash_s_root_quoted() {
+        assert!(ro(r#"cmd /c "dir /s C:\""#).is_some());
+    }
+    #[test]
+    fn readonly_denies_bare_dir_slash_s_root() {
+        assert!(ps(r"dir /s C:\").is_some());
+    }
+    #[test]
+    fn readonly_allows_cmd_dir_slash_s_subdirectory() {
+        assert_eq!(ro(r#"cmd /c "dir /s C:\repo""#), None);
+    }
+
+    // --- where /r <root> ---
+
+    #[test]
+    fn readonly_denies_where_slash_r_root() {
+        assert!(ro(r"where /r C: flutter").is_some());
+    }
+    #[test]
+    fn readonly_allows_where_slash_r_subdirectory() {
+        assert_eq!(ro(r"where /r C:\tools flutter"), None);
+    }
+
+    // --- find/grep/build all deny, cross-role sanity ---
+
+    #[test]
+    fn git_denies_find_root() {
+        assert!(git_role("find / -iname foo").is_some());
+    }
+    #[test]
+    fn build_denies_find_root() {
+        assert!(build("find / -iname foo", CWD).is_some());
+    }
+
+    // --- Review fix #1: a stray `)` inside a heredoc body embedded in
+    // a `$(...)` must not end the paren-depth scan early — the real
+    // shell still runs whatever follows the heredoc terminator, inside
+    // the same substitution. ---
+
+    #[test]
+    fn readonly_denies_heredoc_body_paren_does_not_hide_trailing_command() {
+        let cmd = "x=\"$(cat <<'EOF'\nfix: thanks :)\nEOF\nrm -rf /outside)\"";
+        assert!(ro(cmd).is_some());
+    }
+    #[test]
+    fn git_denies_heredoc_body_paren_does_not_hide_trailing_command() {
+        let cmd = "x=\"$(cat <<'EOF'\nfix: thanks :)\nEOF\nrm -rf /outside)\"";
+        assert!(git_role(cmd).is_some());
+    }
+    #[test]
+    fn build_denies_heredoc_body_paren_does_not_hide_trailing_command() {
+        // Build's own policy legitimately allows `rm -rf` of an
+        // arbitrary outside-repo path (see `build_allows_rm_target_debug`
+        // below) — that's unrelated, existing, intentional behaviour,
+        // not something this fix changes. Use a `.git`-touching payload
+        // instead, which build's own policy already denies once it's
+        // actually parsed as its own command.
+        let cmd = "x=\"$(cat <<'EOF'\nfix: thanks :)\nEOF\nrm -rf .git)\"";
+        assert!(build(cmd, CWD).is_some());
+    }
+
+    #[test]
+    fn git_allows_commit_message_heredoc_with_parens_colons_and_dangerous_looking_text() {
+        // The reverse direction: heredoc body text (containing `1)`,
+        // `:)`, a stray `(`, and words like `find /`/`rm -rf`) is
+        // message data, not commands — must stay allowed.
+        let cmd = "git commit -m \"$(cat <<'EOF'\n1) item, :), a stray ( and text like find / or rm -rf\nEOF\n)\"";
+        assert_eq!(git_role(cmd), None);
+    }
+
+    // --- Review fix #2: `ls`/`dir -r` under Bash is not PowerShell's
+    // `-Recurse` abbreviation — only `-R`/`--recursive` is recursive
+    // there; `Get-ChildItem`/`gci` have no Bash meaning so they always
+    // use the PowerShell abbreviation matching. ---
+
+    #[test]
+    fn readonly_allows_bash_ls_dash_r_reverse_sort_home() {
+        assert_eq!(ro("ls -r ~"), None);
+    }
+    #[test]
+    fn readonly_denies_bash_ls_dash_capital_r_root() {
+        assert!(ro("ls -R /").is_some());
+    }
+    #[test]
+    fn readonly_denies_bash_ls_combined_flags_with_capital_r_home() {
+        assert!(ro("ls -lR ~").is_some());
+    }
+    #[test]
+    fn readonly_denies_bash_ls_long_recursive_flag_root() {
+        assert!(ro("ls --recursive /").is_some());
+    }
+    #[test]
+    fn readonly_allows_bash_dir_dash_r_root() {
+        // Same reasoning applies to `dir` under Bash.
+        assert_eq!(ro("dir -r /"), None);
+    }
+    #[test]
+    fn readonly_denies_powershell_ls_abbreviated_recurse_root() {
+        // Under the PowerShell tool, `ls` is the `Get-ChildItem` alias,
+        // so the abbreviation matching still applies.
+        assert!(ps("ls -r /").is_some());
     }
 }

@@ -29,6 +29,10 @@ metadata, and never ask the caller questions.
   slashes (`C:/Users/...` or `/c/Users/...`) or quote them. An unquoted
   `C:\Users\...` loses its backslashes and lands as a stray file in the
   working tree.
+- Never search recursively from a filesystem root, drive root or the
+  home directory (`find /`, `grep -r /`, `Get-ChildItem C:\ -Recurse`):
+  resolve the location first (`where`, a package cache, the repo) and
+  search inside it, and don't chain a further search onto it with `;`.
 - The shell is for queries only. Do not create, move or delete files
   outside the scratchpad or run git commands that write; a guard blocks
   these. Save large API responses to the scratchpad if you need them.

@@ -46,6 +46,11 @@ more conservative reading and say which one you took.
   slashes (`C:/Users/...` or `/c/Users/...`) or quote them. An unquoted
   `C:\Users\...` loses its backslashes and lands as a stray file in the
   working tree.
+- **Resolve locations, don't crawl for them.** Never search recursively
+  from a filesystem root, drive root or the home directory (`find /`,
+  `grep -r /`, `Get-ChildItem C:\ -Recurse`); resolve the location first
+  (`where`, a package cache, the repo) and search inside it, and don't
+  chain a further search onto it with `;`.
 
 ## Long-running work
 
@@ -63,6 +68,9 @@ instead of results, and your work is lost.
 - If something will clearly not finish within a reasonable session,
   leave it running only if the brief allows that, and report exactly how
   to check on it.
+- If a command gets moved to the background (by timeout or
+  `run_in_background`), kill it or confirm it finished before you report
+  back; a background command left running outlives you.
 
 ## Measuring
 

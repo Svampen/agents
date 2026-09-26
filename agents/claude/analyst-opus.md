@@ -36,7 +36,12 @@ code you did not read.
    cleanup, your report says exactly what. On Windows the Bash tool runs
    Git Bash: write paths with forward slashes (`C:/Users/...` or
    `/c/Users/...`) or quote them, or an unquoted `C:\Users\...` loses its
-   backslashes and lands as a stray file in the working tree.
+   backslashes and lands as a stray file in the working tree. Never
+   search recursively from a filesystem root, drive root or the home
+   directory (`find /`, `grep -r /`, `Get-ChildItem C:\ -Recurse`)
+   either: resolve the location first (`where`, a package cache, the
+   repo) and search inside it, and don't chain a further search onto it
+   with `;`.
 5. Budget your effort to the question. Write the report before your
    tool budget runs out; a partial report with clear gaps is useful,
    silence is not.

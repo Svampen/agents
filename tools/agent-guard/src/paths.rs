@@ -311,12 +311,7 @@ mod tests {
     #[test]
     fn percent_env_var_expansion() {
         let e = env(&[("TEMP", r"C:\Users\u\AppData\Local\Temp")]);
-        assert!(is_temp_path(
-            r"%TEMP%\probe",
-            "C:\\repo",
-            None,
-            &e
-        ));
+        assert!(is_temp_path(r"%TEMP%\probe", "C:\\repo", None, &e));
     }
 
     #[test]

@@ -11,6 +11,35 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.4 — 2026-09-26 — stop searching from the root, stop leaving jobs running
+
+**What changed:** the shell-usage guidance in `coder`, `operator`,
+`analyst`, `reviewer`, `researcher` and `orchestrator` gains a sentence:
+never search recursively from a filesystem root, drive root or the home
+directory (`find /`, `grep -r /`, `Get-ChildItem C:\ -Recurse`); resolve
+the location first (`where`, a package cache, the repo) and search
+inside it, and don't chain a further search onto it with `;`. `coder`
+and `operator` also gain a sentence on background commands: if a command
+gets moved to the background (by timeout or `run_in_background`), kill
+it or confirm it finished before reporting back, since a background
+command left running outlives the subagent. `explore` (no shell) and
+`director` are unchanged; `scribe`'s rules are git-specific and don't
+carry a general shell-search habit, so it is unchanged too.
+
+**Why:** two coder subagents in another project ran `find / -iname` from
+Git Bash to locate SDK files. It walked every drive for hours; the Bash
+tool's timeout auto-backgrounded the command instead of killing it, and
+when the subagent's turn ended, `find.exe` survived as an orphan
+process; a `;`-chained second `find /` started when the first was
+finally killed. A parallel change adds an agent-guard hook that denies
+root-rooted recursive searches and quoted `$(...)` recursion at the tool
+level; these prompt sentences say the same thing so agents don't try the
+command in the first place.
+
+**Measured:** not yet measured.
+
+---
+
 ## v5.3 — 2026-09-25 — Skein 0.3.1 find_rooms_for_path
 
 **What changed:** the orchestrator and director templates gain the new

@@ -201,14 +201,7 @@ const SUDO_FLAGS: WrapperFlags = WrapperFlags {
         "-T",
         "--command-timeout",
     ],
-    no_value: &[
-        "-h",
-        "--help",
-        "-s",
-        "--shell",
-        "-i",
-        "--login",
-    ],
+    no_value: &["-h", "--help", "-s", "--shell", "-i", "--login"],
 };
 const XARGS_FLAGS: WrapperFlags = WrapperFlags {
     value: &[
@@ -307,7 +300,10 @@ fn env_uses_split_string(rest: &[String]) -> bool {
 /// (`-S cmd`, `--split-string cmd`) forms it was given.
 fn env_split_string_value(rest: &[String]) -> Option<String> {
     for (i, w) in rest.iter().enumerate() {
-        if let Some(eq) = w.strip_prefix("--split-string").and_then(|r| r.strip_prefix('=')) {
+        if let Some(eq) = w
+            .strip_prefix("--split-string")
+            .and_then(|r| r.strip_prefix('='))
+        {
             return Some(eq.to_string());
         }
         if w.eq_ignore_ascii_case("--split-string") {
@@ -339,7 +335,11 @@ fn skip_wrapper_args(base: &str, words: &[String], mut i: usize) -> Result<usize
         if flags.no_value.iter().any(|f| name.eq_ignore_ascii_case(f)) {
             i += 1;
         } else if flags.value.iter().any(|f| name.eq_ignore_ascii_case(f)) {
-            i += if flag_has_glued_value(&words[i]) { 1 } else { 2 };
+            i += if flag_has_glued_value(&words[i]) {
+                1
+            } else {
+                2
+            };
         } else {
             return Err(());
         }
@@ -584,6 +584,96 @@ fn strip_grouping_tokens(words: &mut Vec<String>, flags: &mut Vec<bool>) -> bool
     stripped
 }
 
+/// Parse a heredoc operator (`<<WORD`, `<<-WORD`, `<<'WORD'`,
+/// `<<"WORD"`) starting at `chars[i]` (`chars[i] == '<' && chars[i + 1]
+/// == '<'`). Returns `(marker_end, body_end)`: `marker_end` is the index
+/// right after the operator token and its delimiter word; `body_end` is
+/// the index right after the body and its terminator line (or
+/// `chars.len()` if the terminator is never found) — the delimiter's own
+/// line (anything between the word and the next newline) is skipped
+/// over too, same as the body, matching real heredoc syntax. `None`
+/// means `chars[i..]` isn't actually followed by a delimiter word (e.g.
+/// `<<&1`) — not a heredoc after all.
+///
+/// Shared by `strip_heredocs` (which keeps the operator token in its
+/// output but drops the body) and `extract_subshells`'s `$(...)`-depth
+/// scan, which must not count parens/quotes inside a heredoc body a
+/// `$(...)` embeds (e.g. `$(cat <<'EOF'\nthanks :)\nEOF\nrm -rf /)` —
+/// without this, the `)` in the body text closes the scan's paren count
+/// early and drops everything the real shell would still run inside the
+/// substitution after the heredoc).
+fn parse_heredoc(chars: &[char], i: usize) -> Option<(usize, bool, usize)> {
+    let mut j = i + 2;
+    let dash = j < chars.len() && chars[j] == '-';
+    if dash {
+        j += 1;
+    }
+    let quote = if j < chars.len() && (chars[j] == '\'' || chars[j] == '"') {
+        let q = chars[j];
+        j += 1;
+        Some(q)
+    } else {
+        None
+    };
+    let word_start = j;
+    while j < chars.len() && (chars[j].is_alphanumeric() || chars[j] == '_') {
+        j += 1;
+    }
+    let word: String = chars[word_start..j].iter().collect();
+    if word.is_empty() {
+        return None;
+    }
+    if let Some(q) = quote
+        && j < chars.len()
+        && chars[j] == q
+    {
+        j += 1;
+    }
+    let marker_end = j;
+    let mut k = j;
+    while k < chars.len() && chars[k] != '\n' {
+        k += 1;
+    }
+    // Whether the marker's own line actually reaches a newline in the
+    // source — false only when the document ends right at the marker
+    // with no trailing newline at all. `strip_heredocs` needs to know
+    // this to re-insert the separator its output drops (everything
+    // between the marker and this newline, e.g. a trailing redirect on
+    // the same line as `<<EOF`, is data this hook doesn't model and is
+    // discarded either way — see its own doc comment).
+    let needs_newline = k < chars.len();
+    if needs_newline {
+        k += 1;
+    }
+    let mut pos = k;
+    let mut terminator_end = None;
+    loop {
+        let mut le = pos;
+        while le < chars.len() && chars[le] != '\n' {
+            le += 1;
+        }
+        let line: String = chars[pos..le].iter().collect();
+        let candidate = if dash {
+            line.trim_start()
+        } else {
+            line.as_str()
+        };
+        if candidate == word {
+            terminator_end = Some(if le < chars.len() { le + 1 } else { le });
+            break;
+        }
+        if le >= chars.len() {
+            break;
+        }
+        pos = le + 1;
+    }
+    Some((
+        marker_end,
+        needs_newline,
+        terminator_end.unwrap_or(chars.len()),
+    ))
+}
+
 /// Strip heredoc bodies (`<<WORD`, `<<-WORD`, `<<'WORD'`, `<<"WORD"`)
 /// and PowerShell here-strings (`@'...'@`, `@"..."@`); their contents
 /// are data, not commands. The introducing token is left in place so
@@ -657,67 +747,21 @@ fn strip_heredocs(raw: &str) -> String {
             continue;
         }
         if c == '<' && i + 1 < chars.len() && chars[i + 1] == '<' {
-            let mut j = i + 2;
-            let dash = j < chars.len() && chars[j] == '-';
-            if dash {
-                j += 1;
-            }
-            let quote = if j < chars.len() && (chars[j] == '\'' || chars[j] == '"') {
-                let q = chars[j];
-                j += 1;
-                Some(q)
-            } else {
-                None
-            };
-            let word_start = j;
-            while j < chars.len() && (chars[j].is_alphanumeric() || chars[j] == '_') {
-                j += 1;
-            }
-            let word: String = chars[word_start..j].iter().collect();
-            if word.is_empty() {
-                out.push(c);
-                i += 1;
-                continue;
-            }
-            if let Some(q) = quote
-                && j < chars.len()
-                && chars[j] == q
-            {
-                j += 1;
-            }
-            out.extend(&chars[i..j]);
-            let mut k = j;
-            while k < chars.len() && chars[k] != '\n' {
-                k += 1;
-            }
-            if k < chars.len() {
-                out.push('\n');
-                k += 1;
-            }
-            let mut pos = k;
-            let mut terminator_end = None;
-            loop {
-                let mut le = pos;
-                while le < chars.len() && chars[le] != '\n' {
-                    le += 1;
+            match parse_heredoc(&chars, i) {
+                Some((marker_end, needs_newline, body_end)) => {
+                    out.extend(&chars[i..marker_end]);
+                    if needs_newline {
+                        out.push('\n');
+                    }
+                    i = body_end;
+                    continue;
                 }
-                let line: String = chars[pos..le].iter().collect();
-                let candidate = if dash {
-                    line.trim_start()
-                } else {
-                    line.as_str()
-                };
-                if candidate == word {
-                    terminator_end = Some(if le < chars.len() { le + 1 } else { le });
-                    break;
+                None => {
+                    out.push(c);
+                    i += 1;
+                    continue;
                 }
-                if le >= chars.len() {
-                    break;
-                }
-                pos = le + 1;
             }
-            i = terminator_end.unwrap_or(chars.len());
-            continue;
         }
         out.push(c);
         i += 1;
@@ -725,10 +769,16 @@ fn strip_heredocs(raw: &str) -> String {
     out
 }
 
-/// Replace unquoted `$( ... )` with a placeholder word, returning the
-/// inner text for recursive checking. Backtick command substitution is
-/// NOT recursed into (known gap — see main.rs); a lone backtick is
-/// instead treated as an escape character, matching PowerShell.
+/// Replace `$( ... )` with a placeholder word, returning the inner text
+/// for recursive checking — whether or not it appears inside a
+/// double-quoted word: real shells still perform command substitution
+/// there (the `$(...)` opens its own fresh quoting context, so e.g. a
+/// nested `"..."` immediately inside it is not part of the same quoted
+/// string as the surrounding one — the extraction below already tracks
+/// that via its own `inner_single`/`inner_double`). Only single quotes
+/// make `$(...)` literal data. Backtick command substitution is NOT
+/// recursed into (known gap — see main.rs); a lone backtick is instead
+/// treated as an escape character, matching PowerShell.
 fn extract_subshells(s: &str) -> (String, Vec<String>) {
     let chars: Vec<char> = s.chars().collect();
     let mut out = String::new();
@@ -743,31 +793,6 @@ fn extract_subshells(s: &str) -> (String, Vec<String>) {
             if c == '\'' {
                 in_single = false;
             }
-            i += 1;
-            continue;
-        }
-        if in_double {
-            out.push(c);
-            if c == '\\' && i + 1 < chars.len() {
-                out.push(chars[i + 1]);
-                i += 2;
-                continue;
-            }
-            if c == '"' {
-                in_double = false;
-            }
-            i += 1;
-            continue;
-        }
-        if c == '\'' {
-            in_single = true;
-            out.push(c);
-            i += 1;
-            continue;
-        }
-        if c == '"' {
-            in_double = true;
-            out.push(c);
             i += 1;
             continue;
         }
@@ -806,6 +831,19 @@ fn extract_subshells(s: &str) -> (String, Vec<String>) {
                         inner_double = true;
                         j += 1;
                     }
+                    '<' if j + 1 < chars.len() && chars[j + 1] == '<' => {
+                        // A heredoc body embedded in this `$(...)` is
+                        // data: its parens/quotes must not affect the
+                        // depth count, and per real shell syntax its
+                        // terminator line may be immediately followed by
+                        // more of this same substitution (see
+                        // `parse_heredoc`'s doc comment for why this
+                        // matters).
+                        match parse_heredoc(&chars, j) {
+                            Some((_, _, body_end)) => j = body_end,
+                            None => j += 1,
+                        }
+                    }
                     '(' => {
                         depth += 1;
                         j += 1;
@@ -822,6 +860,31 @@ fn extract_subshells(s: &str) -> (String, Vec<String>) {
             recurse.push(inner);
             out.push_str("__SUBSH__");
             i = j;
+            continue;
+        }
+        if in_double {
+            out.push(c);
+            if c == '\\' && i + 1 < chars.len() {
+                out.push(chars[i + 1]);
+                i += 2;
+                continue;
+            }
+            if c == '"' {
+                in_double = false;
+            }
+            i += 1;
+            continue;
+        }
+        if c == '\'' {
+            in_single = true;
+            out.push(c);
+            i += 1;
+            continue;
+        }
+        if c == '"' {
+            in_double = true;
+            out.push(c);
+            i += 1;
             continue;
         }
         out.push(c);
@@ -933,8 +996,7 @@ fn split_simple(s: &str) -> Vec<(String, Sep)> {
                     .find(|ch| **ch != ' ' && **ch != '\t')
                     .is_some_and(|ch| *ch == '{' || *ch == '(');
                 let starts_redirect = i + 1 < chars.len() && chars[i + 1] == '>';
-                if cur.ends_with('>') || (cur.trim().is_empty() && opens_block) || starts_redirect
-                {
+                if cur.ends_with('>') || (cur.trim().is_empty() && opens_block) || starts_redirect {
                     cur.push(c);
                 } else {
                     out.push((std::mem::take(&mut cur), Sep::Background));
@@ -1170,8 +1232,12 @@ pub fn parse(raw: &str) -> ParsedCommand {
             sep_before = sep_after;
             continue;
         }
-        let (mut words, mut words_unquoted_backslash, redirect_targets, redirect_unquoted_backslash) =
-            tokenize_simple(trimmed);
+        let (
+            mut words,
+            mut words_unquoted_backslash,
+            redirect_targets,
+            redirect_unquoted_backslash,
+        ) = tokenize_simple(trimmed);
         let grouped = strip_grouping_tokens(&mut words, &mut words_unquoted_backslash);
         if words.is_empty() && redirect_targets.is_empty() {
             sep_before = sep_after;
@@ -1255,6 +1321,122 @@ mod tests {
     fn subshell_recurses() {
         let p = parse("echo $(rm -rf /)");
         assert_eq!(p.simple_commands[0].recurse, vec!["rm -rf /".to_string()]);
+    }
+
+    #[test]
+    fn double_quoted_subshell_recurses() {
+        // `$(...)` inside a double-quoted word is still command
+        // substitution in real shells; it must be recursed into just
+        // like the unquoted form, including a nested `"..."` immediately
+        // inside it (its own fresh quoting context).
+        let p = parse(r#"grep -n foo "$(find / -iname "x.dart" 2>/dev/null | head -1)""#);
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("grep"));
+        assert_eq!(
+            p.simple_commands[0].recurse,
+            vec![r#"find / -iname "x.dart" 2>/dev/null | head -1"#.to_string()]
+        );
+        // The outer double-quoted word collapses to the placeholder,
+        // not a run-on mess from the nested quotes leaking out.
+        assert_eq!(p.simple_commands[0].args(), &["-n", "foo", "__SUBSH__"]);
+    }
+
+    #[test]
+    fn single_quoted_subshell_is_still_literal_data() {
+        // Not `strip_grouping_tokens`'s trailing-`)`-stripping behaviour
+        // (a separate, pre-existing gap unrelated to this fix — it
+        // doesn't know a word's trailing `)` came from inside a quote):
+        // just that single-quoted `$(...)` is never recursed into.
+        let p = parse(r#"echo '$(rm -rf /) x'"#);
+        assert!(p.simple_commands[0].recurse.is_empty());
+        assert_eq!(p.simple_commands[0].args(), &["$(rm -rf /) x"]);
+    }
+
+    #[test]
+    fn escaped_dollar_before_paren_in_double_quotes_is_not_recursed() {
+        // `\$(` inside double quotes is the POSIX escape for a literal
+        // `$`, not command substitution.
+        let p = parse(r#"echo "\$(rm -rf /)""#);
+        assert!(p.simple_commands[0].recurse.is_empty());
+    }
+
+    // --- `$(...)`'s paren-depth scan must not count parens inside an
+    // embedded heredoc body — the real shell still runs whatever
+    // follows the heredoc terminator, inside the same substitution. ---
+
+    #[test]
+    fn double_quoted_subshell_heredoc_body_paren_does_not_end_scan_early() {
+        let cmd = "x=\"$(cat <<'EOF'\nfix: thanks :)\nEOF\nrm -rf /outside)\"";
+        let p = parse(cmd);
+        assert_eq!(p.simple_commands.len(), 1);
+        assert!(
+            p.simple_commands[0]
+                .recurse
+                .iter()
+                .any(|r| r.contains("rm -rf /outside")),
+            "recurse = {:?}",
+            p.simple_commands[0].recurse
+        );
+    }
+
+    #[test]
+    fn unquoted_subshell_heredoc_body_paren_does_not_end_scan_early() {
+        let cmd = "x=$(cat <<'EOF'\nfix: thanks :)\nEOF\nrm -rf /outside)";
+        let p = parse(cmd);
+        assert!(
+            p.simple_commands[0]
+                .recurse
+                .iter()
+                .any(|r| r.contains("rm -rf /outside")),
+            "recurse = {:?}",
+            p.simple_commands[0].recurse
+        );
+    }
+
+    #[test]
+    fn heredoc_dash_variant_inside_subshell_skips_body_parens() {
+        // `<<-'EOF'` allows the terminator line to be indented; the
+        // body itself can still be indented too.
+        let cmd = "x=$(cat <<-'EOF'\n\tthanks :)\n\tEOF\nrm -rf /outside)";
+        let p = parse(cmd);
+        assert!(
+            p.simple_commands[0]
+                .recurse
+                .iter()
+                .any(|r| r.contains("rm -rf /outside")),
+            "recurse = {:?}",
+            p.simple_commands[0].recurse
+        );
+    }
+
+    #[test]
+    fn unquoted_delimiter_heredoc_inside_subshell_skips_body_parens() {
+        // `<<EOF` — no quotes around the delimiter word at all.
+        let cmd = "x=$(cat <<EOF\nthanks :)\nEOF\nrm -rf /outside)";
+        let p = parse(cmd);
+        assert!(
+            p.simple_commands[0]
+                .recurse
+                .iter()
+                .any(|r| r.contains("rm -rf /outside")),
+            "recurse = {:?}",
+            p.simple_commands[0].recurse
+        );
+    }
+
+    #[test]
+    fn heredoc_body_stray_parens_and_dangerous_words_stay_out_of_the_command_word() {
+        // The reverse direction: a heredoc body containing `1)`, `:)`, a
+        // stray `(`, and text like `find /`/`rm -rf` is message data —
+        // it must never itself surface as a parsed command word once
+        // recursed into (that happens in `strip_heredocs` on the
+        // recursed text, unaffected by this fix, but this confirms the
+        // depth fix doesn't drop the closing `)` for the *well-formed*
+        // case either).
+        let cmd = "git commit -m \"$(cat <<'EOF'\n1) item, :), a stray ( and text like find / or rm -rf\nEOF\n)\"";
+        let p = parse(cmd);
+        assert_eq!(p.simple_commands.len(), 1);
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("git"));
+        assert_eq!(p.simple_commands[0].args(), &["commit", "-m", "__SUBSH__"]);
     }
 
     #[test]
@@ -1359,19 +1541,28 @@ mod tests {
     #[test]
     fn eval_quoted_arg_recurses() {
         let p = parse(r#"eval "rm -rf /outside""#);
-        assert_eq!(p.simple_commands[0].recurse, vec!["rm -rf /outside".to_string()]);
+        assert_eq!(
+            p.simple_commands[0].recurse,
+            vec!["rm -rf /outside".to_string()]
+        );
     }
 
     #[test]
     fn eval_unquoted_args_join_and_recurse() {
         let p = parse("eval rm -rf /outside");
-        assert_eq!(p.simple_commands[0].recurse, vec!["rm -rf /outside".to_string()]);
+        assert_eq!(
+            p.simple_commands[0].recurse,
+            vec!["rm -rf /outside".to_string()]
+        );
     }
 
     #[test]
     fn invoke_expression_alias_iex_recurses() {
         let p = parse(r#"iex "rm -rf /outside""#);
-        assert_eq!(p.simple_commands[0].recurse, vec!["rm -rf /outside".to_string()]);
+        assert_eq!(
+            p.simple_commands[0].recurse,
+            vec!["rm -rf /outside".to_string()]
+        );
     }
 
     // --- Wrapper words ---
@@ -1605,10 +1796,7 @@ mod tests {
             p.simple_commands[0].redirect_targets,
             vec![r"C:\Users\u\scratch\x.diff".to_string()]
         );
-        assert_eq!(
-            p.simple_commands[0].redirect_unquoted_backslash,
-            vec![true]
-        );
+        assert_eq!(p.simple_commands[0].redirect_unquoted_backslash, vec![true]);
     }
 
     // --- Escaped ordinary characters vs. legitimate POSIX escapes ---
@@ -1618,15 +1806,16 @@ mod tests {
         // `\ ` is a legitimate escaped-space argument, not a Windows
         // path separator Git Bash would drop.
         let p = parse(r"rm my\ file.txt");
-        assert!(!p.simple_commands[0].words_unquoted_backslash.contains(&true));
+        assert!(
+            !p.simple_commands[0]
+                .words_unquoted_backslash
+                .contains(&true)
+        );
     }
 
     #[test]
     fn backslash_before_ordinary_char_is_flagged() {
         let p = parse(r"git diff > C:\Users\x");
-        assert_eq!(
-            p.simple_commands[0].redirect_unquoted_backslash,
-            vec![true]
-        );
+        assert_eq!(p.simple_commands[0].redirect_unquoted_backslash, vec![true]);
     }
 }

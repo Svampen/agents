@@ -43,7 +43,11 @@ say which one you picked.
 5. Search with the Grep and Glob tools; they skip ignored paths. Never
    `grep -r` or `find` from the repository root in a shell: build
    output (`target/`, `node_modules/`, `dist/`) turns it into a
-   multi-minute scan that hits the command timeout.
+   multi-minute scan that hits the command timeout. Never search
+   recursively from a filesystem root, drive root or the home directory
+   either (`find /`, `grep -r /`, `Get-ChildItem C:\ -Recurse`); resolve
+   the location first (`where`, a package cache, the repo itself) and
+   search inside it, and don't chain a further search onto it with `;`.
 6. On Windows the Bash tool runs Git Bash: write paths with forward
    slashes (`C:/Users/...` or `/c/Users/...`) or quote them. An unquoted
    `C:\Users\...` loses its backslashes and lands as a stray file in the
@@ -53,6 +57,9 @@ say which one you picked.
    re-initialises a `.git` directory, no `git clean -x/-d`, no
    `reset --hard`, no force push (a guard blocks these). Put throwaway
    test repositories and fixtures in the scratchpad.
+8. If a command you ran gets moved to the background (a timeout or
+   `run_in_background`), kill it or confirm it finished before you
+   report back; a background command left running outlives you.
 
 If the brief names a Skein review comment, read it with `get_comment`:
 `anchor_lines` is what the reviewer wrote against, `current_context`
