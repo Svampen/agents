@@ -347,10 +347,20 @@ fn recursive_root_search_deny(
     cur_cwd: &str,
     env: &HashMap<String, String>,
     tool_name: &str,
-    reason: fn(&str) -> String,
+    role: &str,
 ) -> Option<String> {
     let is_root = |p: &str| is_root_or_home_path(p, cur_cwd, env);
-    let deny = || Some(reason(RECURSIVE_ROOT_SEARCH_REASON));
+    // Unlike the other checks in this module, this message carries its
+    // own complete advice and is neither destructive nor a commit/state
+    // change, so it skips the per-role suffix `reason_readonly`/
+    // `reason_git`/`reason_build` would otherwise append — it's composed
+    // here as "agent-guard (<role>): <message>" verbatim, with the
+    // message's own single terminal period, not a second one.
+    let deny = || {
+        Some(format!(
+            "agent-guard ({role}): {RECURSIVE_ROOT_SEARCH_REASON}"
+        ))
+    };
     match word {
         "find" => {
             let mut starts: Vec<&str> = Vec::new();
@@ -528,7 +538,7 @@ fn decide_readonly(
                 return Some(r);
             }
             if let Some(r) =
-                recursive_root_search_deny(&word, args, cur_cwd, env, tool_name, reason_readonly)
+                recursive_root_search_deny(&word, args, cur_cwd, env, tool_name, "readonly")
             {
                 return Some(r);
             }
@@ -709,8 +719,7 @@ fn decide_git(
             {
                 return Some(r);
             }
-            if let Some(r) =
-                recursive_root_search_deny(&word, args, cur_cwd, env, tool_name, reason_git)
+            if let Some(r) = recursive_root_search_deny(&word, args, cur_cwd, env, tool_name, "git")
             {
                 return Some(r);
             }
@@ -846,53 +855,53 @@ fn decide_build(
         "cpi",
         "rename-item",
     ];
-    let check =
-        |sc: &SimpleCommand, cur_cwd: &str, env: &HashMap<String, String>| -> Option<String> {
-            let Some(word) = sc.command_word() else {
-                return wrapper_deny(sc, reason_build);
-            };
-            let args = sc.args();
-
-            if let Some(r) =
-                unquoted_backslash_deny(sc, &word, args, &delete_move_cmds, tool_name, reason_build)
-            {
-                return Some(r);
-            }
-            if let Some(r) =
-                recursive_root_search_deny(&word, args, cur_cwd, env, tool_name, reason_build)
-            {
-                return Some(r);
-            }
-            if delete_move_cmds.contains(&word.as_str()) {
-                for (_, p) in path_args(&word, args) {
-                    if touches_git_dir(p, cur_cwd, env) {
-                        return Some(reason_build(&format!("`{}` touches `.git`", sc.raw)));
-                    }
-                }
-                if has_recursive_flag(args) {
-                    for (_, p) in path_args(&word, args) {
-                        if is_whole_tree_target(p, cur_cwd, env) {
-                            return Some(reason_build(&format!(
-                                "`{}` recursively deletes the whole working tree",
-                                sc.raw
-                            )));
-                        }
-                    }
-                }
-            }
-            for target in &sc.redirect_targets {
-                if touches_git_dir(target, cur_cwd, env) {
-                    return Some(reason_build(&format!("`{}` redirects into `.git`", sc.raw)));
-                }
-            }
-            if word == "git"
-                && let Some(g) = parse_git(args)
-                && let Some(r) = git_build_check(&g, cur_cwd, &sc.raw)
-            {
-                return Some(r);
-            }
-            None
+    let check = |sc: &SimpleCommand,
+                 cur_cwd: &str,
+                 env: &HashMap<String, String>|
+     -> Option<String> {
+        let Some(word) = sc.command_word() else {
+            return wrapper_deny(sc, reason_build);
         };
+        let args = sc.args();
+
+        if let Some(r) =
+            unquoted_backslash_deny(sc, &word, args, &delete_move_cmds, tool_name, reason_build)
+        {
+            return Some(r);
+        }
+        if let Some(r) = recursive_root_search_deny(&word, args, cur_cwd, env, tool_name, "build") {
+            return Some(r);
+        }
+        if delete_move_cmds.contains(&word.as_str()) {
+            for (_, p) in path_args(&word, args) {
+                if touches_git_dir(p, cur_cwd, env) {
+                    return Some(reason_build(&format!("`{}` touches `.git`", sc.raw)));
+                }
+            }
+            if has_recursive_flag(args) {
+                for (_, p) in path_args(&word, args) {
+                    if is_whole_tree_target(p, cur_cwd, env) {
+                        return Some(reason_build(&format!(
+                            "`{}` recursively deletes the whole working tree",
+                            sc.raw
+                        )));
+                    }
+                }
+            }
+        }
+        for target in &sc.redirect_targets {
+            if touches_git_dir(target, cur_cwd, env) {
+                return Some(reason_build(&format!("`{}` redirects into `.git`", sc.raw)));
+            }
+        }
+        if word == "git"
+            && let Some(g) = parse_git(args)
+            && let Some(r) = git_build_check(&g, cur_cwd, &sc.raw)
+        {
+            return Some(r);
+        }
+        None
+    };
     walk(command, cwd, env, &check)
 }
 
@@ -2201,5 +2210,55 @@ mod tests {
         // Under the PowerShell tool, `ls` is the `Get-ChildItem` alias,
         // so the abbreviation matching still applies.
         assert!(ps("ls -r /").is_some());
+    }
+
+    // --- Fix: `<<` is a shift operator, not a heredoc start, inside
+    // `((...))`/`$((...))` arithmetic; and `<<<` (here-string) is never
+    // a heredoc either. Both used to be misread as an unterminated
+    // heredoc, swallowing everything after them (up to a terminator
+    // line that never came) rather than being parsed at all. ---
+
+    #[test]
+    fn readonly_denies_arithmetic_shift_hidden_rm() {
+        assert!(ro("echo $((2<<3)); rm -rf /outside").is_some());
+    }
+    #[test]
+    fn git_denies_arithmetic_shift_hidden_rm() {
+        assert!(git_role("echo $((2<<3)); rm -rf /outside").is_some());
+    }
+    #[test]
+    fn build_denies_assignment_arithmetic_shift_hidden_rm_rf_git() {
+        assert!(build("x=$((2<<3)); rm -rf .git", CWD).is_some());
+    }
+    #[test]
+    fn build_denies_herestring_hidden_rm_rf_git() {
+        assert!(build(r#"cat <<<"hi"; rm -rf .git"#, CWD).is_some());
+    }
+    #[test]
+    fn git_allows_real_heredoc_commit_message() {
+        // A well-formed heredoc (terminator present) is unaffected.
+        let cmd = "git commit -m \"$(cat <<'EOF'\nfix: a real heredoc\nEOF\n)\"";
+        assert_eq!(git_role(cmd), None);
+    }
+    #[test]
+    fn git_allows_scribe_commit_heredoc_with_paren_and_smiley() {
+        // The exact shape scribe uses for multi-line commit messages.
+        let cmd = "git commit -m \"$(cat <<'EOF'\nmsg with 1) and :)\nEOF\n)\"";
+        assert_eq!(git_role(cmd), None);
+    }
+
+    // --- Fix: `strip_grouping_tokens` must not strip a trailing `)`/
+    // leading `(` that came from inside quotes rather than being a real
+    // unquoted grouping token. ---
+
+    #[test]
+    fn readonly_allows_echo_of_single_quoted_subshell_text() {
+        // `'$(rm -rf /)'` is a literal string argument to `echo`, not a
+        // grouped `rm` command — the trailing `)` is quoted data.
+        assert_eq!(ro("echo '$(rm -rf /)'"), None);
+    }
+    #[test]
+    fn readonly_allows_echo_of_double_quoted_word_ending_in_paren() {
+        assert_eq!(ro(r#"echo "a)""#), None);
     }
 }

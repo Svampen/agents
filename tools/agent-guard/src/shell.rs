@@ -520,7 +520,20 @@ pub fn shell_recurse_arg(cmd: &SimpleCommand) -> Option<String> {
 /// doubled grouping (`{(rm ...)}`) is fully unwrapped. Returns whether
 /// anything was stripped, so the caller can mark the command as having
 /// come from an untracked group (see `SimpleCommand::grouped`).
-fn strip_grouping_tokens(words: &mut Vec<String>, flags: &mut Vec<bool>) -> bool {
+///
+/// `leading_quoted`/`trailing_quoted` are parallel to `words` (see
+/// `tokenize_simple`'s `words_leading_quoted`/`words_trailing_quoted`):
+/// a word whose first/last character actually came from inside quotes
+/// or a backslash/backtick escape (`'$(rm -rf /)'`, `"a)"`) is real
+/// data, not a grouping token, even though quote resolution has already
+/// made it indistinguishable in `words[..]` itself — a leading/trailing
+/// strip is only ever performed while the corresponding flag is `false`.
+fn strip_grouping_tokens(
+    words: &mut Vec<String>,
+    flags: &mut Vec<bool>,
+    leading_quoted: &mut Vec<bool>,
+    trailing_quoted: &mut Vec<bool>,
+) -> bool {
     let mut stripped = false;
     // PowerShell's call operator (`&`) or dot-sourcing (`.`) applied
     // directly to a script block — `& { ... }` / `. { ... }` — names
@@ -531,18 +544,26 @@ fn strip_grouping_tokens(words: &mut Vec<String>, flags: &mut Vec<bool>) -> bool
     if words.len() >= 2
         && (words[0] == "&" || words[0] == ".")
         && (words[1].starts_with('{') || words[1].starts_with('('))
+        && !leading_quoted.get(1).copied().unwrap_or(false)
     {
         words.remove(0);
         flags.remove(0);
+        leading_quoted.remove(0);
+        trailing_quoted.remove(0);
         stripped = true;
     }
     while let Some(first) = words.first() {
+        if leading_quoted.first().copied().unwrap_or(false) {
+            break;
+        }
         // A placeholder (`xargs -I {}`) is never the first word, so a
         // leading `{}`/`()` is an empty group: strip it, or the command
         // after it would pass as its arguments.
         if first == "{" || first == "(" || first == "{}" || first == "()" {
             words.remove(0);
             flags.remove(0);
+            leading_quoted.remove(0);
+            trailing_quoted.remove(0);
             stripped = true;
             continue;
         }
@@ -551,6 +572,8 @@ fn strip_grouping_tokens(words: &mut Vec<String>, flags: &mut Vec<bool>) -> bool
             if rest.is_empty() {
                 words.remove(0);
                 flags.remove(0);
+                leading_quoted.remove(0);
+                trailing_quoted.remove(0);
             } else {
                 words[0] = rest.to_string();
             }
@@ -559,12 +582,17 @@ fn strip_grouping_tokens(words: &mut Vec<String>, flags: &mut Vec<bool>) -> bool
         break;
     }
     while let Some(last) = words.last() {
+        if trailing_quoted.last().copied().unwrap_or(false) {
+            break;
+        }
         if last == "{}" || last == "()" {
             break;
         }
         if last == "}" || last == ")" {
             words.pop();
             flags.pop();
+            leading_quoted.pop();
+            trailing_quoted.pop();
             stripped = true;
             continue;
         }
@@ -574,6 +602,8 @@ fn strip_grouping_tokens(words: &mut Vec<String>, flags: &mut Vec<bool>) -> bool
             if rest.is_empty() {
                 words.pop();
                 flags.pop();
+                leading_quoted.pop();
+                trailing_quoted.pop();
             } else {
                 words[idx] = rest.to_string();
             }
@@ -588,12 +618,21 @@ fn strip_grouping_tokens(words: &mut Vec<String>, flags: &mut Vec<bool>) -> bool
 /// `<<"WORD"`) starting at `chars[i]` (`chars[i] == '<' && chars[i + 1]
 /// == '<'`). Returns `(marker_end, body_end)`: `marker_end` is the index
 /// right after the operator token and its delimiter word; `body_end` is
-/// the index right after the body and its terminator line (or
-/// `chars.len()` if the terminator is never found) — the delimiter's own
-/// line (anything between the word and the next newline) is skipped
-/// over too, same as the body, matching real heredoc syntax. `None`
-/// means `chars[i..]` isn't actually followed by a delimiter word (e.g.
-/// `<<&1`) — not a heredoc after all.
+/// the index right after the body and its terminator line — the
+/// delimiter's own line (anything between the word and the next
+/// newline) is skipped over too, same as the body, matching real
+/// heredoc syntax. `None` means either `chars[i..]` isn't actually
+/// followed by a delimiter word (e.g. `<<&1`) or no line matching that
+/// delimiter is ever found before the text ends: in both cases this
+/// isn't treated as a heredoc after all (fail closed — a heredoc whose
+/// body can't be bounded must not swallow the rest of the script into
+/// an unterminated "body").
+///
+/// Callers are responsible for keeping `<<` from being misread as a
+/// heredoc when it isn't one syntactically: a here-string (`<<<WORD`)
+/// and `<<`/`<<<` appearing inside `((...))`/`$((...))` arithmetic (a
+/// shift operator there, e.g. `2<<3`) must never reach this function as
+/// a heredoc candidate in the first place.
 ///
 /// Shared by `strip_heredocs` (which keeps the operator token in its
 /// output but drops the body) and `extract_subshells`'s `$(...)`-depth
@@ -667,23 +706,59 @@ fn parse_heredoc(chars: &[char], i: usize) -> Option<(usize, bool, usize)> {
         }
         pos = le + 1;
     }
-    Some((
-        marker_end,
-        needs_newline,
-        terminator_end.unwrap_or(chars.len()),
-    ))
+    Some((marker_end, needs_newline, terminator_end?))
+}
+
+/// Update `*depth` (count of unmatched unquoted `(` seen so far in the
+/// current scan) and `arith_stack` for one `(`/`)` character, tracking
+/// whether the scan is currently inside a `((...))`/`$((...))`
+/// arithmetic construct — where `<<` is the left-shift operator, never
+/// a heredoc. `arith_stack` holds a depth threshold per nested
+/// arithmetic construct entered; the construct is exited once `*depth`
+/// drops back below that threshold (i.e. its closing `)` and the
+/// matching outer `)` have both been consumed). `next` is the character
+/// right after `c`, needed only to recognise the second `(` of a
+/// doubled `((` when both are visible in this same scan (see
+/// `extract_subshells`'s inner loop for the one case where only the
+/// second `(` is visible, handled separately by seeding `arith_stack`
+/// before scanning starts).
+fn track_arith_paren(c: char, next: Option<char>, depth: &mut i32, arith_stack: &mut Vec<i32>) {
+    match c {
+        '(' => {
+            *depth += 1;
+            if next == Some('(') {
+                arith_stack.push(*depth);
+            }
+        }
+        ')' => {
+            *depth -= 1;
+            if let Some(&top) = arith_stack.last()
+                && *depth < top
+            {
+                arith_stack.pop();
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Strip heredoc bodies (`<<WORD`, `<<-WORD`, `<<'WORD'`, `<<"WORD"`)
 /// and PowerShell here-strings (`@'...'@`, `@"..."@`); their contents
 /// are data, not commands. The introducing token is left in place so
 /// later tokenization sees `<<EOF` (harmless) but never the body text.
+///
+/// A bash here-string operator (`<<<WORD`) and any `<<`/`<<<` found
+/// while scanning inside `((...))`/`$((...))` arithmetic (`2<<3` is a
+/// left shift, not a heredoc) are left untouched — see
+/// `track_arith_paren`.
 fn strip_heredocs(raw: &str) -> String {
     let chars: Vec<char> = raw.chars().collect();
     let mut out = String::new();
     let mut i = 0usize;
     let mut in_single = false;
     let mut in_double = false;
+    let mut paren_depth = 0i32;
+    let mut arith_stack: Vec<i32> = Vec::new();
     while i < chars.len() {
         let c = chars[i];
         if in_single {
@@ -747,6 +822,25 @@ fn strip_heredocs(raw: &str) -> String {
             continue;
         }
         if c == '<' && i + 1 < chars.len() && chars[i + 1] == '<' {
+            // `<<<` (here-string) or a longer run of `<` — never a
+            // heredoc; consume the whole run at once so the second/third
+            // `<` isn't re-examined as a fresh heredoc candidate one
+            // character later (which would misparse e.g. `<<<"hi"` as
+            // `<<"hi"`).
+            if i + 2 < chars.len() && chars[i + 2] == '<' {
+                let mut k = i;
+                while k < chars.len() && chars[k] == '<' {
+                    out.push(chars[k]);
+                    k += 1;
+                }
+                i = k;
+                continue;
+            }
+            if !arith_stack.is_empty() {
+                out.push(c);
+                i += 1;
+                continue;
+            }
             match parse_heredoc(&chars, i) {
                 Some((marker_end, needs_newline, body_end)) => {
                     out.extend(&chars[i..marker_end]);
@@ -762,6 +856,14 @@ fn strip_heredocs(raw: &str) -> String {
                     continue;
                 }
             }
+        }
+        if c == '(' || c == ')' {
+            track_arith_paren(
+                c,
+                chars.get(i + 1).copied(),
+                &mut paren_depth,
+                &mut arith_stack,
+            );
         }
         out.push(c);
         i += 1;
@@ -802,6 +904,22 @@ fn extract_subshells(s: &str) -> (String, Vec<String>) {
             let start = j;
             let mut inner_single = false;
             let mut inner_double = false;
+            // `arith_stack` tracks `((...))`/`$((...))` arithmetic the
+            // same way `strip_heredocs` does (see `track_arith_paren`),
+            // so `<<` inside it (e.g. `$((2<<3))`) isn't misread as a
+            // heredoc below. The outer `$(` above already consumed the
+            // substitution's own opening paren, so when this
+            // substitution is itself arithmetic (`$((`), only the
+            // *second* `(` of that doubled pair is still visible as
+            // `chars[start]` — seed the threshold for it directly
+            // rather than relying on `track_arith_paren`'s two-visible-
+            // parens check, which a nested `$((...))` further inside
+            // this substitution's body still hits normally.
+            let mut arith_stack: Vec<i32> = if chars.get(start) == Some(&'(') {
+                vec![depth + 1]
+            } else {
+                Vec::new()
+            };
             while j < chars.len() && depth > 0 {
                 let cc = chars[j];
                 if inner_single {
@@ -832,24 +950,41 @@ fn extract_subshells(s: &str) -> (String, Vec<String>) {
                         j += 1;
                     }
                     '<' if j + 1 < chars.len() && chars[j + 1] == '<' => {
-                        // A heredoc body embedded in this `$(...)` is
-                        // data: its parens/quotes must not affect the
-                        // depth count, and per real shell syntax its
-                        // terminator line may be immediately followed by
-                        // more of this same substitution (see
-                        // `parse_heredoc`'s doc comment for why this
-                        // matters).
-                        match parse_heredoc(&chars, j) {
-                            Some((_, _, body_end)) => j = body_end,
-                            None => j += 1,
+                        // Here-string (`<<<`) or a longer run of `<` —
+                        // never a heredoc; consume the whole run (see
+                        // `strip_heredocs`'s identical handling for why
+                        // one character at a time isn't enough).
+                        if j + 2 < chars.len() && chars[j + 2] == '<' {
+                            let mut k = j;
+                            while k < chars.len() && chars[k] == '<' {
+                                k += 1;
+                            }
+                            j = k;
+                        } else if !arith_stack.is_empty() {
+                            // `2<<3` inside `((...))`/`$((...))` — a
+                            // shift operator, not a heredoc.
+                            j += 1;
+                        } else {
+                            // A heredoc body embedded in this `$(...)` is
+                            // data: its parens/quotes must not affect the
+                            // depth count, and per real shell syntax its
+                            // terminator line may be immediately followed
+                            // by more of this same substitution (see
+                            // `parse_heredoc`'s doc comment for why this
+                            // matters).
+                            match parse_heredoc(&chars, j) {
+                                Some((_, _, body_end)) => j = body_end,
+                                None => j += 1,
+                            }
                         }
                     }
-                    '(' => {
-                        depth += 1;
-                        j += 1;
-                    }
-                    ')' => {
-                        depth -= 1;
+                    '(' | ')' => {
+                        track_arith_paren(
+                            cc,
+                            chars.get(j + 1).copied(),
+                            &mut depth,
+                            &mut arith_stack,
+                        );
                         j += 1;
                     }
                     _ => j += 1,
@@ -1030,14 +1165,36 @@ fn is_droppable_path_backslash(next: Option<char>) -> bool {
 /// (with optional fd-number/`*` prefix) redirects out as targets.
 /// `<`/`<<` are consumed the same way but their targets are discarded
 /// (input redirection is not a state-changing concern here).
-fn tokenize_simple(s: &str) -> (Vec<String>, Vec<bool>, Vec<String>, Vec<bool>) {
+#[allow(clippy::type_complexity)]
+fn tokenize_simple(
+    s: &str,
+) -> (
+    Vec<String>,
+    Vec<bool>,
+    Vec<bool>,
+    Vec<bool>,
+    Vec<String>,
+    Vec<bool>,
+) {
     let chars: Vec<char> = s.chars().collect();
     let mut words = Vec::new();
     let mut words_backslash = Vec::new();
+    // Parallel to `words`: did the word's first/last character actually
+    // come from inside a quote or a backslash/backtick escape, rather
+    // than being a bare character in the raw text? `strip_grouping_tokens`
+    // must not strip a `{`/`(`/`}`/`)` that only *looks* like a grouping
+    // token because quote resolution already happened — e.g. the final
+    // `)` of `'$(rm -rf /)'` or `"a)"` is quoted data, not a real
+    // trailing group.
+    let mut words_leading_quoted = Vec::new();
+    let mut words_trailing_quoted = Vec::new();
     let mut redirects = Vec::new();
     let mut redirects_backslash = Vec::new();
     let mut cur = String::new();
     let mut cur_backslash = false;
+    let mut cur_leading_quoted = false;
+    let mut cur_trailing_quoted = false;
+    let mut cur_has_any = false;
     let mut i = 0usize;
 
     fn read_quoted_or_escaped(chars: &[char], i: &mut usize, out: &mut String) -> bool {
@@ -1133,13 +1290,27 @@ fn tokenize_simple(s: &str) -> (Vec<String>, Vec<bool>, Vec<String>, Vec<bool>) 
         (out, unquoted_backslash)
     }
 
-    while i < chars.len() {
-        let c = chars[i];
-        if c == ' ' || c == '\t' {
+    // Flush `cur`/`cur_backslash` and the quoted-boundary trackers to
+    // `words`/`words_backslash`/`words_leading_quoted`/`words_trailing_quoted`
+    // together, then reset the trackers for the next word.
+    macro_rules! flush_cur {
+        () => {
             if !cur.is_empty() {
                 words.push(std::mem::take(&mut cur));
                 words_backslash.push(std::mem::take(&mut cur_backslash));
+                words_leading_quoted.push(cur_leading_quoted);
+                words_trailing_quoted.push(cur_trailing_quoted);
             }
+            cur_leading_quoted = false;
+            cur_trailing_quoted = false;
+            cur_has_any = false;
+        };
+    }
+
+    while i < chars.len() {
+        let c = chars[i];
+        if c == ' ' || c == '\t' {
+            flush_cur!();
             i += 1;
             continue;
         }
@@ -1148,10 +1319,7 @@ fn tokenize_simple(s: &str) -> (Vec<String>, Vec<bool>, Vec<String>, Vec<bool>) 
         // treating it as the background operator) specifically so it
         // reaches here as part of the current simple command.
         if c == '&' && i + 1 < chars.len() && chars[i + 1] == '>' {
-            if !cur.is_empty() {
-                words.push(std::mem::take(&mut cur));
-                words_backslash.push(std::mem::take(&mut cur_backslash));
-            }
+            flush_cur!();
             i += 2; // `&` and the first `>`
             if i < chars.len() && chars[i] == '>' {
                 i += 1; // `&>>`
@@ -1173,12 +1341,12 @@ fn tokenize_simple(s: &str) -> (Vec<String>, Vec<bool>, Vec<String>, Vec<bool>) 
         if c == '>' || c == '<' {
             let prefix =
                 if !cur.is_empty() && (cur.chars().all(|ch| ch.is_ascii_digit()) || cur == "*") {
+                    cur_leading_quoted = false;
+                    cur_trailing_quoted = false;
+                    cur_has_any = false;
                     std::mem::take(&mut cur)
                 } else {
-                    if !cur.is_empty() {
-                        words.push(std::mem::take(&mut cur));
-                        words_backslash.push(std::mem::take(&mut cur_backslash));
-                    }
+                    flush_cur!();
                     String::new()
                 };
             let mut op = String::new();
@@ -1203,20 +1371,44 @@ fn tokenize_simple(s: &str) -> (Vec<String>, Vec<bool>, Vec<String>, Vec<bool>) 
             let _ = prefix; // fd number/`*` recorded in op but not needed further
             continue;
         }
-        if read_quoted_or_escaped(&chars, &mut i, &mut cur) {
-            continue;
+        {
+            let before_len = cur.len();
+            if read_quoted_or_escaped(&chars, &mut i, &mut cur) {
+                if cur.len() > before_len {
+                    if !cur_has_any {
+                        cur_leading_quoted = true;
+                        cur_has_any = true;
+                    }
+                    cur_trailing_quoted = true;
+                }
+                continue;
+            }
         }
         if c == '\\' && is_droppable_path_backslash(chars.get(i + 1).copied()) {
             cur_backslash = true;
         }
         cur.push(c);
+        if !cur_has_any {
+            cur_leading_quoted = false;
+            cur_has_any = true;
+        }
+        cur_trailing_quoted = false;
         i += 1;
     }
     if !cur.is_empty() {
         words.push(cur);
         words_backslash.push(cur_backslash);
+        words_leading_quoted.push(cur_leading_quoted);
+        words_trailing_quoted.push(cur_trailing_quoted);
     }
-    (words, words_backslash, redirects, redirects_backslash)
+    (
+        words,
+        words_backslash,
+        words_leading_quoted,
+        words_trailing_quoted,
+        redirects,
+        redirects_backslash,
+    )
 }
 
 pub fn parse(raw: &str) -> ParsedCommand {
@@ -1235,10 +1427,17 @@ pub fn parse(raw: &str) -> ParsedCommand {
         let (
             mut words,
             mut words_unquoted_backslash,
+            mut words_leading_quoted,
+            mut words_trailing_quoted,
             redirect_targets,
             redirect_unquoted_backslash,
         ) = tokenize_simple(trimmed);
-        let grouped = strip_grouping_tokens(&mut words, &mut words_unquoted_backslash);
+        let grouped = strip_grouping_tokens(
+            &mut words,
+            &mut words_unquoted_backslash,
+            &mut words_leading_quoted,
+            &mut words_trailing_quoted,
+        );
         if words.is_empty() && redirect_targets.is_empty() {
             sep_before = sep_after;
             continue;
@@ -1343,8 +1542,8 @@ mod tests {
     #[test]
     fn single_quoted_subshell_is_still_literal_data() {
         // Not `strip_grouping_tokens`'s trailing-`)`-stripping behaviour
-        // (a separate, pre-existing gap unrelated to this fix — it
-        // doesn't know a word's trailing `)` came from inside a quote):
+        // (now fixed separately — see the `quoted_grouping_tokens` tests
+        // below — and this word doesn't even end in `)` here anyway):
         // just that single-quoted `$(...)` is never recursed into.
         let p = parse(r#"echo '$(rm -rf /) x'"#);
         assert!(p.simple_commands[0].recurse.is_empty());
@@ -1817,5 +2016,118 @@ mod tests {
     fn backslash_before_ordinary_char_is_flagged() {
         let p = parse(r"git diff > C:\Users\x");
         assert_eq!(p.simple_commands[0].redirect_unquoted_backslash, vec![true]);
+    }
+
+    // --- `<<` inside arithmetic is a shift operator, not a heredoc ---
+
+    #[test]
+    fn dollar_double_paren_shift_is_not_a_heredoc() {
+        let p = parse("echo $((2<<3)); rm -rf /outside");
+        assert_eq!(p.simple_commands.len(), 2);
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("echo"));
+        assert_eq!(p.simple_commands[1].command_word().as_deref(), Some("rm"));
+    }
+
+    #[test]
+    fn assignment_double_paren_shift_is_not_a_heredoc() {
+        let p = parse("x=$((2<<3)); rm -rf .git");
+        assert_eq!(p.simple_commands.len(), 2);
+        assert_eq!(p.simple_commands[1].command_word().as_deref(), Some("rm"));
+    }
+
+    #[test]
+    fn bare_double_paren_shift_is_not_a_heredoc() {
+        // No `$` at all — a standalone `((...))` arithmetic command.
+        let p = parse("((2<<3)); rm -rf /outside");
+        assert_eq!(p.simple_commands.len(), 2);
+        assert_eq!(p.simple_commands[1].command_word().as_deref(), Some("rm"));
+    }
+
+    // --- `<<<` (here-string) is never a heredoc ---
+
+    #[test]
+    fn herestring_is_not_a_heredoc() {
+        let p = parse(r#"cat <<<"hi"; rm -rf .git"#);
+        assert_eq!(p.simple_commands.len(), 2);
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("cat"));
+        assert_eq!(p.simple_commands[1].command_word().as_deref(), Some("rm"));
+    }
+
+    // --- Fail closed: an unterminated heredoc marker is not treated as
+    // a heredoc at all, so later commands are still parsed rather than
+    // silently swallowed. ---
+
+    #[test]
+    fn unterminated_heredoc_marker_does_not_swallow_the_rest() {
+        let p = parse("cat <<EOF\nrm -rf /outside");
+        assert!(
+            p.simple_commands
+                .iter()
+                .any(|c| c.command_word().as_deref() == Some("rm")),
+            "simple_commands = {:?}",
+            p.simple_commands
+        );
+    }
+
+    // --- A real heredoc (well-formed, terminator present) is unaffected
+    // by either fix. ---
+
+    #[test]
+    fn well_formed_heredoc_still_works() {
+        let p = parse("cat <<EOF\nrm -rf /outside\nEOF\necho done");
+        assert!(
+            p.simple_commands
+                .iter()
+                .all(|c| c.command_word().as_deref() != Some("rm"))
+        );
+        assert!(
+            p.simple_commands
+                .iter()
+                .any(|c| c.command_word().as_deref() == Some("echo"))
+        );
+    }
+
+    // --- Quoted grouping tokens (`strip_grouping_tokens` must not strip
+    // a `{`/`(`/`}`/`)` that only looks like a grouping token because
+    // quote resolution already ran) ---
+
+    #[test]
+    fn single_quoted_trailing_paren_not_stripped_as_grouping() {
+        let p = parse(r#"echo '$(rm -rf /)'"#);
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("echo"));
+        assert_eq!(p.simple_commands[0].args(), &["$(rm -rf /)"]);
+        assert!(!p.simple_commands[0].grouped);
+        assert!(p.simple_commands[0].recurse.is_empty());
+    }
+
+    #[test]
+    fn double_quoted_trailing_paren_not_stripped_as_grouping() {
+        let p = parse(r#"echo "a)""#);
+        assert_eq!(p.simple_commands[0].args(), &["a)"]);
+        assert!(!p.simple_commands[0].grouped);
+    }
+
+    #[test]
+    fn unquoted_trailing_paren_is_still_stripped_as_grouping() {
+        // Existing behaviour for a *real* unquoted group must survive.
+        let p = parse("(rm -rf /outside)");
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+        assert!(p.simple_commands[0].grouped);
+    }
+
+    #[test]
+    fn scribe_commit_heredoc_with_paren_and_smiley_still_allowed_shape() {
+        // The exact shape scribe uses for multi-line commit messages;
+        // must still collapse to one `git commit -m ...` command with no
+        // `rm` command word ever surfacing, unaffected by either fix.
+        let cmd = "git commit -m \"$(cat <<'EOF'\nmsg with 1) and :)\nEOF\n)\"";
+        let p = parse(cmd);
+        assert_eq!(p.simple_commands.len(), 1);
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("git"));
+        assert!(
+            p.simple_commands
+                .iter()
+                .all(|c| c.command_word().as_deref() != Some("rm"))
+        );
     }
 }

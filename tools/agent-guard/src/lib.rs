@@ -194,4 +194,52 @@ mod tests {
         let out = run(input, "git", &env());
         assert_eq!(out, "");
     }
+
+    #[test]
+    fn recursive_root_search_deny_has_no_role_suffix() {
+        // Unlike other checks, the root-search deny is neither
+        // destructive nor a commit/state change and already carries its
+        // own complete advice, so it must not get a role suffix or a
+        // doubled terminal period.
+        let role_suffixes = [
+            "This role does not change the working tree or git state",
+            "This role handles commits and pushes directly for the caller",
+            "This could destroy work that version control can't recover",
+        ];
+        for role in ["readonly", "git", "build"] {
+            let input = r#"{"tool_name":"Bash","tool_input":{"command":"find / -iname x"},"cwd":"/home/u/repo"}"#;
+            let out = run(input, role, &env());
+            let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+            let reason = v["hookSpecificOutput"]["permissionDecisionReason"]
+                .as_str()
+                .unwrap();
+            assert!(
+                reason.starts_with(&format!("agent-guard ({role}): Recursive search")),
+                "role {role}: {reason}"
+            );
+            assert!(reason.ends_with("search there."), "role {role}: {reason}");
+            assert!(!reason.ends_with("search there.."), "role {role}: {reason}");
+            for suffix in role_suffixes {
+                assert!(
+                    !reason.contains(suffix),
+                    "role {role} reason unexpectedly contains {suffix:?}: {reason}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn other_denies_still_have_role_suffix() {
+        let input =
+            r#"{"tool_name":"Bash","tool_input":{"command":"rm -rf .git"},"cwd":"/home/u/repo"}"#;
+        let out = run(input, "readonly", &env());
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let reason = v["hookSpecificOutput"]["permissionDecisionReason"]
+            .as_str()
+            .unwrap();
+        assert!(
+            reason.contains("This role does not change the working tree or git state"),
+            "{reason}"
+        );
+    }
 }
