@@ -11,6 +11,37 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.9 — 2026-09-28 — orchestrator commits before reporting review
+
+**What changed:** `orchestrator`'s Safety rule now says that in a
+director room, the local commit made before reporting `review` counts
+as "asked" (push, pull request and merge still need the user). The
+Skein review section gains a bullet: sign-off binds to the exact HEAD
+commit, uncommitted work cannot be signed off, and a new commit makes
+an earlier sign-off `stale`; outside a director room, ask the user
+first. "Working for a director"'s default "done" path now runs
+implemented, verified, reviewed by reviewer, committed via scribe on
+the room's branch, then `review` reported with that HEAD sha; new
+review commits mean reporting `review` again with the new sha. The
+`review` report format and the push/merge/PR gate are reworded to name
+the HEAD sha explicitly. "Working rhythm" steps 3 and 4 now carve out
+the director-room pre-review commit from the commit/push/PR stop
+point, and step 4 asks about push/PR/merge instead once that commit
+has already happened.
+
+**Why:** Skein's sign-off binds to the exact HEAD sha the reviewer
+approved, and `review_status` reports `stale` once HEAD moves. On
+2026-09-28 two orchestrator-opus rooms reported `review` with their
+work still uncommitted on top of the base commit. One even said
+"commit, then push/PR only after sign-off". A sign-off given then
+would name a commit that lacks the change, and the follow-up commit
+would make it stale. The planning room had to ask each room to commit
+first.
+
+**Measured:** Unmeasured.
+
+---
+
 ## v5.8 — 2026-09-27 — director always names the room agent
 
 **What changed:** `director`'s "Opening rooms" section no longer lets
