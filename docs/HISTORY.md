@@ -11,6 +11,35 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.6 — 2026-09-27 — director and orchestrator drop Task* for Skein room/mail verbs
+
+**What changed:** `director` and `orchestrator` drop `TaskCreate`,
+`TaskUpdate`, `TaskList` and `TaskGet` from their `tools:` frontmatter
+(both keep `TaskStop`). `director` gains
+`mcp__plugin_skein_api__list_rooms`, `get_room`, `list_harnesses` and
+`message_history`; `orchestrator` gains only `message_history`, to
+reread the director thread after compaction. `director`'s "Tracking"
+section is rewritten: `list_rooms {created_by:"me"}` rebuilds the room
+table after compaction, using each room's own last_status instead of
+replaying mail; `get_room` verifies a room's sign-off before a
+review/landed claim is relayed, the first time the director can check
+another room's sign-off itself; `message_history` rereads a thread
+without marking it read. `docs/claude-agents.md`'s roster and Skein
+tool tables updated to match.
+
+**Why:** Claude Code v2.1.233 turned the four task tools off by default
+on newer models, and a frontmatter listing does not enable them; a
+director session confirmed they were absent. Tasks are also not
+re-injected after compaction, which made them a poor registry to begin
+with. Skein's agent API has now grown the room-listing and
+message-history verbs (Skein issues #356 and #364) this plan was
+waiting on since it was drafted 2026-09-25 as "v5.2" - it ships as v5.6
+because v5.3 through v5.5 landed in between.
+
+**Measured:** not yet measured.
+
+---
+
 ## v5.5 — 2026-09-26 — coder and operator get TaskStop
 
 **What changed:** `coder` and `operator` gain `TaskStop` in their

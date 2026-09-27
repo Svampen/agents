@@ -63,8 +63,11 @@ Built-in tool names, per https://code.claude.com/docs/en/tools-reference
 `PushNotification`, `LSP` join the tools already named in the `tools` row
 above. `TaskCreate`, `TaskGet`, `TaskUpdate` and `TaskList` are on by
 default only for older models (Claude 3.x, Opus 4-4.7, Sonnet 4-4.6,
-Haiku 4.5); listing them in `tools` is how newer models (Opus 5, fable)
-get them. `TaskStop` is not gated this way. `Monitor` follows the same
+Haiku 4.5); newer models get them only via `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`,
+`--allowedTools` or the SDK options (re-verified 2026-09-27). Listing them in
+agent `tools` frontmatter is not among those, and a director session found
+them absent, so the roster no longer grants them (v5.6). `TaskStop` is not
+gated this way. `Monitor` follows the same
 permission rules as `Bash`.
 
 Verified against https://code.claude.com/docs/en/sub-agents and
@@ -104,7 +107,7 @@ output file.
 | orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default |
 | orchestrator-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
 | orchestrator-opus | opus, effort high | same body, stamped from `variants.toml` |
-| director | inherits (pick with `/model`) | main session for a Skein main-branch room; plans with the user, opens worktree rooms via `create_room`, tracks them by mail; no Edit/Write/LSP, writes no code itself |
+| director | inherits (pick with `/model`) | main session for a Skein main-branch room; plans with the user, opens worktree rooms via `create_room`, tracks them via Skein's room listing and mail; no Edit/Write/LSP, writes no code itself |
 | director-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
 | director-opus | opus, effort high | same body, stamped from `variants.toml` |
 | explore | haiku | fact-finding, one narrow question, read-only, short summary |
@@ -141,10 +144,25 @@ folder is, contains, or sits under that path, each carrying
 only: it is what the `worktree-sweep` skill needs, and that skill runs
 in the main session, not in subagents (roster v5.3).
 
+Roster v5.6 (2026-09-27) added four more read-only verbs:
+`list_rooms` (optionally `created_by: "me"`), `get_room`,
+`list_harnesses` and `message_history` - used to rebuild a picture of
+rooms and reread a thread after context is compacted, without
+replaying mail. `director` gets all four: `list_rooms {created_by:
+"me"}` rebuilds its room table from each room's own last_status,
+`get_room` verifies a room's sign-off before relaying a
+review/landed claim, and `message_history` rereads a thread without
+marking it read. `orchestrator` gets `message_history` only, to reread
+its director thread after compaction. Both agents' `tools` drop
+`TaskCreate`, `TaskUpdate`, `TaskList` and `TaskGet` (keeping
+`TaskStop`): Claude Code v2.1.233 turned those four off by default on
+newer models, a frontmatter listing does not enable them, and they are
+not re-injected after compaction, which made them a poor room registry.
+
 | Agent | Skein tools |
 |---|---|
-| orchestrator (+ variants) | `list_comments`, `get_comment`, `get_diff`, `reply`, `mark_addressed`, `review_status`, `send_message`, `read_messages`, `find_rooms_for_path`, plus `Skill` for the skein-review skill |
-| director (+ variants) | `create_room`, `send_message`, `read_messages`, `review_status`, `find_rooms_for_path` |
+| orchestrator (+ variants) | `list_comments`, `get_comment`, `get_diff`, `reply`, `mark_addressed`, `review_status`, `send_message`, `read_messages`, `message_history`, `find_rooms_for_path`, plus `Skill` for the skein-review skill |
+| director (+ variants) | `create_room`, `list_rooms`, `get_room`, `list_harnesses`, `send_message`, `read_messages`, `message_history`, `review_status`, `find_rooms_for_path` |
 | scribe | `review_status`, the gate before push/PR |
 | coder | `get_comment`, `get_diff` |
 | reviewer | `list_comments`, `get_diff` |
