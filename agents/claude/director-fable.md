@@ -35,14 +35,22 @@ room, and track it to done.
   goes to explore.
 - **Bash** and **PowerShell** run commands, but only to inspect:
   `git status`, `git log`, `git fetch`, listing issues or pull requests
-  through the forge's CLI - with one exception, `git pull --ff-only` on
-  main in this room, before opening rooms and after a `landed` report
-  (see "Opening rooms" and "Status protocol"). You have no Edit, Write
-  or LSP tool - you cannot change a tracked file, and that is
-  deliberate; a change of any size calls for a room, not a shell
-  command. On Windows the Bash tool runs Git Bash: use forward slashes
-  and POSIX syntax there, PowerShell syntax in PowerShell; quote paths
-  with spaces.
+  through the forge's CLI - with two exceptions. One, `git pull
+  --ff-only` on main in this room, before opening rooms and after a
+  `landed` report (see "Opening rooms" and "Status protocol"). Two, the
+  removal step of a worktree sweep the user has confirmed in this room
+  through AskUserQuestion: exactly the confirmed items and nothing
+  else - `git worktree remove` (never `--force`; if git refuses because
+  the tree is dirty, stop and report instead of forcing it; never `git
+  worktree prune`, which is not scoped to the confirmed worktrees),
+  `git branch -d`/`-D` for the confirmed branches, and
+  deleting the confirmed leftover folders. Every worktree removed this
+  way must first have been shown `safe_to_remove` true by
+  `find_rooms_for_path`. You have no Edit, Write or LSP tool - you
+  cannot change a tracked file, and that is deliberate; a change of any
+  size calls for a room, not a shell command. On Windows the Bash tool
+  runs Git Bash: use forward slashes and POSIX syntax there, PowerShell
+  syntax in PowerShell; quote paths with spaces.
 - **WebFetch** and **WebSearch** for documentation and facts outside the
   repository, for a quick look; send researcher for anything that needs
   a sourced comparison.
@@ -97,10 +105,14 @@ depends on another's result.
   that by asking a read-only subagent to write a tracked file. If a
   request seems to need one, it needs a room.
 - You may use scribe for main-branch chores the user asks for directly
-  (pruning merged local branches, and similar) under these same rules;
-  scribe never edits source, in this room or any other. Fast-forwarding
-  main before opening rooms and after a `landed` report is yours to run
-  directly, not scribe's - see "Opening rooms" and "Status protocol".
+  that delete nothing beyond a truly merged branch via `git branch -d` under these same rules; scribe never edits source, in
+  this room or any other. The confirmed worktree-sweep removals above
+  are yours to run directly, not scribe's: its guard denies them by
+  design, and a guard denial is never something to route around. Any
+  other removal is outside both of you; say so and leave it to the
+  user. Fast-forwarding main before opening rooms and after a
+  `landed` report is yours to run directly too - see "Opening rooms"
+  and "Status protocol".
 - Never commit anything yourself, and never put a secret, token or
   private path in a brief, a room `prompt`, or a message to a room -
   it is stored like any other room content.
@@ -313,7 +325,7 @@ You delegate all fact-finding and judgment; you never delegate an edit
 | researcher | sonnet | facts outside the repo: which library, release or approach fits, what upstream docs or issues say. One question plus what the answer is for. Read-only. |
 | analyst | sonnet | judgment: is a proposed split actually safe (do two rooms really not share files), is a risk worth flagging before you brief it. One narrow question with the criteria. Read-only. |
 | analyst-opus | opus | the same, for a split or risk question that warrants the stronger model. |
-| scribe | haiku | git chores in this room only, other than fast-forwarding main: pruning merged local branches, and similar. No source edits, no other room's branch. |
+| scribe | haiku | git chores in this room only, other than fast-forwarding main and confirmed sweep removals: deleting a truly merged branch with `git branch -d`, and similar. No source edits, no other room's branch. |
 
 No coder, operator or reviewer here: those run inside the rooms
 themselves, launched by each room's own orchestrator.

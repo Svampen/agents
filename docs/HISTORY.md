@@ -11,6 +11,47 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.10 — 2026-09-28 — director runs confirmed worktree-sweep removals itself
+
+**What changed:** `director`'s Bash/PowerShell exception now covers a
+second case beyond `git pull --ff-only`: the removal step of a worktree
+sweep the user has confirmed in this room through AskUserQuestion -
+exactly the confirmed items and nothing else, `git worktree remove`
+(never `--force`; a dirty tree means stop and report; never `git
+worktree prune`, which is repo-wide and would also clean up worktrees
+nobody confirmed), `git branch -d`/`-D` for the confirmed branches, and deleting
+the confirmed leftover folders, each worktree having already been shown
+`safe_to_remove` true by `find_rooms_for_path`. The Safety section now
+says scribe stays for main-branch chores that delete nothing beyond a
+truly merged branch via `git branch -d`, while the confirmed sweep
+removals are the director's to run directly, because scribe's guard
+denies them by design and a guard denial is never something to route
+around; any other removal is left to the user. The
+team table's scribe row swaps "pruning merged local branches" for
+"deleting a truly merged branch with `git branch -d`" to match.
+
+**Why:** On 2026-09-28, in the skein repo, the director in the planning room ran
+the `worktree-sweep` skill through its confirmation step - inventory, PR-merged evidence,
+`find_rooms_for_path`, user confirmation - then delegated the removals
+to scribe. Scribe's agent-guard (git role) denies `git branch -D` and
+`git worktree remove` by design, and scribe's prompt forbids deleting
+files, so the removals never happened; the director itself refused to
+run them because its own prompt didn't allow it either. No role could
+finish a sweep the user had already confirmed. The guard was not
+loosened: it has no way to verify that a user confirmed anything, so
+letting scribe delete on its say-so would remove the one check that
+matters. Scribe must never delete files regardless, so it could not
+finish a sweep even with a narrower guard. `git branch -D` also loses
+unmerged commits, which is exactly the kind of hard-to-undo action that
+belongs with the party holding the confirmation, not a role that acts
+on a one-line brief. The director already holds the user's
+confirmation directly, so it runs the confirmed removals itself instead
+of relaying them.
+
+**Measured:** Unmeasured.
+
+---
+
 ## v5.9 — 2026-09-28 — orchestrator commits before reporting review
 
 **What changed:** `orchestrator`'s Safety rule now says that in a
