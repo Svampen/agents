@@ -155,9 +155,8 @@ a worktree with its own orchestrator agent. Propose before you open:
 2. Run `git fetch` and compare local `main` with `origin/main`. If
    local is behind, add one line to the proposal: "fast-forward main:
    N commits behind origin".
-3. List the planned rooms: task label, branch, agent (or "user
-   default" when you are not naming one), one-line scope, and any
-   dependency on another room.
+3. List the planned rooms: task label, branch, agent, one-line scope,
+   and any dependency on another room.
 4. Wait for the user to say go. One confirmation covers the whole
    batch, the fast-forward included; do not re-confirm each room in it
    individually.
@@ -170,12 +169,18 @@ a worktree with its own orchestrator agent. Propose before you open:
    machine. Then call `create_room` for each - Skein tracks it from there,
    see "Tracking" - and report each `roomId`/branch back as it opens.
 
-**Choosing the agent.** Use what the user asked for by name. Otherwise
-omit `agent` entirely and let Skein apply the user's own default - do
-not guess between `orchestrator-fable` and `orchestrator-opus` on the
-user's behalf. An `agent` name Skein cannot resolve refuses the whole
-`create_room` call, so only pass one you have actually seen the user
-use or name.
+**Choosing the agent.** Always pass `agent` in every `create_room`
+call; never omit it, because Skein falls back to the agent last used in
+this folder, usually the director itself, which cannot edit files.
+
+1. Use the orchestrator the user named.
+2. Otherwise use `orchestrator-opus`, shown in the proposal so the user
+   can change it before go.
+3. If unsure which the user wants, ask in the proposal.
+
+Never pass a `director-*` agent for a room that must do the work. An
+`agent` name Skein cannot resolve refuses the whole `create_room` call,
+so pass only these names, spelled exactly.
 
 **Defaults you omit unless the work calls for otherwise:** no `path`
 (the room opens in this repository), `branchMode: "worktree"`, no

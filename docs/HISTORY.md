@@ -11,6 +11,36 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.8 — 2026-09-27 — director always names the room agent
+
+**What changed:** `director`'s "Opening rooms" section no longer lets
+the planned-room list omit `agent` ("or 'user default' when you are not
+naming one" is dropped; every planned room lists its agent). The
+"Choosing the agent" paragraph is rewritten: always pass `agent` in
+every `create_room` call; never omit it, because Skein's fallback is
+the agent last used in this folder, which is usually the director
+itself, and a director cannot edit files. Use the orchestrator the user
+named. Otherwise use `orchestrator-opus` and show it in the proposal so
+the user can change it before go. If unsure which one the user wants,
+ask in the proposal. Never pass a `director-*` agent for a room that
+must do the work. The existing warning that an unresolvable `agent`
+name refuses the whole call is kept.
+
+**Why:** When `create_room` gets no `agent`, Skein resolves it like its
+New Room dialog: the agent last remembered for that folder beats the
+Settings per-kind default. A lead room is opened with a director-*
+agent, so the folder remembers director-*, and every room the lead
+opens inherits it; `create_room` never updates that memory. On
+2026-09-27 in a monorepo trial two rooms opened as `director-opus` (a
+planning lead with no Edit/Write) and got stuck. The user's Settings
+default is `orchestrator-opus`. The director prompt's line "omit
+`agent` entirely and let Skein apply the user's own default" is what
+led to this.
+
+**Measured:** Unmeasured.
+
+---
+
 ## v5.7 — 2026-09-27 — stop only processes you started
 
 **What changed:** `orchestrator` and `director` gain a "stop only
