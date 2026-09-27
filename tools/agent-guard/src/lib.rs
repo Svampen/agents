@@ -60,6 +60,15 @@
 //! - `Start-Process` is always denied for `readonly`; this hook has no
 //!   way to prove a given target/argument list is read-only, so it
 //!   never tries to.
+//! - Process-kill denial (`decide::kill_deny_readonly`/
+//!   `decide::kill_by_name_or_pattern_deny`) checks `Invoke-CimMethod
+//!   -MethodName Terminate`/`Delete` on its own arguments, since that's
+//!   dangerous regardless of what was piped into it, but does not chase
+//!   a `Get-CimInstance`/`Get-WmiObject ... | Remove-CimInstance`
+//!   pipeline: telling a process-killing `Remove-CimInstance` apart from
+//!   one removing an unrelated CIM instance would mean tracking the CIM
+//!   class named by an earlier pipeline stage, which this hook's
+//!   per-simple-command model doesn't do.
 //! - `decide::recursive_root_search_deny`'s `grep`/`egrep`/`rg` check
 //!   assumes the first non-flag argument is the search pattern and any
 //!   argument after it is a path; a pattern supplied via `-e`/`--regexp`/

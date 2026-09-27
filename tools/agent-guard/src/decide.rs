@@ -513,6 +513,120 @@ const READONLY_STATE_CMDS: &[&str] = &[
     "set-itemproperty",
 ];
 
+/// Advice shared by every kill-command deny, regardless of role: unlike
+/// `reason_readonly`/`reason_git`/`reason_build`, which describe what
+/// the role may not do, this is the same actionable instruction for
+/// every role, so it skips the per-role suffix the way
+/// `recursive_root_search_deny`'s message does.
+const KILL_REASON: &str = "Stop only processes this agent itself started, by the PID it captured \
+     (or TaskStop, for a command that was moved to the background) — never by name, by pattern, \
+     or from a machine-wide process listing.";
+
+fn kill_deny(role: &str) -> Option<String> {
+    Some(format!("agent-guard ({role}): {KILL_REASON}"))
+}
+
+/// Case-insensitive PowerShell abbreviated-parameter-name match: does
+/// `arg` look like `-<prefix>` where `<prefix>` is a non-empty prefix
+/// of one of `names` (PowerShell resolves any unambiguous prefix of a
+/// parameter name, e.g. `-n`/`-Na`/`-Name` all bind `Stop-Process`'s
+/// `-Name`, which is itself aliased to `-ProcessName`)? Mirrors
+/// `ls_dir_has_recurse_flag`'s `-Recurse` matching for the same reason.
+fn ps_param_is(arg: &str, names: &[&str]) -> bool {
+    arg.starts_with('-') && {
+        let rest = arg[1..].to_lowercase();
+        !rest.is_empty() && names.iter().any(|n| n.starts_with(rest.as_str()))
+    }
+}
+
+/// Does `args` bind `-MethodName` (by word, not by abbreviation — this
+/// hook only checks the common two-word form) to `Terminate`/`Delete`?
+/// Used for `Invoke-CimMethod`, which is dangerous purely from its own
+/// arguments regardless of what CIM instance was piped into it.
+fn invoke_cim_terminate_deny(args: &[String]) -> bool {
+    args.iter().enumerate().any(|(i, a)| {
+        ps_param_is(a, &["methodname"])
+            && matches!(
+                args.get(i + 1).map(|v| v.as_str()),
+                Some(v) if v.eq_ignore_ascii_case("terminate") || v.eq_ignore_ascii_case("delete")
+            )
+    })
+}
+
+/// Does `args` look like `wmic process ... terminate`/`... delete` —
+/// a query-and-kill in one command, always by name or WQL filter
+/// rather than a PID this hook could single out as safe?
+fn wmic_process_kill(args: &[String]) -> bool {
+    rest_contains_ci(args, "process")
+        && (rest_contains_ci(args, "terminate") || rest_contains_ci(args, "delete"))
+}
+
+/// Every process-kill command and alias this hook knows of. `readonly`
+/// denies all of these outright — this role never needs to stop a
+/// process at all, so there's no by-PID exception the way `git`/`build`
+/// get (see `kill_by_name_or_pattern_deny`). `kill` covers both Bash's
+/// own command and PowerShell's alias for `Stop-Process`; `spps` is
+/// `Stop-Process`'s own alias.
+const KILL_CMDS_ALL: &[&str] = &["kill", "pkill", "killall", "taskkill", "stop-process", "spps"];
+
+fn kill_deny_readonly(word: &str, args: &[String]) -> Option<String> {
+    if KILL_CMDS_ALL.contains(&word) {
+        return kill_deny("readonly");
+    }
+    if word == "wmic" && wmic_process_kill(args) {
+        return kill_deny("readonly");
+    }
+    if word == "invoke-cimmethod" && invoke_cim_terminate_deny(args) {
+        return kill_deny("readonly");
+    }
+    None
+}
+
+/// `git`/`build` may kill a process they started by its own PID (Bash
+/// `kill 123`/`kill -9 123`/`kill $pid`, PowerShell `Stop-Process -Id
+/// 123`, `taskkill /PID 123`) — only the always-by-name/pattern forms
+/// are denied:
+/// - `pkill`/`killall`, which have no by-PID mode at all;
+/// - `Stop-Process`/`spps` given `-Name`/`-ProcessName`, or receiving
+///   pipeline input without `-Id`/`-InputObject` (e.g. `Get-Process
+///   pwsh | Stop-Process`) — the incident this guards against;
+/// - `taskkill /IM`/`-im` or `/FI`/`-fi` (case-insensitive);
+/// - `wmic process ... terminate`/`... delete`.
+fn kill_by_name_or_pattern_deny(
+    sc: &SimpleCommand,
+    word: &str,
+    args: &[String],
+    role: &str,
+) -> Option<String> {
+    match word {
+        "pkill" | "killall" => return kill_deny(role),
+        "stop-process" | "spps" => {
+            if args.iter().any(|a| ps_param_is(a, &["name", "processname"])) {
+                return kill_deny(role);
+            }
+            let has_direct_target =
+                args.iter().any(|a| ps_param_is(a, &["id"]) || ps_param_is(a, &["inputobject"]));
+            if sc.sep_before == shell::Sep::Pipe && !has_direct_target {
+                return kill_deny(role);
+            }
+        }
+        "taskkill" => {
+            let by_name_or_filter = args.iter().any(|a| {
+                a.eq_ignore_ascii_case("/im")
+                    || a.eq_ignore_ascii_case("-im")
+                    || a.eq_ignore_ascii_case("/fi")
+                    || a.eq_ignore_ascii_case("-fi")
+            });
+            if by_name_or_filter {
+                return kill_deny(role);
+            }
+        }
+        "wmic" if wmic_process_kill(args) => return kill_deny(role),
+        _ => {}
+    }
+    None
+}
+
 fn decide_readonly(
     command: &str,
     cwd: &str,
@@ -561,6 +675,9 @@ fn decide_readonly(
                     "`{}` starts a new process",
                     sc.raw
                 )));
+            }
+            if let Some(r) = kill_deny_readonly(&word, args) {
+                return Some(r);
             }
             if READONLY_STATE_CMDS.contains(&word.as_str())
                 && !all_temp(&word, args, cur_cwd, scratchpad, env)
@@ -730,6 +847,9 @@ fn decide_git(
             {
                 return Some(reason_git(&format!("`{}` edits a file in place", sc.raw)));
             }
+            if let Some(r) = kill_by_name_or_pattern_deny(sc, &word, args, "git") {
+                return Some(r);
+            }
             if READONLY_STATE_CMDS.contains(&word.as_str())
                 && !excluded.contains(&word.as_str())
                 && !all_temp(&word, args, cur_cwd, scratchpad, env)
@@ -870,6 +990,9 @@ fn decide_build(
             return Some(r);
         }
         if let Some(r) = recursive_root_search_deny(&word, args, cur_cwd, env, tool_name, "build") {
+            return Some(r);
+        }
+        if let Some(r) = kill_by_name_or_pattern_deny(sc, &word, args, "build") {
             return Some(r);
         }
         if delete_move_cmds.contains(&word.as_str()) {
@@ -1326,6 +1449,249 @@ mod tests {
         let dir = tmp.to_string_lossy().to_string();
         assert!(build(&format!("git init {dir}"), CWD).is_some());
         std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    // --- Process-kill commands: `readonly` denies every one outright;
+    // `git`/`build` allow killing a process by the PID the agent itself
+    // captured, but not by name, by pattern, or from a pipeline that
+    // never named a PID/InputObject on the killing stage itself. ---
+    #[test]
+    fn readonly_denies_kill_by_pid() {
+        assert!(ro("kill 123").is_some());
+    }
+    #[test]
+    fn readonly_denies_kill_signal_pid() {
+        assert!(ro("kill -9 123").is_some());
+    }
+    #[test]
+    fn readonly_denies_pkill() {
+        assert!(ro("pkill -f node").is_some());
+    }
+    #[test]
+    fn readonly_denies_killall() {
+        assert!(ro("killall node").is_some());
+    }
+    #[test]
+    fn readonly_denies_taskkill_by_pid() {
+        // Denied for readonly even though the PID-only form is fine for
+        // git/build: this role should never stop any process.
+        assert!(ro("taskkill /PID 123 /F").is_some());
+    }
+    #[test]
+    fn readonly_denies_stop_process_by_id() {
+        assert!(
+            decide(
+                "readonly",
+                "Stop-Process -Id 123",
+                WCWD,
+                None,
+                &env(&[]),
+                "PowerShell"
+            )
+            .is_some()
+        );
+    }
+    #[test]
+    fn readonly_denies_stop_process_by_id_list() {
+        assert!(
+            decide(
+                "readonly",
+                "Stop-Process -Id 1,2,3 -Force",
+                WCWD,
+                None,
+                &env(&[]),
+                "PowerShell"
+            )
+            .is_some()
+        );
+    }
+    #[test]
+    fn readonly_denies_stop_process_alias_spps() {
+        assert!(
+            decide("readonly", "spps -Name notepad", WCWD, None, &env(&[]), "PowerShell")
+                .is_some()
+        );
+    }
+    #[test]
+    fn readonly_denies_kill_as_powershell_alias() {
+        assert!(decide("readonly", "kill 123", WCWD, None, &env(&[]), "PowerShell").is_some());
+    }
+    #[test]
+    fn readonly_denies_wmic_process_delete() {
+        assert!(ro(r#"wmic process where "name='pwsh.exe'" delete"#).is_some());
+    }
+    #[test]
+    fn readonly_denies_wmic_process_call_terminate() {
+        assert!(ro(r#"wmic process where "processid=123" call terminate"#).is_some());
+    }
+    #[test]
+    fn readonly_denies_invoke_cimmethod_terminate() {
+        assert!(
+            decide(
+                "readonly",
+                "Get-CimInstance Win32_Process -Filter \"Name='pwsh.exe'\" | Invoke-CimMethod -MethodName Terminate",
+                WCWD,
+                None,
+                &env(&[]),
+                "PowerShell"
+            )
+            .is_some()
+        );
+    }
+    #[test]
+    fn readonly_denies_pkill_wrapped_in_bash_c() {
+        assert!(ro(r#"bash -c "pkill -f node""#).is_some());
+    }
+
+    #[test]
+    fn git_allows_kill_by_pid() {
+        assert_eq!(git_role("kill 123"), None);
+    }
+    #[test]
+    fn git_allows_stop_process_by_id() {
+        assert_eq!(
+            decide(
+                "git",
+                "Stop-Process -Id 123 -Force",
+                WCWD,
+                None,
+                &env(&[]),
+                "PowerShell"
+            ),
+            None
+        );
+    }
+    #[test]
+    fn git_allows_taskkill_by_pid() {
+        assert_eq!(git_role("taskkill /PID 123 /T /F"), None);
+    }
+    #[test]
+    fn git_denies_stop_process_by_name() {
+        assert!(
+            decide("git", "Stop-Process -Name pwsh", WCWD, None, &env(&[]), "PowerShell")
+                .is_some()
+        );
+    }
+    #[test]
+    fn git_denies_stop_process_pipeline_without_id() {
+        assert!(
+            decide(
+                "git",
+                "Get-Process pwsh | Stop-Process",
+                WCWD,
+                None,
+                &env(&[]),
+                "PowerShell"
+            )
+            .is_some()
+        );
+    }
+    #[test]
+    fn git_denies_taskkill_im() {
+        assert!(git_role("taskkill /IM notepad.exe /F").is_some());
+    }
+    #[test]
+    fn git_denies_taskkill_fi_filter() {
+        assert!(git_role(r#"taskkill /FI "IMAGENAME eq notepad.exe""#).is_some());
+    }
+    #[test]
+    fn git_denies_pkill() {
+        assert!(git_role("pkill -f node").is_some());
+    }
+    #[test]
+    fn git_denies_killall() {
+        assert!(git_role("killall node").is_some());
+    }
+    #[test]
+    fn git_denies_wmic_process_terminate() {
+        assert!(git_role(r#"wmic process where "processid=123" call terminate"#).is_some());
+    }
+
+    #[test]
+    fn build_allows_kill_by_pid() {
+        assert_eq!(build("kill 123", CWD), None);
+    }
+    #[test]
+    fn build_allows_kill_by_pid_variable() {
+        assert_eq!(build("kill $pid", CWD), None);
+    }
+    #[test]
+    fn build_allows_stop_process_by_id_list() {
+        assert_eq!(
+            decide(
+                "build",
+                "Stop-Process -Id 1,2,3 -Force",
+                WCWD,
+                None,
+                &env(&[]),
+                "PowerShell"
+            ),
+            None
+        );
+    }
+    #[test]
+    fn build_allows_stop_process_sequenced_after_capturing_pid() {
+        // Not a pipeline, and no -Name/-ProcessName: the by-PID exception
+        // still applies when the PID was captured in an earlier command.
+        assert_eq!(
+            decide(
+                "build",
+                "$p = Get-Process -Id 123; Stop-Process -InputObject $p",
+                WCWD,
+                None,
+                &env(&[]),
+                "PowerShell"
+            ),
+            None
+        );
+    }
+    #[test]
+    fn build_denies_incident_shape_get_process_where_stop_process() {
+        assert!(
+            decide(
+                "build",
+                "Get-Process powershell,pwsh | Where-Object {$_.CPU -gt 0} | Stop-Process -Force",
+                WCWD,
+                None,
+                &env(&[]),
+                "PowerShell"
+            )
+            .is_some()
+        );
+    }
+    #[test]
+    fn build_denies_stop_process_by_processname_alias() {
+        assert!(
+            decide(
+                "build",
+                "Stop-Process -ProcessName pwsh",
+                WCWD,
+                None,
+                &env(&[]),
+                "PowerShell"
+            )
+            .is_some()
+        );
+    }
+    #[test]
+    fn build_denies_taskkill_im_lowercase_dash() {
+        assert!(build("taskkill -im notepad.exe -f", CWD).is_some());
+    }
+    #[test]
+    fn build_denies_taskkill_fi_filter() {
+        assert!(build(r#"taskkill /FI "IMAGENAME eq notepad.exe""#, CWD).is_some());
+    }
+    #[test]
+    fn build_denies_pkill_wrapped_in_timeout() {
+        assert!(build("timeout 5 pkill -f node", CWD).is_some());
+    }
+    #[test]
+    fn build_denies_killall() {
+        assert!(build("killall node", CWD).is_some());
+    }
+    #[test]
+    fn build_denies_wmic_process_delete() {
+        assert!(build(r#"wmic process where "name='pwsh.exe'" delete"#, CWD).is_some());
     }
 
     // --- Windows scratchpad false positives, from real denied

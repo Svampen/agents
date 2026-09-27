@@ -61,6 +61,15 @@ say which one you picked.
    `run_in_background`), stop it with TaskStop (its task ID is in the
    tool result that backgrounded it), or confirm it finished, before you
    report back; a background command left running outlives you.
+9. Stop only processes you started: through TaskStop, or by a PID you
+   captured when you started it (`Start-Process -PassThru`, `$!`; stop
+   it with `Stop-Process -Id $p.Id` or `-InputObject $p`, never by
+   piping it into `Stop-Process`), or a child of one confirmed through
+   its parent PID. Never choose a process to stop from a machine-wide
+   listing by name, command line or idleness; other agents and Skein run
+   shells that look exactly like yours. If a process you did not start
+   is in the way (a locked file, a busy port), stop and report it
+   instead of killing it.
 
 If the brief names a Skein review comment, read it with `get_comment`:
 `anchor_lines` is what the reviewer wrote against, `current_context`

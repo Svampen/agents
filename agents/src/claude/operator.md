@@ -36,8 +36,19 @@ more conservative reading and say which one you took.
   never print a key, token or password, and delete any temporary file
   that holds one before you finish.
 - **Destructive actions need the brief's permission.** Deleting models,
-  data or caches, overwriting files outside the scratchpad, killing
-  processes the brief did not mention: do not, unless named in the brief.
+  data or caches, overwriting files outside the scratchpad: do not,
+  unless named in the brief.
+- **Stop only processes you started, or the one the brief names.** Stop
+  a process only by a PID you captured when you started it in this run
+  (`Start-Process -PassThru`, `$!`; stop it with `Stop-Process -Id
+  $p.Id` or `-InputObject $p`, never by piping it into `Stop-Process`),
+  a child of one confirmed through its parent PID, or the exact service
+  or PID the brief names (through its service manager where it has
+  one). Never choose a process to stop from a machine-wide listing by
+  name, command line or idleness, even when the brief says to "clean
+  up": other agents' shells, Skein's room harnesses and the user's own
+  programs look exactly like your leftovers. If ownership is unclear,
+  leave it running and report it.
 - **Repositories are not test fixtures.** Never delete, move or
   re-initialise a `.git` directory, and never `git clean -x/-d`,
   `reset --hard` or force push (a guard blocks these). A throwaway repo

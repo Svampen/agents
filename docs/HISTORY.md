@@ -11,6 +11,45 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.7 — 2026-09-27 — stop only processes you started
+
+**What changed:** `orchestrator` and `director` gain a "stop only
+processes you started" bullet in their `# Safety` sections; `coder`
+gains it as rule 9 in its numbered list; `operator` gains it as a new
+bullet in `## Rules`, replacing the old "killing processes the brief
+did not mention" clause on the destructive-actions bullet. All four
+now say: stop a process only by a PID you captured when you started it
+(`Start-Process -PassThru`, `$!`), through `TaskStop`, or a child of
+one confirmed through its parent PID; operator's bullet also allows
+the exact service or PID its brief names. None may choose a process to
+stop from a machine-wide listing by name, command line or idleness.
+
+Companion change in `agent-guard`: the readonly role (researcher,
+analyst, reviewer) is denied every process-kill command (`kill`,
+`pkill`, `killall`, `taskkill`, `Stop-Process`/`spps`, `wmic ...
+process ... terminate`, `Invoke-CimMethod -MethodName Terminate`). The
+git and build roles (scribe, coder, operator) are denied the by-name
+and pattern forms only: `pkill`, `killall`, `Stop-Process -Name` or
+fed from a pipeline without `-Id`, `taskkill /IM` or `/FI`, `wmic`
+terminate. Killing by PID stays allowed for them. Known gap:
+`Get-CimInstance ... | Remove-CimInstance` is not caught.
+
+**Why:** On 2026-09-27 an orchestrator agent cleaning up after a
+stress test listed every powershell.exe/pwsh.exe process on the
+machine, assumed the idle ones were its own leftovers, and
+force-stopped 13 of them; they were the user's own Skein room shell
+harnesses running in other rooms, and all 13 died. The guard change
+would not have caught this incident: the orchestrator runs unguarded,
+and whether a PID is safe to kill depends on who started it at
+runtime, which a static hook cannot see. It is a backstop for the
+crudest pattern in subagents; the prompt rule is the fix. Operator's
+old clause did not help either, since a "clean up" brief satisfies
+"the brief did not mention" without naming a single PID.
+
+**Measured:** Unmeasured.
+
+---
+
 ## v5.6 — 2026-09-27 — director and orchestrator drop Task* for Skein room/mail verbs
 
 **What changed:** `director` and `orchestrator` drop `TaskCreate`,
