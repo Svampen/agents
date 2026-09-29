@@ -11,6 +11,32 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.12 — 2026-09-29 — director and orchestrator get harness tools; orchestrator reads rooms
+
+**What changed:** `director` gains `mcp__plugin_skein_api__open_harness`
+and `close_harness`, scoped to rooms it created, with a new "Opening
+harnesses" section. `orchestrator` gains `list_rooms`, `get_room` and
+`list_harnesses` (read-only) plus `open_harness` and `close_harness`
+scoped to its own room; it still has no `create_room` or `close_room`.
+Both agents propose `open_harness` through AskUserQuestion (kind, agent,
+why) and call it only on an explicit yes; opening a harness is on each
+Safety list. `close_harness` only for harnesses the agent itself opened,
+never itself, never a room's last harness. On a refusal the agent
+reports the code and never retries in a loop. Each prompt says briefly
+when a harness beats a subagent (second-model review, a long-running job
+that should not block); subagents remain the default.
+`docs/claude-agents.md` updated to match.
+
+**Why:** Skein 0.3.7 added the verbs (max 8 harnesses per room; refusal
+codes such as `not_creator`, `last_harness`, `room_full`). The user
+decided harnesses need explicit confirmation because each is a full
+agent process that costs like a session, and that room creation stays
+with the director.
+
+**Measured:** Unmeasured.
+
+---
+
 ## v5.11 — 2026-09-29 — director archives finished rooms with close_room on the user's yes
 
 **What changed:** `director` gains `mcp__plugin_skein_api__close_room`

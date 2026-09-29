@@ -104,10 +104,10 @@ output file.
 
 | Agent | Model | Role |
 |---|---|---|
-| orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default |
+| orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default; may open a harness in its own room on the user's yes |
 | orchestrator-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
 | orchestrator-opus | opus, effort high | same body, stamped from `variants.toml` |
-| director | inherits (pick with `/model`) | main session for a Skein main-branch room; plans with the user, opens worktree rooms via `create_room`, tracks them via Skein's room listing and mail, archives finished rooms via `close_room` on the user's yes; no Edit/Write/LSP, writes no code itself |
+| director | inherits (pick with `/model`) | main session for a Skein main-branch room; plans with the user, opens worktree rooms via `create_room`, tracks them via Skein's room listing and mail, archives finished rooms via `close_room` on the user's yes, opens/closes harnesses in rooms it created on the user's yes; no Edit/Write/LSP, writes no code itself |
 | director-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
 | director-opus | opus, effort high | same body, stamped from `variants.toml` |
 | explore | haiku | fact-finding, one narrow question, read-only, short summary |
@@ -152,17 +152,33 @@ replaying mail. `director` gets all four: `list_rooms {created_by:
 "me"}` rebuilds its room table from each room's own last_status,
 `get_room` verifies a room's sign-off before relaying a
 review/landed claim, and `message_history` rereads a thread without
-marking it read. `orchestrator` gets `message_history` only, to reread
-its director thread after compaction. Both agents' `tools` drop
+marking it read. `orchestrator` originally got `message_history` only,
+to reread its director thread after compaction (since v5.12 it also gets
+the room-reading verbs, see below). Both agents' `tools` drop
 `TaskCreate`, `TaskUpdate`, `TaskList` and `TaskGet` (keeping
 `TaskStop`): Claude Code v2.1.233 turned those four off by default on
 newer models, a frontmatter listing does not enable them, and they are
 not re-injected after compaction, which made them a poor room registry.
 
+Skein v0.3.7 added `open_harness` (`room`, optional `kind`, `agent`,
+`prompt`) and `close_harness` (`harness`): allowed only for the caller's
+own room or rooms it created, at most 8 harnesses per room, and a caller
+cannot close itself or a room's last harness. Refusals carry a code:
+`disabled`, `rate_limited`, `not_creator`, `self`, `not_in_scope`,
+`archived`, `last_harness`, `permission_open`, `unsaved_files`,
+`repo_mismatch`, `room_full`. A harness is a full agent process and
+costs like a session, so roster v5.12 gives both agents the pair only
+behind an AskUserQuestion (kind, agent, why) and an explicit yes; each
+closes only harnesses it opened itself. The orchestrator's scope is its
+own room and it also gets `list_rooms`, `get_room` and `list_harnesses`;
+it still does not get `create_room` or `close_room`. Subagents remain
+the default; a harness is for a second-model review or a long job that
+should not block.
+
 | Agent | Skein tools |
 |---|---|
-| orchestrator (+ variants) | `list_comments`, `get_comment`, `get_diff`, `reply`, `mark_addressed`, `review_status`, `send_message`, `read_messages`, `message_history`, `find_rooms_for_path`, plus `Skill` for the skein-review skill |
-| director (+ variants) | `create_room`, `close_room`, `list_rooms`, `get_room`, `list_harnesses`, `send_message`, `read_messages`, `message_history`, `review_status`, `find_rooms_for_path` |
+| orchestrator (+ variants) | `list_comments`, `get_comment`, `get_diff`, `reply`, `mark_addressed`, `review_status`, `send_message`, `read_messages`, `message_history`, `find_rooms_for_path`, `list_rooms`, `get_room`, `list_harnesses`, `open_harness` and `close_harness` (both own room only), plus `Skill` for the skein-review skill |
+| director (+ variants) | `create_room`, `close_room`, `open_harness` and `close_harness` (both rooms it created), `list_rooms`, `get_room`, `list_harnesses`, `send_message`, `read_messages`, `message_history`, `review_status`, `find_rooms_for_path` |
 | scribe | `review_status`, the gate before push/PR |
 | coder | `get_comment`, `get_diff` |
 | reviewer | `list_comments`, `get_diff` |
