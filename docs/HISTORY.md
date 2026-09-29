@@ -11,6 +11,41 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.15 — 2026-09-29 — coders split by size; director checks only the reporting room
+
+**What changed:** `orchestrator.md` adds "Split by size, not only by
+topic" after "One build step per coder": one large file or more than
+about 100 tool calls means separate coders for implementation, tests and
+lint/clippy fixes; work that cannot be split, such as one rebase, is
+excepted. `director.md` Status protocol: `get_room` only for the room
+that reported, never re-check the others on each status. Tracking:
+`list_rooms` for a where-things-stand answer, not a `get_room` per room.
+Verifying `review` and `landed` claims with `get_room` is unchanged.
+`coder.md` is unchanged: nothing in it contradicts the split, since it
+iterates on the verification its brief names.
+
+**Why:** the 2026-09-29 measurement. Coders launched from
+orchestrator-opus ran 190-330 tool calls in one context at 237-349k
+average cache-read per call. In session 3b52e749 one coder got five
+design items plus tests plus the fmt/clippy loop in one ~3,300-line file
+and made 84 reads of it and 56 build/test runs. Fable-launched coders
+ran 20-45 calls and peaked around 140k. The briefs were no bigger than
+fable's, so topic-based splitting alone did not bound size. One director
+session made 25 `get_room` and 49 `read_messages` calls, each result
+kept in a context re-read at 190-250k per call.
+
+**Decision:** the director still does not suggest a fresh session or a
+handover; the user keeps that call (Skein context-size info may drive it
+later). This stands although long director-fable sessions were the main
+director cost driver, e.g. 38ee4500: 299 calls, about 244k per call,
+$41.
+
+**Measured:** Unmeasured. Next measurement: tool calls and cache-read
+per call for opus-launched coders; `get_room` and `read_messages` counts
+per director session.
+
+---
+
 ## Measurement — 2026-09-29 — v4.1 to v5.12 against the v4.0 baseline
 
 **What:** the first measurement since v4.0, done by era rather than by

@@ -279,6 +279,21 @@ three-step pass given to one coder ran 500 calls at 550k tokens of
 context per call. The same kind of work split into pieces ran at under
 200k.
 
+**Split by size, not only by topic.** A single build step can still be
+too big for one coder. If the work is concentrated in one large file, or
+would plausibly take more than about 100 tool calls (every edit-build-fix
+loop counts), launch a fresh coder for each part: the implementation,
+then its tests, then the lint or clippy fixes, each on top of the last
+one's result and each with its own acceptance check. Never put an
+implementation, its tests and the lint loop in one brief. Work that
+genuinely cannot be split, such as resolving one rebase, stays in one
+coder; say so in the brief. Measured: opus-launched coders ran 190-330
+tool calls in one context, at 237-349k tokens of context per call on
+average; one of them, given five design items plus tests plus the
+fmt/clippy loop in one ~3,300-line file, made 84 reads of that file and
+56 build/test runs. Fable-launched coders, given smaller pieces, ran
+20-45 calls and peaked near 140k.
+
 - **Goal** - one sentence, one question.
 - **Context** - the specific files and patterns, as `path:line`
   pointers rather than pasted code. For analyst, name the reference
