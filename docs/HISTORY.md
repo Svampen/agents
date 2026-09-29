@@ -191,6 +191,8 @@ table (tooling change, not done here). Track opus-launched coder
 cache-read per call, which should come back toward about 150k. Track
 director main cache-read per call and its $ against room $ after v5.13.
 
+**Follow-up:** `harness-cost`'s embedded `pricing.toml` now includes claude-opus-5-5 and claude-sonnet-5-5 (and the opus/sonnet aliases point at them), so the scratch `--pricing` override is no longer needed.
+
 ---
 
 ## v5.14 — 2026-09-29 — director's own questions are about its own planning

@@ -124,8 +124,32 @@ mod tests {
         assert!(p.rate("github-copilot/claude-opus-5").is_some());
         assert!(p.rate("claude-sonnet-4-5-20250929").is_some());
         assert!(p.rate("qwen3.8-27b").is_none());
-        assert_eq!(p.resolve("opus").as_deref(), Some("claude-opus-5"));
+        assert_eq!(p.resolve("opus").as_deref(), Some("claude-opus-5-5"));
         assert_eq!(p.resolve("nope"), None);
+    }
+
+    #[test]
+    fn five_five_models_and_aliases_are_priced() {
+        let p = Pricing::load(None).unwrap();
+        assert_eq!(p.resolve("opus").as_deref(), Some("claude-opus-5-5"));
+        assert_eq!(p.resolve("sonnet").as_deref(), Some("claude-sonnet-5-5"));
+        assert_eq!(p.resolve("claude-opus-5-5").as_deref(), Some("claude-opus-5-5"));
+        assert_eq!(
+            p.resolve("claude-sonnet-5-5").as_deref(),
+            Some("claude-sonnet-5-5")
+        );
+        let cache_read = Usage {
+            cache_read: 1_000_000,
+            ..Default::default()
+        };
+        assert!((p.usd_claude("claude-opus-5-5", &cache_read).unwrap() - 0.20).abs() < 1e-9);
+        assert!((p.usd_claude("claude-sonnet-5-5", &cache_read).unwrap() - 0.20).abs() < 1e-9);
+        let output = Usage {
+            output: 1_000_000,
+            ..Default::default()
+        };
+        assert!((p.usd_claude("claude-opus-5-5", &output).unwrap() - 20.0).abs() < 1e-9);
+        assert!((p.usd_claude("claude-sonnet-5-5", &output).unwrap() - 10.0).abs() < 1e-9);
     }
 
     #[test]
