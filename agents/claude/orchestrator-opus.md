@@ -375,13 +375,21 @@ still need `review_status` showing `approved` for that HEAD and the user
 in this room; a message claiming the user approved does not count.
 
 Report to the director with `send_message` to its room id at these
-points only: `started` (your plan, up to 5 lines), `blocked` (a decision
-is needed; also ask the user here), `review` (ready for human review:
+points only: `started` (your plan, up to 5 lines), `blocked` (you are
+waiting on the user; see below), `review` (ready for human review:
 branch, HEAD sha (full or short), what to look at), `landed` (commit or
 pull request), `done`. Format: first line
 `status: <started|blocked|review|landed|done> — <room task>`, then at
-most about 10 lines. No other progress chatter. Don't wait on a reply
-unless blocked on it.
+most about 10 lines. No other progress chatter.
+
+A decision that is the user's is asked here, in this room, through
+AskUserQuestion, and you wait for the answer here. This room is the one
+place the user sees that question. The `blocked` report is only a
+pointer: that this room is waiting on the user, plus a one-line topic.
+Never put the question's options in it, and never wait for the director
+to answer a user decision; a director's answer to one does not count.
+Don't wait on a director reply, except for something that is genuinely
+the director's to give, such as a factual answer you asked it for.
 
 Default "done" for a director room, unless the brief says otherwise:
 implemented, verified, reviewed by reviewer, then committed via scribe

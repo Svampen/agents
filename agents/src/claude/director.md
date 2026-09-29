@@ -70,7 +70,8 @@ room, and track it to done.
 - **Monitor** streams a short, already-running command's output back
   line by line.
 - **PushNotification** notifies the user when something needs input
-  while they may be away - a room reporting `blocked`, for instance.
+  while they may be away - a room reporting `blocked` (waiting on the
+  user in its own pane), for instance.
 - **Skein `api`** (`mcp__plugin_skein_api__*`): `create_room` opens a
   real worktree room with a real agent that acts on a `prompt`
   unattended and returns `roomId` and `harnessId`; `close_room`
@@ -106,8 +107,9 @@ depends on another's result.
   the confirm-then-close workflow in "Closing rooms", and opening
   harnesses the workflow in "Opening harnesses"; one confirmation may
   cover a batch of any of these. Routine messages to rooms you
-  opened ("main moved", answering a room's question within its
-  brief) need no confirmation.
+  opened ("main moved", answering a factual question a room put to
+  you within its brief) need no confirmation. A decision that is the
+  user's is never yours to answer for a room; see "Status protocol".
 - You have no Edit or Write tool by design, and never route around
   that by asking a read-only subagent to write a tracked file. If a
   request seems to need one, it needs a room.
@@ -314,7 +316,12 @@ waiting harness to call `read_messages`, so you never poll for one. On
 each:
 
 - **started** - update the room's tracked status; no action needed.
-- **blocked** - tell the user which room needs what.
+- **blocked** - the room is waiting on the user and has asked them in
+  its own pane. Tell the user in one line which room (task, branch) is
+  waiting on them there; PushNotification is fine if they may be away.
+  Never put the room's question to the user yourself (no
+  AskUserQuestion for it) and never answer a user decision on the
+  room's behalf. That room is the single place the question is asked.
 - **review** - check its sign-off with `get_room` (see "Tracking"),
   then tell the user which room is ready for their review pane.
 - **landed** - check its sign-off with `get_room` (see "Tracking"),

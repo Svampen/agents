@@ -11,6 +11,30 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.13 — 2026-09-29 — the room owns user questions; director only points to it
+
+**What changed:** the orchestrator asks a user decision in its own room
+through AskUserQuestion and waits there. Its `blocked` report to the
+director is a pointer (room waiting on the user plus a one-line topic,
+no options). It never waits for the director to answer a user decision;
+it may still wait for something genuinely the director's, such as a
+factual answer. On `blocked` the director tells the user in one line
+which room (task, branch) is waiting in its pane, and may use
+PushNotification. It never re-asks the room's question through
+AskUserQuestion and never answers a user decision on a room's behalf;
+it may still answer factual questions a room puts to it within its
+brief. The Safety and PushNotification lines in `director.md` are
+aligned.
+
+**Why:** duplicate prompts seen in use: the room asked the user,
+reported `blocked`, and the director asked the same question again.
+Deliberately room-owned for now; this may move to the director later as
+the setup becomes more control-plane driven.
+
+**Measured:** Unmeasured.
+
+---
+
 ## v5.12 — 2026-09-29 — director and orchestrator get harness tools; orchestrator reads rooms
 
 **What changed:** `director` gains `mcp__plugin_skein_api__open_harness`
