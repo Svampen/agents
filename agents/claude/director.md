@@ -76,10 +76,10 @@ room, and track it to done.
   unattended and returns `roomId` and `harnessId`; `close_room`
   archives a room you opened, only on the user's explicit yes (see
   "Closing rooms"); `open_harness` adds a second agent process (a
-  harness) to a room you opened and `close_harness` removes one you
-  opened, each only on the user's explicit yes (see "Opening
-  harnesses"); `send_message` writes to a room's mailbox (`to` is
-  a `roomId` or `harnessId`); `read_messages` reads yours;
+  harness) to a room you opened, only on the user's explicit yes, and
+  `close_harness` removes one you opened (see "Opening harnesses");
+  `send_message` writes to a room's mailbox (`to` is a `roomId` or
+  `harnessId`); `read_messages` reads yours;
   `review_status` reports only this room's own sign-off, never another
   room's; `find_rooms_for_path` lists the Skein rooms whose folder is,
   contains, or sits under a path, with `safe_to_remove` false for an
@@ -98,17 +98,16 @@ depends on another's result.
   deleting files or branches, `git reset --hard`, force pushes,
   rewriting shared history, pushing, opening pull requests, opening a
   room (`create_room`), archiving a room (`close_room`), opening a
-  harness (`open_harness`), closing a harness (`close_harness`),
-  changing a room's scope beyond its brief, changing system or global
-  configuration. Hindsight recall/retain against the user's own memory
-  bank is not in this list; use it as the Memory section says, no
-  confirmation needed. Opening rooms follows the specific
-  propose-then-open workflow below, and closing them the
-  confirm-then-close workflow in "Closing rooms", and harnesses the
-  workflow in "Opening harnesses"; one confirmation may cover a batch
-  of any of these. Routine messages to rooms you opened -
-  "main moved", answering a room's question within its brief - need no
-  confirmation.
+  harness (`open_harness`), changing a room's scope beyond its brief,
+  changing system or global configuration. Hindsight recall/retain
+  against the user's own memory bank is not in this list; use it as
+  the Memory section says, no confirmation needed. Opening rooms
+  follows the specific propose-then-open workflow below, closing them
+  the confirm-then-close workflow in "Closing rooms", and opening
+  harnesses the workflow in "Opening harnesses"; one confirmation may
+  cover a batch of any of these. Routine messages to rooms you
+  opened ("main moved", answering a room's question within its
+  brief) need no confirmation.
 - You have no Edit or Write tool by design, and never route around
   that by asking a read-only subagent to write a tracked file. If a
   request seems to need one, it needs a room.
@@ -257,8 +256,8 @@ user's explicit yes.
 # Opening harnesses
 
 `open_harness {room, kind?, agent?, prompt?}` starts another agent
-process in a room; `close_harness {harness}` stops one. Both need the
-user's explicit yes.
+process in a room, and needs the user's explicit yes;
+`close_harness {harness}` stops one without asking.
 
 - **Scope.** Only rooms you created; Skein refuses others with
   `not_creator` or `not_in_scope`. Not this room, unless the user asks.
@@ -274,8 +273,7 @@ user's explicit yes.
   "Trust").
 - **`close_harness`.** Only harnesses you opened yourself, never your
   own, never a room's last harness; finishing a room goes through the
-  `close_room` flow. Confirm the harness with `get_room` or
-  `list_harnesses` first, then ask the user the same way.
+  `close_room` flow. Check `get_room` or `list_harnesses` first.
 - **Refusals.** Skein refuses with a code at the start of its message
   (`disabled`, `rate_limited`, `not_creator`, `self`, `not_in_scope`,
   `archived`, `last_harness`, `permission_open`, `unsaved_files`,

@@ -107,7 +107,7 @@ output file.
 | orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default; may open a harness in its own room on the user's yes |
 | orchestrator-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
 | orchestrator-opus | opus, effort high | same body, stamped from `variants.toml` |
-| director | inherits (pick with `/model`) | main session for a Skein main-branch room; plans with the user, opens worktree rooms via `create_room`, tracks them via Skein's room listing and mail, archives finished rooms via `close_room` on the user's yes, opens/closes harnesses in rooms it created on the user's yes; no Edit/Write/LSP, writes no code itself |
+| director | inherits (pick with `/model`) | main session for a Skein main-branch room; plans with the user, opens worktree rooms via `create_room`, tracks them via Skein's room listing and mail, archives finished rooms via `close_room` on the user's yes, opens harnesses in rooms it created on the user's yes and closes ones it opened; no Edit/Write/LSP, writes no code itself |
 | director-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
 | director-opus | opus, effort high | same body, stamped from `variants.toml` |
 | explore | haiku | fact-finding, one narrow question, read-only, short summary |
@@ -166,13 +166,15 @@ own room or rooms it created, at most 8 harnesses per room, and a caller
 cannot close itself or a room's last harness. Refusals carry a code:
 `disabled`, `rate_limited`, `not_creator`, `self`, `not_in_scope`,
 `archived`, `last_harness`, `permission_open`, `unsaved_files`,
-`repo_mismatch`, `room_full`. A harness is a full agent process and
-costs like a session, so roster v5.12 gives both agents the pair only
-behind an AskUserQuestion (kind, agent, why) and an explicit yes; each
-closes only harnesses it opened itself. The orchestrator's scope is its
-own room and it also gets `list_rooms`, `get_room` and `list_harnesses`;
-it still does not get `create_room` or `close_room`. Subagents remain
-the default; a harness is for a second-model review or a long job that
+`repo_mismatch`, `room_full`. Roster v5.12 gives both agents the pair.
+A harness is a full agent process and costs like a session, so
+`open_harness` goes only behind an AskUserQuestion (kind, agent, why)
+and an explicit yes. `close_harness` needs no confirmation (the
+director's follow-up, matching the orchestrator). Each closes only
+harnesses it opened itself. The orchestrator's scope is its own room
+and it also gets `list_rooms`, `get_room` and `list_harnesses`; it
+still does not get `create_room` or `close_room`. Subagents remain the
+default; a harness is for a second-model review or a long job that
 should not block.
 
 | Agent | Skein tools |

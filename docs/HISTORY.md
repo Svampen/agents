@@ -33,6 +33,11 @@ decided harnesses need explicit confirmation because each is a full
 agent process that costs like a session, and that room creation stays
 with the director.
 
+**Follow-up (same day):** the director no longer asks before
+`close_harness`, matching the orchestrator (user's decision: closing
+only ends a process the agent itself started, so it needs no
+confirmation); `open_harness` stays gated in both. Still unmeasured.
+
 **Measured:** Unmeasured.
 
 ---
