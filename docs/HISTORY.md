@@ -11,6 +11,206 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Measurement — 2026-09-29 — v4.1 to v5.12 against the v4.0 baseline
+
+**What:** the first measurement since v4.0, done by era rather than by
+version. Sessions do not record a roster version, and `~/.claude/agents`
+links to the main checkout, so the roster live at any moment was
+whatever `main` held. Era boundaries are the commit times of the roster
+commits on `main` (local time, +0200):
+
+| era | versions | from | to |
+|---|---|---|---|
+| E0 | v2–v3.9 (the v4.0 baseline window) | 09-13 | 09-18 18:49 (c5cd299) |
+| E1 | v4.0–v4.5 | 09-18 18:49 | 09-25 01:00 (5e9c809) |
+| E2 | v5.0–v5.5 | 09-25 01:00 | 09-27 13:45 (11af554) |
+| E3 | v5.6–v5.12 | 09-27 13:45 | 09-29 17:40 (75729b8) |
+| E4 | v5.13+ | 09-29 17:40 | too new; 1 session, $2.30 |
+
+**Method:** each session goes wholly to the era in which it started,
+taken from the first timestamp in its transcript. Subagent cost follows
+the session. 66 sessions ($1,229, mostly plain) started before 09-13 and are in no era; that is why the eras sum to less than the month total. E0 was re-run with the current build, so all eras use the
+same tool and prices. The per-session `claude run` post-mortems cover
+2–4 sessions per era: the most expensive orchestrator, the most
+expensive director, and one mid-cost session. The waste counts come
+from grepping those sessions' transcripts (unique tool_use ids).
+
+**Pricing override:** the embedded `tools/harness-cost/pricing.toml`
+has no row for `claude-opus-5-5` or `claude-sonnet-5-5`, so their cost
+reads $0. That understated the month by $679 ($4,548 against $5,227)
+and made every opus-5-5 main look free. Every number below uses a
+scratch copy of the table with two rows added at the list prices on
+platform.claude.com on 2026-09-29. Per MTok, the columns are input /
+5m write / 1h write / cache read / output:
+
+    claude-opus-5-5    4 / 5 / 8 / 0.20 / 20
+    claude-sonnet-5-5  2 / 2.50 / 4 / 0.20 / 10
+
+`--main-on opus` still prices on the table's `opus` alias,
+`claude-opus-5`.
+
+**Commands** (from the repo root; `P` is the override file):
+
+    cargo run -q -p harness-cost -- claude report --month 2026-09 --pricing $P --by day
+    cargo run -q -p harness-cost -- claude report --month 2026-09 --pricing $P --by session,ran-as,agent
+    cargo run -q -p harness-cost -- claude report --month 2026-09 --pricing $P --by session,ran-as,model
+    cargo run -q -p harness-cost -- claude report --month 2026-09 --pricing $P --by session,project
+    cargo run -q -p harness-cost -- claude report --month 2026-09 --pricing $P --by day,session --ran-as <agent>
+    cargo run -q -p harness-cost -- claude run <session> --pricing $P
+    cargo run -q -p harness-cost -- claude run <session> --pricing $P --main-on opus --main-on fable
+    cargo run -q -p harness-cost -- opencode report --month 2026-09 --by day
+
+The era assignment by start time, the director-to-room matching and the
+waste counts were done with throwaway scripts over the session JSONL.
+Those scripts are not in the repo.
+
+**Sessions and cost per era** (API-equivalent $, sessions/$):
+
+| era | sessions | $ | $/session | orch-opus | orch-fable | dir-opus | dir-fable | plain | other |
+|---|---|---|---|---|---|---|---|---|---|
+| E0 | 110 | 855 | 7.8 | 50/390 | 11/259 | – | – | 20/180 | 29/26 |
+| E1 | 191 | 1,767 | 9.3 | 151/1,203 | 23/556 | – | – | 16/7 | 1/0 |
+| E2 | 108 | 668 | 6.2 | 71/522 | 6/59 | 11/62 | 2/12 | 18/13 | – |
+| E3 | 111 | 704 | 6.3 | 75/416 | 8/120 | 17/86 | 3/76 | 8/7 | – |
+
+The re-run E0 against the v4.0 entry: orchestrator-opus 50 sessions and
+$390 (was 48 and $354); orchestrator-fable 11 and $259 (was 11 and $239).
+The 8–10% rise fits the output-token fix (skein#295) having landed. That
+is not verified.
+
+**By model ($):** opus 332 / 620 / 246 / 283; sonnet 360 / 913 / 362 /
+249; fable 147 / 190 / 41 / 150; haiku 15 / 45 / 20 / 21 (E0 / E1 / E2 /
+E3).
+
+**Main vs subagents ($):**
+
+| era | main | coder | reviewer | operator | analyst | scribe | explore | researcher | other |
+|---|---|---|---|---|---|---|---|---|---|
+| E0 | 477 | 233 | 24 | 44 | 4 | 6 | 8 | 10 | 48 |
+| E1 | 806 | 679 | 59 | 38 | 22 | 16 | 26 | 10 | 111 |
+| E2 | 282 | 204 | 33 | 9 | 15 | 10 | 9 | 3 | 102 |
+| E3 | 430 | 120 | 25 | 17 | 7 | 12 | 9 | 5 | 79 |
+
+**Delegated share (subagent $ / total $):**
+
+| era | orch-opus | orch-fable | dir-opus | dir-fable | all orch+dir |
+|---|---|---|---|---|---|
+| E0 | 42% | 70% | – | – | 53% |
+| E1 | 49% | 66% | – | – | 55% |
+| E2 | 67% | 51% | 11% | 3% | 59% |
+| E3 | 54% | 36% | 7% | 2% | 39% |
+
+**Main cache-read per call and main $/call:**
+
+| era | orch-opus | orch-fable | dir-opus | dir-fable |
+|---|---|---|---|---|
+| E0 | 101k, 0.113 | 95k, 0.151 | – | – |
+| E1 | 113k, 0.093 | 119k, 0.134 | – | – |
+| E2 | 115k, 0.058 | 105k, 0.102 | 123k, 0.053 | 80k, 0.126 |
+| E3 | 111k, 0.054 | 143k, 0.168 | 127k, 0.056 | 191k, 0.164 |
+
+**Director against its rooms:** rooms are attributed through
+`created_by` in Skein's room list, then matched to sessions by cwd.
+
+| era | director sessions / $ | rooms / their $ | rooms $ per director $ |
+|---|---|---|---|
+| E2 | 13 / 74 | 62 / 496 | 6.7x |
+| E3 | 20 / 162 | 80 / 519 | 3.2x |
+
+**Post-mortems:**
+
+| session | era | ran as | $ | main share | delegation saved | coder cache-read/call (avg, max) |
+|---|---|---|---|---|---|---|
+| ec859bab | E1 | orch-fable | 54.45 | 17% | 47% | 139k, 251k |
+| 1bd83f30 | E1 | orch-opus | 104.00 | 17% | 18% | 114k, 258k |
+| 5a897245 | E1 | orch-fable | 21.92 | 27% | 54% | 121k, 165k |
+| 89cee750 | E2 | orch-opus | 67.33 | 10% | 13% | 259k, 349k |
+| 80a7058b | E2 | orch-opus | 13.46 | 22% | 27% | 129k, 187k |
+| 24cbdd5d | E2 | orch-fable | 23.62 | 30% | 58% | 117k, 158k |
+| de358cc0 | E2 | dir-opus | 13.90 | 97% | – | 8 rooms, 43 read_messages |
+| 3b52e749 | E3 | orch-opus | 30.36 | 16% | 14% | 274k, 324k |
+| 5a259d31 | E3 | orch-fable | 18.29 | 62% | 63% | 78k, 108k |
+| a34dacff | E3 | orch-fable | 9.41 | 74% | 72% | 67k, 76k |
+| 38ee4500 | E3 | dir-fable | 40.76 | 98% | – | 9 rooms, 25 get_room, 49 read_messages, 244k/call |
+| e6307a0d | E3 | dir-opus | 18.18 | 95% | – | 5 rooms, 16 get_room, 30 read_messages, 191k/call |
+
+**Findings:**
+- Cost per session fell from $7.8 (E0) and $9.3 (E1) to about $6.2 in
+  both v5 eras. E1 was the busiest period (191 sessions, $1,767), mostly
+  orchestrator-opus.
+- The v4.0 target for fable-launched coders is met. Their cache-read
+  per call went from 240–300k (worst 547k) in the baseline to 121–139k
+  in E1, 102–117k in E2 and 67–78k in E3.
+- Opus-launched coders got worse instead. The baseline was ~92k; E1
+  measured 114k, and E2/E3 each had an outlier session: 89cee750 at
+  259k average (c-rebase: 328 calls, $16.94) and 3b52e749 at 274k
+  (rust-362: 300 calls, 324k/call, one file read 84 times). "One build
+  step per coder" is not holding in orchestrator-opus sessions.
+- On opus-5-5, delegation saves much less than on opus-5 or fable. Its
+  cache read ($0.20/MTok) costs the same as sonnet-5's (the model the coders ran on), so orchestrator-opus
+  sessions saved 13–27% of the delegated work, against 47–72% in fable
+  sessions. Delegation there buys context hygiene more than dollars.
+- Directors do almost nothing through subagents (2–11% delegated) and
+  get more expensive as they track more. In E3 their spend doubled
+  ($74 → $162) while the room spend they drove stayed flat ($496 →
+  $519). The dir-fable main averaged 191k cache-read per call. In
+  38ee4500 (98% main) the director made 25 get_room and 49
+  read_messages calls, and asked 21 AskUserQuestion questions (not
+  checked for duplicates of room questions). Candidates: fewer get_room
+  re-reads per status, and a context reset between batches of rooms.
+- Recurring waste, in every era (from the transcript greps, like the per-coder call and read counts above): subagents re-reading one file many
+  times (up to 84 reads by one coder; 6–18 reads was common). Read
+  calls on files over the 25k-token limit, mostly by explore. Oversized
+  multi-bullet coder briefs (6–8k characters, 10–17 bullets) in fable
+  sessions. There were no Hindsight recall overflows in any
+  post-mortemed session, so v4.2 holds.
+- agent-guard denial texts per era in subagent transcripts: 79 / 61 /
+  58 / 57, plus 4–6 in main transcripts. The count includes quoted deny
+  text and is not classified, so it cannot be compared with v4.0's 16
+  hits.
+- opencode: only the local model ($0) was used. E0 had 1,211 calls,
+  E1 46, E2 97 and E3 2.
+
+**Caveats:**
+- A session is counted wholly in the era where it started, so long
+  sessions push cost into the earlier era: E3 is overstated and E4
+  understated. Commit dates are when a version landed on `main`, which
+  can be later than when it was written.
+- Whole-day totals as a cross-check: 09-18 $108, 09-25 $417, 09-27
+  $266 and 09-29 $133 are the split days.
+- Room attribution matches sessions by cwd, so any other session in a
+  room's folder is counted too. A room's $ goes to the era its session
+  started in.
+- The live sessions, this one included, kept growing during the
+  measurement, so call counts drift slightly between runs.
+- The post-mortem sessions were picked by cost, 2–4 per era, so they
+  show the patterns but are not a sample.
+
+**Next check:** add opus-5-5 and sonnet-5-5 to the embedded price
+table (tooling change, not done here). Track opus-launched coder
+cache-read per call, which should come back toward about 150k. Track
+director main cache-read per call and its $ against room $ after v5.13.
+
+---
+
+## v5.14 — 2026-09-29 — director's own questions are about its own planning
+
+**What changed:** `director.md` Working rhythm step 6 no longer says
+"how to resolve a genuine ambiguity in scope". It now limits the
+director's AskUserQuestion to decisions in its own planning: which rooms
+to open, how to split the work, a brief's scope, which to land. It says
+plainly that a question a room has for the user is never one of these,
+and points to the `blocked` handling in the Status protocol. No other
+director wording conflicted with v5.13.
+
+**Why:** "ambiguity in scope" could be read as covering a room's open
+question, which would bring back the duplicate prompt that v5.13
+removed.
+
+**Measured:** Unmeasured; wording only.
+
+---
+
 ## v5.13 — 2026-09-29 — the room owns user questions; director only points to it
 
 **What changed:** the orchestrator asks a user decision in its own room
@@ -62,7 +262,7 @@ with the director.
 only ends a process the agent itself started, so it needs no
 confirmation); `open_harness` stays gated in both. Still unmeasured.
 
-**Measured:** Unmeasured.
+**Measured:** as part of era E3 in "Measurement — 2026-09-29" (by era, not per version).
 
 ---
 
@@ -93,7 +293,7 @@ wait on a pull request merge, so archiving needs `done` or a plainly
 finished `landed`, a `get_room` check, and an explicit AskUserQuestion
 confirmation.
 
-**Measured:** Unmeasured.
+**Measured:** as part of era E3 in "Measurement — 2026-09-29" (by era, not per version).
 
 ---
 
@@ -134,7 +334,7 @@ on a one-line brief. The director already holds the user's
 confirmation directly, so it runs the confirmed removals itself instead
 of relaying them.
 
-**Measured:** Unmeasured.
+**Measured:** as part of era E3 in "Measurement — 2026-09-29" (by era, not per version).
 
 ---
 
@@ -165,7 +365,7 @@ would name a commit that lacks the change, and the follow-up commit
 would make it stale. The planning room had to ask each room to commit
 first.
 
-**Measured:** Unmeasured.
+**Measured:** as part of era E3 in "Measurement — 2026-09-29" (by era, not per version).
 
 ---
 
@@ -195,7 +395,7 @@ default is `orchestrator-opus`. The director prompt's line "omit
 `agent` entirely and let Skein apply the user's own default" is what
 led to this.
 
-**Measured:** Unmeasured.
+**Measured:** as part of era E3 in "Measurement — 2026-09-29" (by era, not per version).
 
 ---
 
@@ -234,7 +434,7 @@ crudest pattern in subagents; the prompt rule is the fix. Operator's
 old clause did not help either, since a "clean up" brief satisfies
 "the brief did not mention" without naming a single PID.
 
-**Measured:** Unmeasured.
+**Measured:** as part of era E3 in "Measurement — 2026-09-29" (by era, not per version).
 
 ---
 
@@ -263,7 +463,7 @@ message-history verbs (Skein issues #356 and #364) this plan was
 waiting on since it was drafted 2026-09-25 as "v5.2" - it ships as v5.6
 because v5.3 through v5.5 landed in between.
 
-**Measured:** not yet measured.
+**Measured:** as part of era E3 in "Measurement — 2026-09-29" (by era, not per version).
 
 ---
 
@@ -289,7 +489,7 @@ per the docs a subagent has no shell access to the orphaned process once
 its own turn ends — `TaskStop` is the tool that actually reaches it, so
 both agents need it granted.
 
-**Measured:** not yet measured.
+**Measured:** as part of era E2 in "Measurement — 2026-09-29" (by era, not per version).
 
 ---
 
@@ -318,7 +518,7 @@ root-rooted recursive searches and quoted `$(...)` recursion at the tool
 level; these prompt sentences say the same thing so agents don't try the
 command in the first place.
 
-**Measured:** not yet measured.
+**Measured:** as part of era E2 in "Measurement — 2026-09-29" (by era, not per version).
 
 ---
 
@@ -339,7 +539,7 @@ updated to match.
 `worktree-sweep` skill calls it once per worktree before removing any -
 so the two main-session agents need it granted.
 
-**Measured:** not applicable — tool grant only.
+**Measured:** as part of era E2 in "Measurement — 2026-09-29" (by era, not per version). Earlier note: not applicable — tool grant only.
 
 ---
 
@@ -355,7 +555,7 @@ Hindsight", and this file's v3 and v3.5 entries) updated to match.
 **Why:** the roster is being shared with others; the prompts should not
 assume the user's gender.
 
-**Measured:** not applicable — wording only, no behavioural change
+**Measured:** as part of era E2 in "Measurement — 2026-09-29" (by era, not per version). Earlier note: not applicable — wording only, no behavioural change
 expected.
 
 ---
@@ -392,7 +592,7 @@ base branch with no fetch (`skein-git/src/worktree.rs`'s
 pulled main before `create_room`, so a director whose checkout lagged
 origin silently started every room it opened from a stale commit.
 
-**Measured:** not yet.
+**Measured:** as part of era E2 in "Measurement — 2026-09-29" (by era, not per version).
 
 ---
 
@@ -433,7 +633,7 @@ across rooms once this one is measured. Named "director" rather than
 "lead" because Skein already calls a room's main agent the "lead
 harness", and the two would collide.
 
-**Measured:** not yet - no baseline until Skein v0.3.0 is in daily use.
+**Measured:** as part of era E2 in "Measurement — 2026-09-29" (by era, not per version).
 Once it is, note for whoever runs the report: `harness-cost` reports
 per session, so a director run's cost has to be summed by hand across
 its own session plus every room it opened, until it learns to group a
@@ -464,7 +664,7 @@ is a breaking rename - agents still requesting tools under the old
 with no error surfaced beyond the tools being absent. Handled as a
 same-day fix rather than folded into unrelated work.
 
-**Measured:** rename only; no cost or behaviour change to measure.
+**Measured:** as part of era E1 in "Measurement — 2026-09-29" (by era, not per version). Earlier note: rename only; no cost or behaviour change to measure.
 
 ---
 
@@ -490,7 +690,7 @@ The user had to ask for these stray files to be deleted repeatedly.
 Only the orchestrator's prompt mentioned Git Bash or forward slashes;
 no subagent body did.
 
-**Measured:** prompt-only change; no cost or incident-rate measurement
+**Measured:** as part of era E1 in "Measurement — 2026-09-29" (by era, not per version). Earlier note: prompt-only change; no cost or incident-rate measurement
 yet.
 
 ---
@@ -534,7 +734,7 @@ to the scratchpad without ever mentioning `init` - and, read together
 with the bullet above it that lists `init` among the git commands the
 guard blocks, contradicted itself.
 
-**Measured:** prompt-only change; no cost measurement yet. Prompted by
+**Measured:** as part of era E1 in "Measurement — 2026-09-29" (by era, not per version). Earlier note: prompt-only change; no cost measurement yet. Prompted by
 one observed incident: the transcript showed 24 bash calls, 2 guard
 blocks, a scratchpad clone of the repository under review, and two
 cold `cargo doc` runs to answer a question the reviewer had already
@@ -614,7 +814,7 @@ user can calculate; no one has ever seen the work happen and timed it.
 Complexity - part count, files touched, what is uncertain - is
 something the agent can actually observe from the diff or the plan.
 
-**Measured:** not yet. Prompt-only change; no cost impact expected.
+**Measured:** as part of era E1 in "Measurement — 2026-09-29" (by era, not per version). Earlier note: not yet. Prompt-only change; no cost impact expected.
 
 ---
 

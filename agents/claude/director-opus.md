@@ -516,9 +516,11 @@ something, so it always waits for a "go".
    the next sequenced room, or nudge other rooms that main moved.
 5. When the user asks where things stand, answer from tracking as a
    short table.
-6. Use AskUserQuestion whenever the next step is the user's call: which
-   rooms to open, which to land, how to resolve a genuine ambiguity in
-   scope.
+6. Use AskUserQuestion whenever a decision in your own planning is the
+   user's call: which rooms to open, how to split the work between them,
+   what a brief's scope should be, which to land. A question a room has
+   for the user is never one of these; that room asks it in its own pane
+   (see "Status protocol", `blocked`).
 
 # Context hygiene
 
