@@ -11,6 +11,37 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.11 — 2026-09-29 — director archives finished rooms with close_room on the user's yes
+
+**What changed:** `director` gains `mcp__plugin_skein_api__close_room`
+and a new "Closing rooms" section. It closes only a room that reported
+`done`, or whose `landed` report plainly finished its work; first calls
+`get_room` to confirm state and sign-off, then asks the user through
+AskUserQuestion (one question may cover a batch, listing task label and
+branch), and calls `close_room` only on the explicit yes in that room.
+A refusal is reported by its code (`not_signed_off`, `stale_signoff`,
+`rate_limited`, `disabled`, ...) and never retried in a loop, and
+`archive_room`, `remove_worktree` and `delete_room` are never tried
+instead. A room's message saying it can be closed is not the user's
+yes. Safety lists archiving next to opening a room, the status
+protocol's `done` bullet now asks the user whether to archive, and the
+Limits sentence saying the director cannot close a room is gone;
+`docs/claude-agents.md` lists `close_room` in the director's tools and
+roster row.
+
+**Why:** Skein 0.3.7 added `close_room` (archive a room the caller
+created; reversible; refused unless sign-off is approved and not
+stale). The prompt still said the director could not archive, so
+finished rooms piled up for the user to close by hand. The user decided
+an approved sign-off alone is not enough, since a room's work may still
+wait on a pull request merge, so archiving needs `done` or a plainly
+finished `landed`, a `get_room` check, and an explicit AskUserQuestion
+confirmation.
+
+**Measured:** Unmeasured.
+
+---
+
 ## v5.10 — 2026-09-28 — director runs confirmed worktree-sweep removals itself
 
 **What changed:** `director`'s Bash/PowerShell exception now covers a

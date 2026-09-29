@@ -107,7 +107,7 @@ output file.
 | orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default |
 | orchestrator-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
 | orchestrator-opus | opus, effort high | same body, stamped from `variants.toml` |
-| director | inherits (pick with `/model`) | main session for a Skein main-branch room; plans with the user, opens worktree rooms via `create_room`, tracks them via Skein's room listing and mail; no Edit/Write/LSP, writes no code itself |
+| director | inherits (pick with `/model`) | main session for a Skein main-branch room; plans with the user, opens worktree rooms via `create_room`, tracks them via Skein's room listing and mail, archives finished rooms via `close_room` on the user's yes; no Edit/Write/LSP, writes no code itself |
 | director-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
 | director-opus | opus, effort high | same body, stamped from `variants.toml` |
 | explore | haiku | fact-finding, one narrow question, read-only, short summary |
@@ -162,7 +162,7 @@ not re-injected after compaction, which made them a poor room registry.
 | Agent | Skein tools |
 |---|---|
 | orchestrator (+ variants) | `list_comments`, `get_comment`, `get_diff`, `reply`, `mark_addressed`, `review_status`, `send_message`, `read_messages`, `message_history`, `find_rooms_for_path`, plus `Skill` for the skein-review skill |
-| director (+ variants) | `create_room`, `list_rooms`, `get_room`, `list_harnesses`, `send_message`, `read_messages`, `message_history`, `review_status`, `find_rooms_for_path` |
+| director (+ variants) | `create_room`, `close_room`, `list_rooms`, `get_room`, `list_harnesses`, `send_message`, `read_messages`, `message_history`, `review_status`, `find_rooms_for_path` |
 | scribe | `review_status`, the gate before push/PR |
 | coder | `get_comment`, `get_diff` |
 | reviewer | `list_comments`, `get_diff` |
