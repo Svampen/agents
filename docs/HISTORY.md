@@ -11,6 +11,77 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Measurement — 2026-10-02 — v5.13 to v5.15 (E4)
+
+**What:** the first measurement of era E4 (v5.13+, from 09-29 17:40):
+`claude report --days 4` (since 2026-09-29), `claude run` post-mortems
+and a per-call transcript script. 188 sessions, $834 API-equivalent.
+Cache reads are 96% of input tokens.
+
+By ran-as:
+
+| ran as | cost | calls |
+|---|---|---|
+| orchestrator-opus | $545 | 17,300 |
+| director-opus | $115 | 2,078 |
+| director-fable | $95 | 785 |
+| orchestrator-fable | $62 | 992 |
+| plain | $17 | 244 |
+
+The user now rarely runs the orchestrator directly. The
+orchestrator-opus sessions are almost all worktree-room agents opened by
+a director. So director-driven work (directors plus their rooms) is
+about $755, roughly 90% of the window.
+
+Main agents against subagents (average cache-read per call):
+
+| agent | calls | avg cache-read | cost |
+|---|---|---|---|
+| director-fable main | 733 | ~202k | $94 |
+| director-opus main | 1,739 | ~161k | $112 |
+| orchestrator-opus main | 6,681 | ~120k | $367 |
+| orchestrator-opus coder | 3,508 | ~46k | $73 |
+| reviewer | 1,087 | ~41k | $26 |
+| scribe | 2,814 | ~26k | $18 |
+
+Main agents together are about $645 (77%).
+
+**Coder size (v5.15):** across 137 orchestrator-opus sessions there were
+1,094 subagent launches, 393 of them coders (agent type `coder`, or a
+named spawn whose custom type is coder). Calls per coder launch: median
+9, p90 21, max 64 (peak cache-read 189k). Four launches are above 50,
+none above 100. Before v5.15, opus-launched coders ran 190-330 calls at
+237-349k average. The split rule holds.
+
+**Director context growth:** per-call cache-read from the main
+transcript, for the 13 director sessions that passed 150k. Median: 204
+calls; passes 100k at call 21, 150k at call 70 and 200k at call 117 (10
+of 13 reach it); final 292k. In those sessions about 83% of cache-read
+tokens (median) are on calls above 150k, 80-90% in the long ones. 11
+other director sessions never passed 150k (finals 56k-129k). The top
+two: d05a0bf5 (fable, 228 calls, avg 202k, final 337k, $34.55 main) and
+24bdeabc (fable, 315 calls, avg 197k, final 321k, $29.77).
+
+**Room agents too:** the top orchestrator-opus room session mains also
+run large: 3cadfea7 195 calls, avg 222k, peak 361k; 80c39178 122 calls,
+avg 180k.
+
+**Caveats:** the cost share above 150k is a cache-read token share, not
+priced. Four director sessions started before 09-29; their growth
+numbers cover the whole transcript. Scribe made 2,814 calls (80% of
+coder's), many of them commit and re-review cycles; it is cheap, noted
+only.
+
+**Conclusion:** subagent cost is no longer the lever; main-agent
+context is. A director that hands over around 150k would move most of a
+long session's cache-read onto a fresh, small context; that is the
+threshold for the planned Skein context-size feature. The user keeps the
+orchestrator for single-repo work (this repo, another-repo,
+workspace-repo), since a director cannot edit and only adds rooms
+there.
+
+---
+
 ## v5.15 — 2026-09-29 — coders split by size; director checks only the reporting room
 
 **What changed:** `orchestrator.md` adds "Split by size, not only by
@@ -40,9 +111,8 @@ later). This stands although long director-fable sessions were the main
 director cost driver, e.g. 38ee4500: 299 calls, about 244k per call,
 $41.
 
-**Measured:** Unmeasured. Next measurement: tool calls and cache-read
-per call for opus-launched coders; `get_room` and `read_messages` counts
-per director session.
+**Measured:** in the 2026-10-02 entry above: the split rule holds.
+Opus-launched coders now run a median of 9 calls.
 
 ---
 
