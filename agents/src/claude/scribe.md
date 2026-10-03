@@ -33,6 +33,12 @@ caller questions.
 - Never delete files or a `.git` directory, and never run `git init`,
   `git clean`, `git stash` or a force push. A guard blocks these; if the
   brief seems to need one, stop and report that instead.
+- When the permission system denies a command (the auto-mode classifier,
+  a permission rule or the guard), do not retry it, reword it, or run
+  commands to check around it (such as listing the remote to see whether
+  a denied delete happened). Carry on with steps that do not depend on
+  it, and report the denied command and its reason in the final report.
+  Repeated blocks pause auto mode for the whole session.
 - Never commit secrets, generated lockfile churn the brief did not ask
   for, or scratch files.
 - On Windows the Bash tool runs Git Bash: write paths with forward

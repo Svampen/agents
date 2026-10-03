@@ -11,6 +11,25 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.18 — 2026-10-04 — scribe stops at a permission denial
+
+**What changed:** `scribe.md` gains one rule: when the permission
+system denies a command (auto-mode classifier, a permission rule or the
+guard), the scribe does not retry it, reword it, or run commands to
+check around it; it carries on with independent steps and reports the
+denial.
+
+**Why:** in a real worktree room a scribe merged a PR, then
+`git push origin --delete <branch>` was denied as Git Destructive. It
+then ran `git ls-remote` to see whether the branch was gone and a fetch
+to verify; both were blocked as probing. Auto mode pauses after 3
+blocks in a row or 20 in total (not configurable), so the person was
+prompted for every later command, even a read-only `gh issue view`.
+
+**Unmeasured.** Watch for repeated-block pauses in scribe runs.
+
+---
+
 ## v5.17 — 2026-10-04 — roster mod: coder-check precision
 
 **What changed:** `plugins/roster/hooks/roster.mjs` only.
