@@ -228,9 +228,10 @@ export function withRecallDefault(e) {
 }
 
 export function register(on, options) {
-  on('session.start', async ($, e, next) => {
-    $.ui.status(`roster v${ROSTER_VERSION}`);
-    return next(e);
+  on('ui.render', { component: 'SessionMode' }, async ($, e, next) => {
+    const label = `roster v${ROSTER_VERSION}`;
+    if (e.props.modes.includes(label)) return next(e);
+    return next({ ...e, props: { ...e.props, modes: [...e.props.modes, label] } });
   });
 
   on('tool.call', { tool: 'mcp__hindsight__recall' }, async ($, e, next) => {

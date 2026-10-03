@@ -27,8 +27,10 @@ share and the cache-read token counts are the numbers that matter.
   keep passing:") and nested or indented lists do not count.
 - Both coder denials now say that rewording the list as bullets,
   letters or prose does not count.
-- The mod shows `roster v<ROSTER_VERSION>` in the status line at
-  session start; `plugin.json` carries the same version (5.17.0).
+- The mod adds `roster v<ROSTER_VERSION>` to the dim mode labels at
+  the right of the prompt footer (`ui.render` on `SessionMode`; a
+  `$.ui.status` line draws as a warning notice). `plugin.json` carries
+  the same version (5.17.0).
 
 No agent prompt text changes in this version.
 
