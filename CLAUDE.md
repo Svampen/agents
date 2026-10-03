@@ -33,6 +33,10 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
         profiles/        # copilot.jsonc, local.jsonc, 5090.jsonc, openrouter.jsonc:
                          #   complete configs (models, tools, permissions) run via
                          #   OPENCODE_CONFIG. local = Spark, 5090 = this machine.
+    plugins/
+      .claude-plugin/  # local marketplace "agents-roster"; install.* adds it
+      roster/          # Claude Code mod (in-process hooks): recall max_tokens default,
+                       #   spawn-rule checks, delegation note. Advisory; agent-guard stays the hard guard
     tools/harness-cost/  # Rust CLI: period usage reports + per-run post-mortems
                          #   for Claude Code and opencode, built on skein-harness
     tools/agentgen/      # Rust CLI: agents/src/claude + variants.toml -> agents/claude
@@ -81,6 +85,8 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
     cargo run -p harness-cost -- claude report            # this month, by model
     cargo run -p harness-cost -- claude run --latest      # last session's delegation tree
     cargo run -p harness-cost -- opencode report --days 7
+    claude plugin validate plugins/roster --strict        # the roster mod
+    claude plugin test plugins/roster                     # its tests
     cargo test -p harness-cost
     cargo test -p agent-guard
     ./install.ps1  (or ./install.sh)                      # after changing agent-guard: rebuilds the binary

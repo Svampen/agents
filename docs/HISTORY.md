@@ -11,6 +11,38 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.16 — 2026-10-04 — roster mod (Claude Code plugin)
+
+**What changed:** new plugin `plugins/roster` (a mod: in-process hooks,
+Claude Code 2.1.287+), shipped through the local marketplace
+`agents-roster` that `install.*` now adds. It does five things:
+
+- Hindsight recall: sets `max_tokens` to 1500 when the call has none.
+- `agent.spawn` denial: a coder brief with 3 or more numbered steps,
+  unless it says "cannot be split".
+- `agent.spawn` denial: a scribe commit when a coder was spawned since
+  the last reviewer, unless the brief says "Review skipped: <reason>".
+- `agent.spawn` denial: a scribe commit that names no paths or stages
+  everything.
+- Main-session delegation note: `classic.PostToolUse` `additionalContext`,
+  once per turn, at 8 Read/Grep/Glob calls or the 2nd Edit/Write.
+
+No agent prompt text changes in this version. agent-guard is unchanged
+and stays the hard guard: mods fail open and run before settings hooks.
+
+**Why:** rules in prompts are ones the model can ignore; the mod makes
+them mechanical, with a stated escape hatch so a justified exception
+still passes. Hindsight recall without `max_tokens` once overflowed the
+context (the recall overflow incident). The E4 measurement showed the
+coder-size rule works when followed (median 9 calls per coder launch),
+so the brief check enforces it at spawn time.
+
+**Unmeasured.** Next, with `harness-cost` before/after: main-session
+cache reads, coder calls per launch, and how often each denial fires
+(and whether the escape hatch is used).
+
+---
+
 ## Measurement — 2026-10-02 — v5.13 to v5.15 (E4)
 
 **What:** the first measurement of era E4 (v5.13+, from 09-29 17:40):

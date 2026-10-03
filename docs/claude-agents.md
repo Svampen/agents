@@ -281,6 +281,46 @@ found.
   consistent, so the prompt tells the orchestrator to write one
   self-contained fact per call and not recall right after retaining.
 
+## Mods: the roster plugin
+
+Verified 2026-10-04 against code.claude.com/docs/en/plugins/mods/overview,
+/create, /reference, /events, /api, /test and
+code.claude.com/docs/en/plugin-marketplaces (Claude Code 2.1.288; mods
+need 2.1.287+).
+
+- A mod is a plugin whose `hooks/hooks.json` has a `modules` key pointing
+  at an in-process JS/TS hooks module.
+- Mods are not sandboxed and run in every session where the plugin is
+  enabled; there is no per-agent scoping.
+- They fail open: a hook that throws or exceeds the 10 s timeout is
+  skipped.
+- They run before non-managed settings `PreToolUse` hooks such as
+  agent-guard.
+- Disabled under `--bare`, `--safe-mode`, `disableAllHooks` and untrusted
+  workspaces.
+- Local marketplace: a directory with `.claude-plugin/marketplace.json`
+  (`name`, `owner`, `plugins[]` with `name` equal to the plugin's
+  `plugin.json` name and a `source` like `./roster`, relative to the
+  marketplace root, no `..`). `plugins/` here is that marketplace
+  (`agents-roster`); `install.*` runs `claude plugin marketplace add` and
+  `claude plugin install roster@agents-roster` (user scope). Edits to a
+  relative-path source are read at the next session start or
+  `/reload-plugins`.
+- Dev: `claude --plugin-dir plugins/roster` hot-reloads. Check with
+  `claude plugin validate plugins/roster --strict` and
+  `claude plugin test plugins/roster`.
+- Spawn checks: coder briefs with 3+ numbered task steps (lists under
+  Context/Return/Report/Constraints-style headings don't count); scribe
+  commit briefs (commit intent, not mere push/PR) need a path-like file
+  name and no un-negated "stage all". The review gate means "reviewer
+  launched", not "reviewer finished" (subagents run in the background); a
+  review or a scribe commit resets it until the next coder spawn.
+  marketplace.json takes `description` at top level.
+
+**Decision:** agent-guard stays the hard guard, because mods fail open and
+run before settings hooks. The roster mod only adds advisory checks and
+escape-hatch denials (see HISTORY, v5.16).
+
 ## Command guard: agent-guard
 
 Every agent with a shell tool has a frontmatter `PreToolUse` hook that

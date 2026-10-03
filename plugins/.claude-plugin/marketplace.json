@@ -1,0 +1,12 @@
+{
+  "name": "agents-roster",
+  "description": "Claude Code plugins for the agents roster.",
+  "owner":{ "name": "Stefan Hagdahl" },
+  "plugins": [
+    {
+      "name": "roster",
+      "source": "./roster",
+      "description": "Roster guardrails: Hindsight recall max_tokens default, spawn rule checks for coder/scribe briefs, main-session delegation note"
+    }
+  ]
+}

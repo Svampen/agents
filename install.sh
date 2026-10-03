@@ -35,4 +35,20 @@ if command -v cargo >/dev/null 2>&1; then
 else
     echo "WARNING: cargo not found: agent-guard NOT installed, so the agents' command guard is inactive" >&2
 fi
+
+# roster mod (Claude Code plugin): local marketplace in plugins/. Both
+# commands are tolerated when already added/installed.
+if command -v claude >/dev/null 2>&1; then
+    for cmd in "marketplace add $repo/plugins" "install roster@agents-roster"; do
+        # shellcheck disable=SC2086
+        if out=$(claude plugin $cmd 2>&1); then
+            echo "$out"
+        else
+            echo "note: claude plugin $cmd exited $?, continuing. Output:"
+            echo "$out"
+        fi
+    done
+else
+    echo "note: claude not on PATH: roster mod NOT installed (run: claude plugin marketplace add <repo>/plugins; claude plugin install roster@agents-roster)"
+fi
 echo "start with:  claude --agent orchestrator"

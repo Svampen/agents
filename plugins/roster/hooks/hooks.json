@@ -1,0 +1,4 @@
+{
+  "description": "Roster rules: recall token default, coder/scribe spawn checks",
+  "modules": ["./roster.mjs"]
+}

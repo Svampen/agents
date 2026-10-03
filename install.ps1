@@ -45,4 +45,17 @@ if (Get-Command cargo -ErrorAction SilentlyContinue) {
 } else {
     Write-Warning "cargo not found: agent-guard NOT installed, so the agents' command guard is inactive"
 }
+
+# roster mod (Claude Code plugin): local marketplace in plugins/. Both
+# commands are tolerated when already added/installed.
+if (Get-Command claude -ErrorAction SilentlyContinue) {
+    $ErrorActionPreference = "Continue"
+    $out = claude plugin marketplace add (Join-Path $repo "plugins") 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) { Write-Host "note: marketplace add exited $LASTEXITCODE, continuing. Output:`n$out" } else { Write-Host $out }
+    $out = claude plugin install roster@agents-roster 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) { Write-Host "note: plugin install exited $LASTEXITCODE, continuing. Output:`n$out" } else { Write-Host $out }
+    $ErrorActionPreference = "Stop"
+} else {
+    Write-Host "note: claude not on PATH: roster mod NOT installed (run: claude plugin marketplace add <repo>/plugins; claude plugin install roster@agents-roster)"
+}
 Write-Host "start with:  claude --agent orchestrator"
