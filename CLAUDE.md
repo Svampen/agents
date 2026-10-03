@@ -69,7 +69,9 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
   `variants.toml`, run `cargo run -p agentgen` and commit both.
 - **Every roster change gets a HISTORY entry** with the reason and,
   once measured, the numbers from `harness-cost`. Prompt tuning without
-  a before/after is guesswork.
+  a before/after is guesswork. It also bumps `ROSTER_VERSION` in
+  `plugins/roster/hooks/roster.mjs` and the version in
+  `plugins/roster/.claude-plugin/plugin.json`.
 - **Nothing private.** No API keys, no work-project names, no absolute
   paths from a specific machine in committed files. OpenCode config with
   inline keys is gitignored; use `{env:VAR}` references.

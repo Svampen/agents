@@ -1,5 +1,7 @@
 // Roster mod: Hindsight recall default and spawn checks for coder/scribe.
 
+export const ROSTER_VERSION = '5.17';
+
 const RECALL_MAX_TOKENS = 1500;
 
 // Main-session spawns that were let through, in order (subagentType only).
@@ -226,6 +228,11 @@ export function withRecallDefault(e) {
 }
 
 export function register(on, options) {
+  on('session.start', async ($, e, next) => {
+    $.ui.status(`roster v${ROSTER_VERSION}`);
+    return next(e);
+  });
+
   on('tool.call', { tool: 'mcp__hindsight__recall' }, async ($, e, next) => {
     return next(withRecallDefault(e));
   });

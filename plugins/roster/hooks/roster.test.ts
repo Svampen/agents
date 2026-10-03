@@ -1,4 +1,5 @@
 import { expect, test } from 'claude-code/testing';
+import { ROSTER_VERSION } from './roster.mjs';
 
 const STEPS = 'Do these:\n1. add a\n2. add b\n3. add c';
 const COMMIT = 'Commit src/a.ts and docs/b.md with message "x".';
@@ -22,6 +23,15 @@ test('recall gets default max_tokens', async ($, on) => {
   await $.tool.call({ tool: 'mcp__hindsight__recall', query: 'q', max_tokens: null });
   await $.tool.call({ tool: 'mcp__hindsight__recall', query: 'q', max_tokens: 200 });
   expect(seen.map((e) => e.max_tokens)).toEqual([1500, 1500, 200]);
+});
+
+test('session.start shows the roster version in the status line', async ($, on) => {
+  const statuses = [];
+  on('session.start', async ($, e, next) => ({ cwd: e.cwd }));
+  on('ui.status', async ($, e, next) => { statuses.push(e.text); return {}; });
+  await $.session.start({ cwd: 'c', surface: null, isInteractive: false });
+  expect(statuses.length).toBe(1);
+  expect(statuses[0]).toContain('roster v' + ROSTER_VERSION);
 });
 
 test('coder numbered steps denied, escape allowed, few steps allowed', async ($, on) => {
