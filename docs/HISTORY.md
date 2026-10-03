@@ -11,6 +11,40 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.17 — 2026-10-04 — roster mod: coder-check precision
+
+**What changed:** `plugins/roster/hooks/roster.mjs` only.
+
+- A numbered line counts as a coder build step only when it starts with
+  an imperative build verb (after markdown and a filler word such as
+  "also" or "then"), so most numbered spec or rule lists no longer trip
+  the check. A spec whose items open with verbs such as "check", "use"
+  or "set" still does; the escape hatch covers it.
+- New denial: a coder brief with a Tests section of 3 or more items,
+  i.e. implementation bundled with its new tests, unless it says
+  "Tests only." or "cannot be split". A top-level "Tests:" heading ends
+  a Context/Return section; headings about existing tests ("Tests to
+  keep passing:") and nested or indented lists do not count.
+- Both coder denials now say that rewording the list as bullets,
+  letters or prose does not count.
+
+No agent prompt text changes in this version.
+
+**Why:** the first observed v5.16 run, in a real worktree room: the orchestrator (opus) sent two coder briefs
+in parallel and both were denied. One was a false positive: a 4-item
+numbered resolution-order spec counted as 4 steps (a "Name:" line
+re-enabled counting). That same brief bundled the implementation, 8 new
+tests and the fmt/clippy loop, which is what v5.15 forbids, and nothing
+detected it; the split happened by accident on resend. The other was a
+true positive (3 real steps in one small prose edit), but the model
+rewrote the numbers as bullets instead of splitting or using the escape
+hatch, so the check taxed formatting, not behaviour.
+
+**Unmeasured.** Lint-loop bundling is still not detected. Watch the next
+runs for denial count, and for escape-hatch use versus rewording.
+
+---
+
 ## v5.16 — 2026-10-04 — roster mod (Claude Code plugin)
 
 **What changed:** new plugin `plugins/roster` (a mod: in-process hooks,

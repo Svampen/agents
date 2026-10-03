@@ -101,8 +101,71 @@ test('numbered return lists do not count as coder steps', async ($, on) => {
   expect((await spawn($, 'coder', brief)).deny).toBeUndefined();
   const ctx = ['**Context**:', '1. a', '2. b', '3. c', 'Steps:', '1. x', '2. y'].join('\n');
   expect((await spawn($, 'coder', ctx)).deny).toBeUndefined();
-  const tasks = ['Context:', '1. a', 'Tasks:', '1. x', '2. y', '3. z'].join('\n');
+  const tasks = ['Context:', '1. a', 'Tasks:', '1. add x', '2. add y', '3. add z'].join('\n');
   expect((await spawn($, 'coder', tasks)).deny).toContain('This cannot be split.');
+});
+
+test('numbered spec lists (non-verb items) are not coder steps', async ($, on) => {
+  on('agent.spawn', async ($, e, next) => ({ model: 'm', agentId: 'a1' }));
+  const brief = [
+    'Resolution order:',
+    '1. Explicit `chat_id` on the request wins (unchanged).',
+    '2. No `chat_id`: continue the item\'s session.',
+    '3. Else: the most recent session.',
+    '4. Else `None` → a new session is minted.',
+  ].join('\n');
+  expect((await spawn($, 'coder', brief)).deny).toBeUndefined();
+});
+
+test('numbered build steps with filler words are denied', async ($, on) => {
+  on('agent.spawn', async ($, e, next) => ({ model: 'm', agentId: 'a1' }));
+  const brief = ['Do:', '1. Replace the bullet at foo.md', '2. Also check line ~571', '3. **Add** a dated changelog note'].join('\n');
+  expect((await spawn($, 'coder', brief)).deny).toContain('This cannot be split.');
+});
+
+const TESTS_LIST = 'Implement x in a.ts.\nTests (follow the patterns), one per step at least:\n- t1\n- t2\n- t3\n\nNotes: none';
+
+test('headings about existing tests do not deny', async ($, on) => {
+  on('agent.spawn', async ($, e, next) => ({ model: 'm', agentId: 'a1' }));
+  for (const h of ['Tests to keep passing:', 'Tests that must stay green:', 'Test files to read:']) {
+    expect((await spawn($, 'coder', `Implement x.\n${h}\n- a_test\n- b_test\n- c_test`)).deny).toBeUndefined();
+  }
+  expect((await spawn($, 'coder', 'Implement x.\nTests to add:\n- a\n- b\n- c')).deny).toContain('separate coder launches');
+});
+
+test('tests list inside a Return section does not deny', async ($, on) => {
+  on('agent.spawn', async ($, e, next) => ({ model: 'm', agentId: 'a1' }));
+  expect((await spawn($, 'coder', 'Implement x.\nReturn:\n  Tests:\n  - a\n  - b\n  - c')).deny).toBeUndefined();
+  expect((await spawn($, 'coder', 'Return:\n- r\n## Tests\n- a\n- b\n- c')).deny).toContain('separate coder launches');
+});
+
+test('top-level Tests after Context is denied', async ($, on) => {
+  on('agent.spawn', async ($, e, next) => ({ model: 'm', agentId: 'a1' }));
+  const a = 'Goal: x.\n\nContext: see foo.rs:10.\n\nTests:\n- a\n- b\n- c';
+  const b = 'Goal: x.\n\nContext:\n- foo.rs:10\n\nTests:\n- a\n- b\n- c';
+  expect((await spawn($, 'coder', a)).deny).toContain('separate coder launches');
+  expect((await spawn($, 'coder', b)).deny).toContain('separate coder launches');
+});
+
+test('only top-level tests items count', async ($, on) => {
+  on('agent.spawn', async ($, e, next) => ({ model: 'm', agentId: 'a1' }));
+  expect((await spawn($, 'coder', 'Tests:\n- one test\n  - sub a\n  - sub b\n  - sub c')).deny).toBeUndefined();
+});
+
+test('expanded verbs and double filler count as steps', async ($, on) => {
+  on('agent.spawn', async ($, e, next) => ({ model: 'm', agentId: 'a1' }));
+  const brief = ['Do:', '1. Modify a.ts', '2. Finally, then add b', '3. Use c'].join('\n');
+  expect((await spawn($, 'coder', brief)).deny).toContain('This cannot be split.');
+});
+
+test('coder tests list of 3+ items denied, escapes allowed, 2 items allowed', async ($, on) => {
+  on('agent.spawn', async ($, e, next) => ({ model: 'm', agentId: 'a1' }));
+  const denied = await spawn($, 'coder', TESTS_LIST);
+  expect(denied.deny).toContain('separate coder launches');
+  expect((await spawn($, 'coder', '## Tests\n* a\n* b\n* c')).deny).toContain('separate coder launches');
+  expect((await spawn($, 'coder', TESTS_LIST + '\nTests only.')).deny).toBeUndefined();
+  expect((await spawn($, 'coder', TESTS_LIST + '\nThis cannot be split. one unit.')).deny).toBeUndefined();
+  expect((await spawn($, 'coder', 'Implement x.\nTests:\n- t1\n- t2')).deny).toBeUndefined();
 });
 
 const NOTE_READS = 'Delegation note: this turn has run 8 Read/Grep/Glob calls';

@@ -26,8 +26,15 @@ const COMMIT_INTENT = [
 export const DENY_CODER_STEPS =
   'This coder brief looks like several build steps (3 or more numbered items). ' +
   'Split it into one coder launch per step: in parallel if the steps are independent, ' +
-  'one after another otherwise. (Numbered lists of context, constraints or return items don\'t count; only the task steps do.) If it is genuinely one step, add the sentence ' +
+  'one after another otherwise. (Numbered lists of context, constraints or return items don\'t count; only the task steps do.) ' +
+  'Rewording the list as bullets, letters or prose does not count: split it. If it is genuinely one step, add the sentence ' +
   '"This cannot be split." with the reason, and send it again.';
+
+export const DENY_CODER_TESTS =
+  'This coder brief bundles an implementation with a list of new tests (a Tests section with 3 or more items). ' +
+  'Launch the implementation and its new tests as separate coder launches, one after the other. ' +
+  'If this brief is the tests step, add "Tests only." and send it again. ' +
+  'Rewording the list as bullets, letters or prose does not count: split it, or add "This cannot be split." with the reason.';
 
 export const DENY_UNREVIEWED =
   'Code was written by a coder and has not been reviewed since. ' +
@@ -75,12 +82,30 @@ export function noteForToolUse(e) {
   return undefined;
 }
 
+// A numbered line is a build step only when it opens with an imperative build verb.
+const FILLER_WORDS = new Set(['also', 'then', 'next', 'finally', 'first', 'and']);
+const BUILD_VERBS = new Set([
+  'add', 'replace', 'implement', 'write', 'create', 'update', 'remove', 'delete', 'rename', 'move',
+  'refactor', 'change', 'fix', 'wire', 'extract', 'introduce', 'port', 'convert', 'migrate', 'edit',
+  'insert', 'drop', 'make', 'build', 'split', 'thread', 'check', 'verify', 'ensure', 'document', 'test',
+  'modify', 'use', 'handle', 'adjust', 'apply', 'set', 'define', 'expose', 'parse', 'return', 'keep',
+  'generate',
+]);
+
+function isBuildStepLine(line) {
+  const text = line.replace(NUMBERED_LINE, '').replace(/[*`_]/g, '');
+  const words = text.toLowerCase().match(/[a-z']+/g) ?? [];
+  let i = 0;
+  while (i < 2 && i < words.length && FILLER_WORDS.has(words[i])) i += 1;
+  return i < words.length && BUILD_VERBS.has(words[i]);
+}
+
 function countNumberedLines(prompt) {
   let skipping = false;
   let count = 0;
   for (const line of prompt.split(/\r?\n/)) {
     if (NUMBERED_LINE.test(line)) {
-      if (!skipping) count += 1;
+      if (!skipping && isBuildStepLine(line)) count += 1;
     } else if (SKIP_HEADING.test(line)) {
       skipping = true;
     } else if (ANY_HEADING.test(line)) {
@@ -133,6 +158,55 @@ export function checkCoderSteps(e) {
   return countNumberedLines(e.prompt) >= 3 ? { deny: DENY_CODER_STEPS } : undefined;
 }
 
+const LIST_ITEM = /^\s*(?:[-*]|\d+[.)])\s/;
+// Headings that ask for new tests; headings about existing tests are rejected.
+const TESTS_HEADING_NEW =
+  /^(?:new\s+tests?\b[^:]*|tests?(?:\s*\([^)]*\))?(?:\s+to\s+(?:add|write)\b[^:]*|\s*,[^:]*)?)\s*:?\s*$/i;
+const TESTS_HEADING_EXISTING = /keep|existing|passing|stay|must pass|to read/i;
+
+function isTestsHeading(heading) {
+  return !TESTS_HEADING_EXISTING.test(heading) && TESTS_HEADING_NEW.test(heading);
+}
+
+const indentOf = (l) => l.match(/^\s*/)[0].length;
+
+// True when a tests heading (outside Return/Context/... sections) is followed by
+// 3 or more list items at the first item's indent level.
+function hasTestsList(prompt) {
+  const lines = prompt.split(/\r?\n/);
+  let skipping = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (LIST_ITEM.test(line)) continue;
+    if (/^\s*#+\s/.test(line)) skipping = false;
+    const heading = line.replace(/^\s*#+\s*/, '').replace(/[*`]/g, '').trim();
+    // A top-level tests heading ends any Return/Context/... section; an indented one stays nested.
+    if (isTestsHeading(heading) && indentOf(line) === 0) skipping = false;
+    if (!skipping && isTestsHeading(heading)) {
+      let items = 0;
+      let indent = -1;
+      for (let j = i + 1; j < lines.length; j++) {
+        const l = lines[j];
+        if (LIST_ITEM.test(l)) {
+          if (indent < 0) indent = indentOf(l);
+          if (indentOf(l) === indent) items += 1;
+        } else if (l.trim() === '' || /^\s/.test(l)) continue;
+        else break;
+      }
+      if (items >= 3) return true;
+    }
+    if (SKIP_HEADING.test(line)) skipping = true;
+    else if (ANY_HEADING.test(line) && !isTestsHeading(heading)) skipping = false;
+  }
+  return false;
+}
+
+export function checkCoderTests(e) {
+  if (e.subagentType !== 'coder') return undefined;
+  if (/cannot be split|tests only|test-only|only tests/i.test(e.prompt)) return undefined;
+  return hasTestsList(e.prompt) ? { deny: DENY_CODER_TESTS } : undefined;
+}
+
 export function checkScribeReview(e) {
   if (e.subagentType !== 'scribe' || !isCommitBrief(e.prompt)) return undefined;
   if (/review skipped:/i.test(e.prompt)) return undefined;
@@ -145,7 +219,7 @@ export function checkScribeStaging(e) {
   return undefined;
 }
 
-const SPAWN_CHECKS = [checkCoderSteps, checkScribeReview, checkScribeStaging];
+const SPAWN_CHECKS = [checkCoderSteps, checkCoderTests, checkScribeReview, checkScribeStaging];
 
 export function withRecallDefault(e) {
   return e.max_tokens == null ? { ...e, max_tokens: RECALL_MAX_TOKENS } : e;
