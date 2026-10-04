@@ -11,6 +11,22 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## v5.19 — 2026-10-04 — orchestrator and director may call skein_info
+
+**What changed:** `orchestrator.md` and `director.md` gain
+`mcp__plugin_skein_api__skein_info` in `tools:` and one sentence in the
+Skein bullets: it reports which Skein build is running (version,
+profile, commit), to be used before relying on a verb or fix that might
+be newer than the build. Subagents are unchanged.
+
+**Why:** Skein added `skein_info` (skein 602d27d, #535), a read-only,
+no-argument tool returning version, build profile, bundle identifier
+and commit.
+
+**Unmeasured.**
+
+---
+
 ## v5.18 — 2026-10-04 — scribe stops at a permission denial
 
 **What changed:** `scribe.md` gains one rule: when the permission
