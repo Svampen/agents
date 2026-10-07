@@ -1,26 +1,14 @@
 #!/usr/bin/env bash
-# Launch opencode with the bundled GitHub Copilot profile.
+# Launch opencode. The roster itself is installed as global agent files in
+# ~/.config/opencode/agents, so no profile or OPENCODE_CONFIG is needed.
 #   oc [opencode args...]
-# OPENCODE_CONFIG is merged by opencode on top of ~/.config/opencode/opencode.json.
 set -euo pipefail
-
-# Resolve this script's real location, following symlinks (no readlink -f on macOS).
-self="${BASH_SOURCE[0]}"
-while [ -L "$self" ]; do
-    dir="$(cd "$(dirname "$self")" && pwd)"
-    self="$(readlink "$self")"
-    case "$self" in
-        /*) ;;
-        *) self="$dir/$self" ;;
-    esac
-done
-root="$(cd "$(dirname "$self")/.." && pwd)"
 
 if ! command -v opencode >/dev/null 2>&1; then
     echo "oc: opencode is not on PATH; install it first (https://opencode.ai)" >&2
     exit 127
 fi
 
-export OPENCODE_CONFIG="$root/profiles/copilot.jsonc"
+# Enables the websearch tool on non-OpenCode providers.
 export OPENCODE_ENABLE_EXA="${OPENCODE_ENABLE_EXA:-1}"
 exec opencode "$@"

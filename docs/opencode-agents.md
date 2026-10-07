@@ -1,7 +1,7 @@
 # OpenCode agents
 
-Same roster as Claude Code (orchestrator, explore, researcher, analyst,
-coder, operator, scribe, reviewer: 8 agents), expressed the OpenCode way and switchable between providers.
+Same roster as Claude Code (director, orchestrator, explore, researcher,
+analyst, coder, operator, scribe, reviewer: 9 agents), expressed the OpenCode way and switchable between providers.
 
 Verified against https://opencode.ai/docs/agents/, /docs/config/ and
 /docs/providers/ on 2026-10-07. Re-check before relying on a field not
@@ -48,10 +48,21 @@ profile uses it for the Spark URL and key so nothing secret is committed.
   `disable`, `hidden`, `color`. `description` is required for subagents.
 - Permissions: rules are matched in order and the last matching rule
   wins. `permission.task` is a pattern map over subagent names; the
-  orchestrator's allows only our seven subagents. `subagent_depth`
+  orchestrator's allows only our seven subagents.
+- Permission resolution order: the global rules come first, then the
+  agent's own rules, and the last match wins. An agent `bash` map with
+  `"*"` therefore overrides every earlier global specific pattern (sudo,
+  `curl|sh` ...), so each agent repeats the global specifics after its
+  `"*"`.
+- Markdown agents: files in `~/.config/opencode/agents/` (global) or
+  `.opencode/agents/`; the file name sets the agent name. Frontmatter
+  takes `description`, `mode`, `model`, `permission` and so on, with
+  nested permission maps allowed; the body is the prompt
+  (https://opencode.ai/docs/agents/). `subagent_depth`
   (default 1) caps how deep subagents may spawn subagents.
 - `websearch` is only available on non-OpenCode providers when
-  `OPENCODE_ENABLE_EXA=1` is set; `oc.sh` / `oc.ps1` export it.
+  `OPENCODE_ENABLE_EXA=1` is set; `oc.sh` / `oc.ps1` export it (in Skein,
+  use its extra environment setting).
 - Plugins (https://opencode.ai/docs/plugins/) with a `tool.execute.before`
   hook can block a tool call. Not used yet.
 - Built-in agents: primary `build` (default) and `plan`; subagents
@@ -74,7 +85,7 @@ profile uses it for the Spark URL and key so nothing secret is committed.
 
 ## Profiles
 
-| Profile | orchestrator | coder / reviewer / analyst / researcher / operator | explore / scribe / small_model |
+| Profile | director / orchestrator | coder / reviewer / analyst / researcher / operator | explore / scribe / small_model |
 |---|---|---|---|
 | copilot | github-copilot/claude-opus-5.5 | github-copilot/claude-sonnet-5.5 | github-copilot/claude-haiku-4.5 |
 | openrouter | openrouter/anthropic/claude-opus-5 | openrouter/anthropic/claude-sonnet-5 | openrouter/anthropic/claude-haiku-4.5 |
@@ -114,6 +125,31 @@ speculative decoding and acceptance collapses on prose (~1.5–2.2 tokens per
 step against 3.3–5.6 on code); only the 5090 has the bandwidth to absorb it.
 Numbers measured 2026-09-10, greedy, batch 1; see the `llm-server` repo.
 
+The `director` runs on the orchestrator's model in every profile.
+
+## Skein
+
+Skein's agent API reaches opencode as MCP tools named `skein_<verb>`
+(server key `skein`, so the verb `skein_info` becomes
+`skein_skein_info`).
+
+- The profiles deny `"skein_*"` at the top level and allow per role,
+  matching the Claude roster's grants. No agent gets the design-pane
+  verbs.
+- Inside a room Skein sets `OPENCODE_CONFIG` to its own file and ignores
+  the user's value. A profile therefore never loads in a Skein room; the
+  agents come from the global agent files the bundle installs (see
+  Bundle). In Skein, add `OPENCODE_ENABLE_EXA=1` to Skein's extra
+  environment setting so the researcher's websearch works.
+- The `director` plans in a Skein main-branch room and opens worktree
+  rooms with `create_room` using kind `opencode` and agent
+  `orchestrator`. Orchestrator, coder, reviewer and scribe prompts carry
+  the matching sections: review loop, harnesses, working for a director.
+- Skein's `copilot` harness kind gets no MCP injection, so the
+  director/Skein flow cannot run there until Skein supports it.
+- Rosters stay 1:1 across harnesses, the director to orchestrator flow
+  included, each written natively per harness.
+
 ## Measuring
 
     cargo run -p harness-cost -- opencode report --days 7 --by agent
@@ -131,9 +167,17 @@ counts across profiles.
 
     cargo run -p agentgen -- bundle-opencode [--out dir]
 
-Writes `dist/opencode-agents-copilot.zip`: `profiles/copilot.jsonc`,
-`prompts/*.md`, a `bin/oc` launcher, `install.sh` and a README. The
-installer copies to `${XDG_DATA_HOME:-~/.local/share}/opencode-agents`
-and symlinks `~/.local/bin/oc`; `install.sh --uninstall` removes both.
-Needs only `opencode` on the target machine. Sources:
+Writes `dist/opencode-agents-copilot.zip`: generated agent files
+`agents/<name>.md` (frontmatter `description`, `mode`, `model`,
+`permission`; body is the prompt), a `bin/oc` launcher, `install.sh` and a
+README. The installer copies the agent files into
+`~/.config/opencode/agents/` with a checksum manifest and backups, like
+the Claude bundle, and symlinks `~/.local/bin/oc`; `install.sh
+--uninstall` removes them. Global agent files are used because a profile
+plus `OPENCODE_CONFIG` never loads in a Skein room. `oc` now only sets
+`OPENCODE_ENABLE_EXA=1`. Top-level keys that cannot go into agent files
+(`small_model`, `default_agent`, `$schema`) are dropped. The generator
+emits each agent's `"*"`, then the global specific bash patterns, then the
+agent's specifics; the test `real_profile_global_denies_survive_agent_star`
+guards it. Needs only `opencode` on the target machine. Sources:
 `tools/agentgen/src/main.rs` and `tools/agentgen/bundle/opencode/`.

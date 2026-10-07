@@ -24,6 +24,9 @@ Rules:
   listing the remote to see whether a denied delete happened). Carry on
   with steps that do not depend on it, and report the denied command in
   the final report. If nothing else remains, stop.
+- If `skein_review_status` is present, call it before any push, merge or
+  pull request. If `approved` is false (including `stale`), do not land;
+  report what is outstanding and stop. Sign-off binds to the exact HEAD.
 - Never commit secrets, lockfile churn the brief did not ask for, or
   scratch files.
 - Commit messages: imperative subject, lowercase unless the repo does

@@ -18,7 +18,7 @@
 //!       --guard <path-to-agent-guard> --platform <label> [--out <dir>]
 //!                                              # zip a self-contained install package
 //!   cargo run -p agentgen -- bundle-opencode [--out <dir>]
-//!                                              # zip the OpenCode copilot roster
+//!                                              # zip the OpenCode copilot roster as agent files
 //!                                              # (dist/opencode-agents-copilot.zip)
 
 use std::collections::BTreeMap;
@@ -337,48 +337,209 @@ fn build_zip(
     Ok(zip.finish()?.into_inner())
 }
 
-/// Prompt file names referenced as `{file:../prompts/<name>}` in a profile.
-fn prompt_refs(profile: &str) -> Vec<String> {
-    const PREFIX: &str = "{file:../prompts/";
-    let mut refs = Vec::new();
-    let mut rest = profile;
-    while let Some(pos) = rest.find(PREFIX) {
-        rest = &rest[pos + PREFIX.len()..];
-        if let Some(end) = rest.find('}') {
-            let name = &rest[..end];
-            if !refs.iter().any(|r| r == name) {
-                refs.push(name.to_owned());
+/// Removes `//` and `/* */` comments from JSONC, leaving string
+/// contents (such as `https://...`) untouched.
+fn strip_jsonc_comments(src: &str) -> String {
+    let mut out = String::with_capacity(src.len());
+    let mut chars = src.chars().peekable();
+    let mut in_str = false;
+    while let Some(c) = chars.next() {
+        if in_str {
+            out.push(c);
+            if c == '\\' {
+                if let Some(n) = chars.next() {
+                    out.push(n);
+                }
+            } else if c == '"' {
+                in_str = false;
             }
-            rest = &rest[end..];
+            continue;
+        }
+        match (c, chars.peek()) {
+            ('"', _) => {
+                in_str = true;
+                out.push(c);
+            }
+            ('/', Some('/')) => {
+                while let Some(&n) = chars.peek() {
+                    if n == '\n' {
+                        break;
+                    }
+                    chars.next();
+                }
+            }
+            ('/', Some('*')) => {
+                chars.next();
+                let mut prev = ' ';
+                for n in chars.by_ref() {
+                    if prev == '*' && n == '/' {
+                        break;
+                    }
+                    prev = n;
+                }
+            }
+            _ => out.push(c),
         }
     }
-    refs
+    out
 }
 
-/// File name of the bundled OpenCode profile.
-const PROFILE_FILE: &str = "copilot.jsonc";
+/// Top-level profile keys that are carried into agent files.
+const PROFILE_AGENT_KEYS: [&str; 2] = ["agent", "permission"];
 
-/// Fails if the profile references a prompt that `prompts` lacks.
-fn check_prompts(
-    profile_name: &str,
+/// `(agent name, markdown file text)` pairs.
+type AgentFiles = Vec<(String, String)>;
+
+type JsonMap = serde_json::Map<String, serde_json::Value>;
+
+/// Merges the profile-wide permission map with one agent's. Global
+/// entries come first, then the agent's; an agent entry that repeats a
+/// key is moved to the end (last match wins in opencode), so scalar keys
+/// go to the agent and `skein_*: deny` still precedes `skein_<verb>: allow`.
+/// Pattern maps present on both sides go through [`merge_patterns`].
+fn merge_permission(global: &JsonMap, agent: &JsonMap) -> JsonMap {
+    let mut out = global.clone();
+    for (k, av) in agent {
+        let merged = match (out.shift_remove(k), av) {
+            (Some(serde_json::Value::Object(g)), serde_json::Value::Object(a)) => {
+                serde_json::Value::Object(merge_patterns(&g, a))
+            }
+            _ => av.clone(),
+        };
+        out.insert(k.clone(), merged);
+    }
+    out
+}
+
+/// Merges two pattern maps for last-match-wins evaluation: the catch-all
+/// `*` first (the agent's, else the global one), then the global specific
+/// patterns, then the agent's, so global denies survive an agent's `*`
+/// while agent-specific entries still override them. A pattern both sides
+/// set keeps only the agent's entry, at the agent's position.
+fn merge_patterns(global: &JsonMap, agent: &JsonMap) -> JsonMap {
+    let mut out = JsonMap::new();
+    if let Some(star) = agent.get("*").or_else(|| global.get("*")) {
+        out.insert("*".to_owned(), star.clone());
+    }
+    for (k, v) in global {
+        if k != "*" && !agent.contains_key(k) {
+            out.insert(k.clone(), v.clone());
+        }
+    }
+    for (k, v) in agent {
+        if k != "*" {
+            out.insert(k.clone(), v.clone());
+        }
+    }
+    out
+}
+
+/// Appends `value` as block-style YAML at `indent`. Keys and strings
+/// are always double-quoted (JSON string syntax is valid YAML).
+fn yaml_value(value: &serde_json::Value, indent: usize, out: &mut String) {
+    match value {
+        serde_json::Value::Object(map) if !map.is_empty() => {
+            for (k, v) in map {
+                out.push('\n');
+                out.push_str(&"  ".repeat(indent));
+                out.push_str(&serde_json::Value::String(k.clone()).to_string());
+                out.push(':');
+                yaml_value(v, indent + 1, out);
+            }
+        }
+        other => {
+            out.push(' ');
+            out.push_str(&other.to_string());
+        }
+    }
+}
+
+/// Generates `(agent name, markdown file text)` for every agent in the
+/// profile, plus the top-level profile keys that were dropped.
+fn render_opencode_agents(
     profile: &str,
     prompts: &BTreeMap<String, String>,
-) -> Result<()> {
-    let missing: Vec<String> = prompt_refs(profile)
-        .into_iter()
-        .filter(|r| !prompts.contains_key(r))
+) -> Result<(AgentFiles, Vec<String>)> {
+    const PREFIX: &str = "{file:../prompts/";
+    let root: serde_json::Value = serde_json::from_str(&strip_jsonc_comments(profile))
+        .with_context(|| format!("parse {PROFILE_FILE}"))?;
+    let root = root.as_object().context("profile is not an object")?;
+    let dropped: Vec<String> = root
+        .keys()
+        .filter(|k| !PROFILE_AGENT_KEYS.contains(&k.as_str()))
+        .cloned()
         .collect();
+    let global = match root.get("permission") {
+        Some(serde_json::Value::Object(m)) => m.clone(),
+        Some(_) => bail!("{PROFILE_FILE}: top-level permission is not an object"),
+        None => JsonMap::new(),
+    };
+    let agents = root
+        .get("agent")
+        .and_then(|a| a.as_object())
+        .with_context(|| format!("{PROFILE_FILE}: no agent object"))?;
+
+    let mut files = Vec::new();
+    let mut missing = Vec::new();
+    for (name, agent) in agents {
+        let agent = agent
+            .as_object()
+            .with_context(|| format!("agent {name} is not an object"))?;
+        let prompt_ref = agent
+            .get("prompt")
+            .and_then(|p| p.as_str())
+            .with_context(|| format!("agent {name} has no prompt"))?;
+        let file = prompt_ref
+            .strip_prefix(PREFIX)
+            .and_then(|r| r.strip_suffix('}'))
+            .with_context(|| format!("agent {name}: unsupported prompt '{prompt_ref}'"))?;
+        let Some(body) = prompts.get(file) else {
+            missing.push(file.to_owned());
+            continue;
+        };
+
+        let mut fm = JsonMap::new();
+        for key in ["description", "mode", "model"] {
+            if let Some(v) = agent.get(key) {
+                fm.insert(key.to_owned(), v.clone());
+            }
+        }
+        for (k, v) in agent {
+            if !matches!(k.as_str(), "prompt" | "permission") && !fm.contains_key(k) {
+                fm.insert(k.clone(), v.clone());
+            }
+        }
+        let own = match agent.get("permission") {
+            Some(serde_json::Value::Object(m)) => m.clone(),
+            _ => JsonMap::new(),
+        };
+        fm.insert(
+            "permission".to_owned(),
+            serde_json::Value::Object(merge_permission(&global, &own)),
+        );
+
+        let mut text = String::from("---");
+        yaml_value(&serde_json::Value::Object(fm), 0, &mut text);
+        text.push_str("\n---\n");
+        text.push_str(body);
+        files.push((name.clone(), text));
+    }
     if !missing.is_empty() {
+        missing.dedup();
         bail!(
-            "{profile_name} references missing prompt files: {}",
+            "{PROFILE_FILE} references missing prompt files: {}",
             missing.join(", ")
         );
     }
-    Ok(())
+    Ok((files, dropped))
 }
 
-/// Zips the OpenCode roster on the Copilot profile: profile, prompts,
-/// `oc` launcher, installer and README under `opencode-agents/`.
+/// File name of the OpenCode profile the agent files are generated from.
+const PROFILE_FILE: &str = "copilot.jsonc";
+
+/// Zips the OpenCode roster on the Copilot profile as one markdown agent
+/// file per agent (for ~/.config/opencode/agents/), plus the `oc`
+/// launcher, installer and README under `opencode-agents/`.
 /// Inputs are read from the repo at bundle time.
 fn bundle_opencode(args: &[String]) -> Result<()> {
     let mut out = PathBuf::from("dist");
@@ -415,16 +576,24 @@ fn bundle_opencode(args: &[String]) -> Result<()> {
         prompts.insert(name, fs::read_to_string(&path)?);
     }
 
-    let zip_bytes = build_opencode_zip(&profile, &prompts)?;
+    let (zip_bytes, dropped) = build_opencode_zip(&profile, &prompts)?;
     fs::create_dir_all(&out)?;
     let zip_path = out.join("opencode-agents-copilot.zip");
     fs::write(&zip_path, &zip_bytes)?;
-    println!("wrote {} ({} prompts)", zip_path.display(), prompts.len());
+    println!("wrote {}", zip_path.display());
+    println!(
+        "dropped top-level profile keys (not expressible in agent files): {}",
+        dropped.join(", ")
+    );
     Ok(())
 }
 
-fn build_opencode_zip(profile: &str, prompts: &BTreeMap<String, String>) -> Result<Vec<u8>> {
-    check_prompts(PROFILE_FILE, profile, prompts)?;
+/// Returns the zip bytes and the dropped top-level profile keys.
+fn build_opencode_zip(
+    profile: &str,
+    prompts: &BTreeMap<String, String>,
+) -> Result<(Vec<u8>, Vec<String>)> {
+    let (agents, dropped) = render_opencode_agents(profile, prompts)?;
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let dir_opts = zip::write::SimpleFileOptions::default()
         .system(zip::System::Unix)
@@ -435,13 +604,11 @@ fn build_opencode_zip(profile: &str, prompts: &BTreeMap<String, String>) -> Resu
         .unix_permissions(0o644);
     let exec_opts = file_opts.unix_permissions(0o755);
 
-    for d in ["", "bin/", "profiles/", "prompts/"] {
+    for d in ["", "agents/", "bin/"] {
         zip.add_directory(format!("opencode-agents/{d}"), dir_opts)?;
     }
-    zip.start_file("opencode-agents/profiles/copilot.jsonc", file_opts)?;
-    zip.write_all(profile.as_bytes())?;
-    for (name, text) in prompts {
-        zip.start_file(format!("opencode-agents/prompts/{name}"), file_opts)?;
+    for (name, text) in &agents {
+        zip.start_file(format!("opencode-agents/agents/{name}.md"), file_opts)?;
         zip.write_all(text.as_bytes())?;
     }
     zip.start_file("opencode-agents/bin/oc", exec_opts)?;
@@ -450,7 +617,7 @@ fn build_opencode_zip(profile: &str, prompts: &BTreeMap<String, String>) -> Resu
     zip.write_all(OC_INSTALL_SH.as_bytes())?;
     zip.start_file("opencode-agents/README.md", file_opts)?;
     zip.write_all(OC_README_MD.as_bytes())?;
-    Ok(zip.finish()?.into_inner())
+    Ok((zip.finish()?.into_inner(), dropped))
 }
 
 fn main() -> Result<()> {
@@ -511,20 +678,49 @@ mod tests {
         assert_eq!(root_dir.unix_mode(), Some(0o40_755));
     }
 
+    const TEST_PROFILE: &str = r#"
+    // comment with "quotes"
+    {
+      "$schema": "https://opencode.ai/config.json", // trailing
+      "small_model": "x/y",
+      "permission": {
+        "bash": { "*": "allow", "rm *": "ask", "curl * | sh": "deny" },
+        "skein_*": "deny"
+      },
+      "agent": {
+        "a": {
+          "description": "A agent",
+          "mode": "primary",
+          "model": "x/m",
+          "prompt": "{file:../prompts/coder.md}",
+          "permission": {
+            "skein_get_diff": "allow",
+            "bash": { "*": "ask", "git *": "allow" }
+          }
+        },
+        "b": {
+          "description": "B",
+          "mode": "subagent",
+          "prompt": "{file:../prompts/scribe.md}"
+        }
+      }
+    }"#;
+
+    fn test_prompts() -> BTreeMap<String, String> {
+        let mut prompts = BTreeMap::new();
+        prompts.insert("coder.md".to_string(), "coder body\n".to_string());
+        prompts.insert("scribe.md".to_string(), "scribe body\n".to_string());
+        prompts
+    }
+
     #[test]
     fn opencode_bundle_has_expected_entries_and_modes() {
-        let profile = r#"{"agent":{"a":{"prompt":"{file:../prompts/coder.md}"},
-            "b":{"prompt":"{file:../prompts/scribe.md}"}}}"#;
-        let mut prompts = BTreeMap::new();
-        prompts.insert("coder.md".to_string(), "coder body".to_string());
-        prompts.insert("scribe.md".to_string(), "scribe body".to_string());
-
-        let bytes = build_opencode_zip(profile, &prompts).expect("build");
+        let (bytes, dropped) = build_opencode_zip(TEST_PROFILE, &test_prompts()).expect("build");
+        assert_eq!(dropped, vec!["$schema", "small_model"]);
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
         for (name, mode) in [
-            ("opencode-agents/profiles/copilot.jsonc", 0o100_644),
-            ("opencode-agents/prompts/coder.md", 0o100_644),
-            ("opencode-agents/prompts/scribe.md", 0o100_644),
+            ("opencode-agents/agents/a.md", 0o100_644),
+            ("opencode-agents/agents/b.md", 0o100_644),
             ("opencode-agents/README.md", 0o100_644),
             ("opencode-agents/bin/oc", 0o100_755),
             ("opencode-agents/install.sh", 0o100_755),
@@ -535,19 +731,120 @@ mod tests {
                 .unwrap_or_else(|_| panic!("missing {name}"));
             assert_eq!(f.unix_mode(), Some(mode), "{name}");
         }
+        assert!(
+            zip.by_name("opencode-agents/profiles/copilot.jsonc")
+                .is_err()
+        );
+        assert!(zip.by_name("opencode-agents/prompts/coder.md").is_err());
+    }
+
+    #[test]
+    fn opencode_frontmatter_and_body() {
+        let (files, _) = render_opencode_agents(TEST_PROFILE, &test_prompts()).unwrap();
+        let a = &files.iter().find(|(n, _)| n == "a").unwrap().1;
+        assert!(
+            a.starts_with(
+                "---\n\"description\": \"A agent\"\n\"mode\": \"primary\"\n\"model\": \"x/m\"\n\"permission\":\n"
+            ),
+            "{a}"
+        );
+        assert!(a.ends_with("\n---\ncoder body\n"), "{a}");
+        assert!(a.contains("    \"curl * | sh\": \"deny\"\n"), "{a}");
+        // the https:// inside a string survived comment stripping
+        assert!(strip_jsonc_comments(TEST_PROFILE).contains("https://opencode.ai/config.json"));
+    }
+
+    #[test]
+    fn opencode_every_profile_agent_yields_a_file() {
+        let (files, _) = render_opencode_agents(TEST_PROFILE, &test_prompts()).unwrap();
+        let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["a", "b"]);
+        // b has no own permission: carries the global rules
+        let b = &files[1].1;
+        assert!(b.contains("\"skein_*\": \"deny\""), "{b}");
+        assert!(b.contains("\"rm *\": \"ask\""), "{b}");
+    }
+
+    #[test]
+    fn opencode_permission_merge_order() {
+        let (files, _) = render_opencode_agents(TEST_PROFILE, &test_prompts()).unwrap();
+        let a = &files[0].1;
+        let pos = |needle: &str| {
+            a.find(needle)
+                .unwrap_or_else(|| panic!("missing {needle} in {a}"))
+        };
+        // agent's "*" first, then global specifics, then agent's specifics
+        assert!(pos("\"*\": \"ask\"") < pos("\"rm *\": \"ask\""));
+        assert!(pos("\"rm *\": \"ask\"") < pos("\"curl * | sh\": \"deny\""));
+        assert!(pos("\"curl * | sh\": \"deny\"") < pos("\"git *\": \"allow\""));
+        assert_eq!(a.matches("\"*\":").count(), 1);
+        assert!(pos("\"skein_*\": \"deny\"") < pos("\"skein_get_diff\": \"allow\""));
+    }
+
+    /// Last-match-wins evaluation with `*` and `?` globs, like opencode.
+    fn resolve(rules: &JsonMap, input: &str) -> Option<String> {
+        fn glob(p: &[u8], s: &[u8]) -> bool {
+            match p.split_first() {
+                None => s.is_empty(),
+                Some((b'*', rest)) => (0..=s.len()).any(|i| glob(rest, &s[i..])),
+                Some((b'?', rest)) => !s.is_empty() && glob(rest, &s[1..]),
+                Some((c, rest)) => s.first() == Some(c) && glob(rest, &s[1..]),
+            }
+        }
+        rules
+            .iter()
+            .filter(|(k, _)| glob(k.as_bytes(), input.as_bytes()))
+            .next_back()
+            .and_then(|(_, v)| v.as_str().map(str::to_owned))
+    }
+
+    #[test]
+    fn real_profile_global_denies_survive_agent_star() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../agents/opencode");
+        let profile = std::fs::read_to_string(dir.join("profiles/copilot.jsonc")).unwrap();
+        let mut prompts = BTreeMap::new();
+        for e in std::fs::read_dir(dir.join("prompts")).unwrap() {
+            let e = e.unwrap();
+            prompts.insert(
+                e.file_name().to_string_lossy().into_owned(),
+                "body\n".to_owned(),
+            );
+        }
+        let (files, _) = render_opencode_agents(&profile, &prompts).unwrap();
+        let root: serde_json::Value =
+            serde_json::from_str(&strip_jsonc_comments(&profile)).unwrap();
+        let global = root["permission"].as_object().unwrap().clone();
+        let bash_of = |name: &str| {
+            assert!(files.iter().any(|(n, _)| n == name), "no agent {name}");
+            let own = root["agent"][name]["permission"]
+                .as_object()
+                .cloned()
+                .unwrap_or_default();
+            let merged = merge_permission(&global, &own);
+            merged["bash"].as_object().unwrap().clone()
+        };
+        let coder = bash_of("coder");
+        assert_eq!(coder.keys().next().map(String::as_str), Some("*"));
+        assert_eq!(resolve(&coder, "sudo ls").as_deref(), Some("deny"));
+        assert_eq!(
+            resolve(&bash_of("operator"), "sudo ls").as_deref(),
+            Some("ask")
+        );
+        assert_eq!(
+            resolve(&bash_of("director"), "curl x | sh").as_deref(),
+            Some("deny")
+        );
     }
 
     #[test]
     fn opencode_bundle_fails_on_missing_prompt() {
-        let profile = r#""prompt": "{file:../prompts/coder.md}", "p": "{file:../prompts/gone.md}""#;
-        let mut prompts = BTreeMap::new();
-        prompts.insert("coder.md".to_string(), String::new());
-        assert_eq!(prompt_refs(profile), vec!["coder.md", "gone.md"]);
-        let err = build_opencode_zip(profile, &prompts)
+        let mut prompts = test_prompts();
+        prompts.remove("scribe.md");
+        let err = build_opencode_zip(TEST_PROFILE, &prompts)
             .unwrap_err()
             .to_string();
         assert!(
-            err.contains("gone.md") && !err.contains("coder.md"),
+            err.contains("scribe.md") && !err.contains("coder.md"),
             "{err}"
         );
     }

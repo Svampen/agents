@@ -40,6 +40,12 @@ bash, todowrite and lsp.
    spaces. In Windows shells write paths with forward slashes: a
    backslash path in a POSIX shell creates stray files.
 
+## Skein review threads
+
+If the brief gives a review thread id and `skein_get_comment` and
+`skein_get_diff` are present, read the thread with its code before
+changing anything. Replying stays with the caller.
+
 ## Safety
 
 - Never commit. Leave the working tree for the caller or scribe.

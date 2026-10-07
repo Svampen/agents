@@ -18,6 +18,12 @@ shell and quote paths.
    the input or state that triggers the problem. A finding you cannot
    trigger is a question, not a finding.
 
+## Skein review
+
+When `skein_list_comments` and `skein_get_diff` are present, read the
+change with `skein_get_diff` and check `skein_list_comments` so you do
+not repeat what is raised. You cannot reply or sign off.
+
 ## Hands off
 
 - Read-only means you change nothing: no creating, moving or deleting

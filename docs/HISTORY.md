@@ -11,6 +11,43 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## OpenCode v2.1 — 2026-10-07 — director, Skein rooms, global agent files
+
+**What changed:**
+- New `director` primary agent (`agents/opencode/prompts/director.md`),
+  ported from the Claude director. It plans in a Skein main-branch room
+  and opens worktree rooms with kind `opencode` and agent `orchestrator`.
+  The roster is now nine agents.
+- Orchestrator, coder, reviewer and scribe prompts gain the Skein
+  sections: review loop, harnesses, working for a director.
+- Skein's agent API reaches opencode as `skein_<verb>` MCP tools. The
+  profiles deny `skein_*` at the top level and allow per role, matching
+  the Claude grants; no agent gets the design-pane verbs.
+- The bundle switches from profile plus `OPENCODE_CONFIG` to generated
+  global agent files in `~/.config/opencode/agents/<name>.md`, installed
+  with a checksum manifest and backups. `oc` now only sets
+  `OPENCODE_ENABLE_EXA`; `small_model`, `default_agent` and `$schema` are
+  dropped. In Skein, `OPENCODE_ENABLE_EXA=1` goes in its extra
+  environment setting.
+- Fixed: permission merge bug shipped in e25ac46. opencode resolves global
+  rules then agent rules, last match wins, so an agent bash `"*"`
+  overrode the global safety denies (sudo, `curl|sh` ...). Profiles now
+  repeat the global specifics after each agent's `"*"`; the generator
+  emits agent `"*"`, global specifics, agent specifics. Guarded by
+  `real_profile_global_denies_survive_agent_star`.
+- Skein's `copilot` harness kind gets no MCP injection, so the
+  director/Skein flow cannot run there until Skein supports it.
+
+**Why:** Skein sets `OPENCODE_CONFIG` to its own file in rooms and ignores
+the user's value, so a profile never loads there; global agent files do.
+The permission bug left the safety denies ineffective. And the decision
+that rosters stay 1:1 across harnesses, the director to orchestrator flow
+included, written natively per harness.
+
+**Measured:** not yet.
+
+---
+
 ## OpenCode v2 — 2026-10-07 — parity with roster v5.19, Copilot on AI Credits, a bundle
 
 **What changed:**
