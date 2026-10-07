@@ -11,6 +11,38 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## OpenCode v2 — 2026-10-07 — parity with roster v5.19, Copilot on AI Credits, a bundle
+
+**What changed:**
+- The OpenCode roster grows from five to eight agents: `analyst`,
+  `researcher` and `operator` added. Prompts in `agents/opencode/prompts/`
+  are ported from Claude roster v5.19: never estimate time, one narrow
+  question per launch, one build step per coder, split by size, scribe
+  stops at a permission denial, reviewer hands-off rules, budgets and
+  report caps.
+- Profiles moved from the deprecated per-agent `tools` map to
+  `permission`; the orchestrator's `permission.task` allows only our
+  seven subagents.
+- Copilot models: orchestrator `claude-opus-5.5`; coder, reviewer,
+  analyst, researcher, operator `claude-sonnet-5.5`; explore, scribe and
+  `small_model` `claude-haiku-4.5`.
+- `oc.sh` / `oc.ps1` export `OPENCODE_ENABLE_EXA=1` so websearch works on
+  non-OpenCode providers.
+- New `cargo run -p agentgen -- bundle-opencode [--out dir]` writes
+  `dist/opencode-agents-copilot.zip` (profile, prompts, `oc` launcher,
+  `install.sh` with `--uninstall`, README).
+
+**Why:** GitHub Copilot moved all plans to token-based AI Credits on
+2026-06-01, so delegation economics now match the Claude side. The
+OpenCode roster had not been updated since roster v4.1 and is now used
+daily on a work Mac via Copilot, which the bundle makes installable
+without a checkout.
+
+**Measured:** not yet. To be measured with
+`cargo run -p harness-cost -- opencode report --days 7 --by agent`.
+
+---
+
 ## v5.19 — 2026-10-04 — orchestrator and director may call skein_info
 
 **What changed:** `orchestrator.md` and `director.md` gain

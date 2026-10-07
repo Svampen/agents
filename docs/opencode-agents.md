@@ -1,10 +1,10 @@
 # OpenCode agents
 
-Same roster as Claude Code (orchestrator, explore, coder, scribe,
-reviewer), expressed the OpenCode way and switchable between providers.
+Same roster as Claude Code (orchestrator, explore, researcher, analyst,
+coder, operator, scribe, reviewer: 8 agents), expressed the OpenCode way and switchable between providers.
 
 Verified against https://opencode.ai/docs/agents/, /docs/config/ and
-/docs/providers/ on 2026-09-08. Re-check before relying on a field not
+/docs/providers/ on 2026-10-07. Re-check before relying on a field not
 listed here.
 
 ## Why profiles instead of agent files
@@ -26,8 +26,10 @@ local Qwen on the Spark, or OpenRouter. So:
 
 Per the config docs, configuration files are merged, later ones
 overriding earlier ones only for conflicting keys, in this order: remote
-→ global `~/.config/opencode/opencode.json` → `OPENCODE_CONFIG` →
-project `opencode.json` → `.opencode/` directories → `OPENCODE_CONFIG_CONTENT`.
+(`.well-known/opencode`) → global `~/.config/opencode/opencode.json` →
+`OPENCODE_CONFIG` → project `opencode.json` → `.opencode/` directories →
+`OPENCODE_CONFIG_CONTENT` → managed config files → macOS managed
+preferences (highest, not user-overridable).
 So a profile sits on top of your global file; anything not in the
 profile (MCP servers, theme, other providers) still comes from global.
 
@@ -39,10 +41,19 @@ profile uses it for the Spark URL and key so nothing secret is committed.
 
 - Agent fields: `description`, `mode` (`primary` | `subagent` | `all`,
   default `all`), `model` (`provider/model-id`), `temperature`, `top_p`,
-  `prompt`, `tools` (map of tool → bool), `permission` (read, edit,
+  `prompt`, `tools` (map of tool → bool; deprecated since v1.1.1 in
+  favour of `permission`, still supported), `permission` (read, edit,
   glob, grep, list, bash, task, webfetch, websearch, lsp, skill,
   external_directory, todowrite, question, doom_loop), `steps`,
-  `disable`, `hidden`, `color`.
+  `disable`, `hidden`, `color`. `description` is required for subagents.
+- Permissions: rules are matched in order and the last matching rule
+  wins. `permission.task` is a pattern map over subagent names; the
+  orchestrator's allows only our seven subagents. `subagent_depth`
+  (default 1) caps how deep subagents may spawn subagents.
+- `websearch` is only available on non-OpenCode providers when
+  `OPENCODE_ENABLE_EXA=1` is set; `oc.sh` / `oc.ps1` export it.
+- Plugins (https://opencode.ai/docs/plugins/) with a `tool.execute.before`
+  hook can block a tool call. Not used yet.
 - Built-in agents: primary `build` (default) and `plan`; subagents
   `general`, `explore`, `scout`; hidden `compaction`, `title`,
   `summary`. Our `explore` shadows the built-in one by name on purpose
@@ -63,9 +74,9 @@ profile uses it for the Spark URL and key so nothing secret is committed.
 
 ## Profiles
 
-| Profile | orchestrator | coder / reviewer | explore / scribe / small_model |
+| Profile | orchestrator | coder / reviewer / analyst / researcher / operator | explore / scribe / small_model |
 |---|---|---|---|
-| copilot | github-copilot/claude-opus-5 | github-copilot/claude-sonnet-5 | github-copilot/claude-haiku-4.5 |
+| copilot | github-copilot/claude-opus-5.5 | github-copilot/claude-sonnet-5.5 | github-copilot/claude-haiku-4.5 |
 | openrouter | openrouter/anthropic/claude-opus-5 | openrouter/anthropic/claude-sonnet-5 | openrouter/anthropic/claude-haiku-4.5 |
 | local | spark/qwen3.8-27b | spark/qwen3.8-27b | spark/qwen3.8-27b |
 | 5090 | rtx5090/qwen3.8-27b | rtx5090/qwen3.8-27b | rtx5090/qwen3.8-27b |
@@ -108,6 +119,21 @@ Numbers measured 2026-09-10, greedy, batch 1; see the `llm-server` repo.
     cargo run -p harness-cost -- opencode report --days 7 --by agent
     cargo run -p harness-cost -- opencode run --latest
 
-Dollar figures are opencode's own per-message estimate. For Copilot that
-is not what the invoice says (Copilot bills in credits with its own
-price list); compare shapes and token counts across profiles, not cents.
+Dollar figures are opencode's own per-message estimate. Since
+2026-06-01 GitHub Copilot bills all plans in token-based AI Credits
+(https://docs.github.com/en/copilot/concepts/billing/usage-based-billing-for-individuals),
+so delegation economics match the Claude side: a cheaper model for
+bulk reading and a fresh small context per subagent both pay off. The
+estimate still need not equal the invoice; compare shapes and token
+counts across profiles.
+
+## Bundle
+
+    cargo run -p agentgen -- bundle-opencode [--out dir]
+
+Writes `dist/opencode-agents-copilot.zip`: `profiles/copilot.jsonc`,
+`prompts/*.md`, a `bin/oc` launcher, `install.sh` and a README. The
+installer copies to `${XDG_DATA_HOME:-~/.local/share}/opencode-agents`
+and symlinks `~/.local/bin/oc`; `install.sh --uninstall` removes both.
+Needs only `opencode` on the target machine. Sources:
+`tools/agentgen/src/main.rs` and `tools/agentgen/bundle/opencode/`.

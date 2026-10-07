@@ -15,6 +15,8 @@ param(
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $MyInvocation.MyCommand.Path
 $env:OPENCODE_CONFIG = Join-Path $repo "agents\opencode\profiles\$Profile.jsonc"
+# websearch only works on OpenCode's own providers unless this is truthy (https://opencode.ai/docs/tools/); the researcher subagent needs it on Copilot, OpenRouter and local models.
+if (-not $env:OPENCODE_ENABLE_EXA) { $env:OPENCODE_ENABLE_EXA = "1" }
 if ($Profile -eq "local" -and -not $env:SPARK_BASE_URL) {
     Write-Warning "SPARK_BASE_URL is not set; the local profile needs SPARK_BASE_URL and SPARK_API_KEY."
 }

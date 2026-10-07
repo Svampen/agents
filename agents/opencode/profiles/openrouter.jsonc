@@ -4,6 +4,7 @@
 // Model ids verified on openrouter.ai on 2026-09-08: anthropic/claude-opus-5,
 // anthropic/claude-sonnet-5, anthropic/claude-haiku-4.5, anthropic/claude-fable-5.1.
 // Merged on top of ~/.config/opencode/opencode.json; only keys here override.
+// 8 agents; permissions use the `permission` key (last matching rule wins, "*" first).
 {
   "$schema": "https://opencode.ai/config.json",
   "default_agent": "orchestrator",
@@ -30,43 +31,270 @@
   },
   "agent": {
     "orchestrator": {
-      "description": "Daily driver. Plans, decides and does the work, delegating bulk research to explore, implementation to coder, git chores to scribe and review to reviewer.",
+      "description": "Daily driver. Plans, decides and does the work, delegating bulk reading to explore, facts outside the repo to researcher, judgment questions to analyst, implementation to coder, live runs and deploys to operator, git chores to scribe and diff review to reviewer.",
       "mode": "primary",
       "model": "openrouter/anthropic/claude-opus-5",
       "prompt": "{file:../prompts/orchestrator.md}",
-      "tools": { "read": true, "glob": true, "grep": true, "edit": true, "write": true, "bash": true, "task": true, "todowrite": true, "webfetch": true }
+      "permission": {
+        "read": "allow",
+        "glob": "allow",
+        "grep": "allow",
+        "edit": "allow",
+        "bash": "allow",
+        "todowrite": "allow",
+        "webfetch": "allow",
+        "websearch": "allow",
+        "question": "allow",
+        "task": {
+          "*": "deny",
+          "explore": "allow",
+          "researcher": "allow",
+          "analyst": "allow",
+          "coder": "allow",
+          "operator": "allow",
+          "scribe": "allow",
+          "reviewer": "allow"
+        }
+      }
     },
     "explore": {
       "description": "Use proactively for any non-trivial reading or investigation: finding files, searching code, tracing how something works, gathering context before a change. Read-only; returns a concise summary so large files stay out of the caller's context.",
       "mode": "subagent",
       "model": "openrouter/anthropic/claude-haiku-4.5",
       "prompt": "{file:../prompts/explore.md}",
-      "tools": { "read": true, "glob": true, "grep": true, "webfetch": true, "write": false, "edit": false, "bash": false, "task": false, "todowrite": false },
-      "permission": { "edit": "deny", "bash": "deny" }
+      "permission": {
+        "read": "allow",
+        "glob": "allow",
+        "grep": "allow",
+        "webfetch": "allow",
+        "websearch": "deny",
+        "edit": "deny",
+        "bash": "deny",
+        "task": "deny",
+        "todowrite": "deny",
+        "question": "deny"
+      }
     },
     "coder": {
       "description": "Use proactively for substantial or parallelizable implementation work: writing and editing code across files, then running builds and tests until verified. Also for small edits the caller has already diagnosed. Not for research (explore) or git chores (scribe).",
       "mode": "subagent",
       "model": "openrouter/anthropic/claude-sonnet-5",
       "prompt": "{file:../prompts/coder.md}",
-      "tools": { "read": true, "glob": true, "grep": true, "edit": true, "write": true, "bash": true, "todowrite": true, "webfetch": false, "task": false },
-      "permission": { "edit": "allow", "bash": { "*": "allow", "rm *": "ask", "git push*": "ask", "git reset --hard*": "ask" } }
+      "permission": {
+        "read": "allow",
+        "glob": "allow",
+        "grep": "allow",
+        "edit": "allow",
+        "todowrite": "allow",
+        "webfetch": "deny",
+        "websearch": "deny",
+        "task": "deny",
+        "question": "deny",
+        "bash": {
+          "*": "allow",
+          "rm *": "ask",
+          "git push*": "ask",
+          "git reset --hard*": "ask"
+        }
+      }
     },
     "scribe": {
       "description": "Use proactively for git chores: branches, staging exactly the named changes, commits, pushes and pull requests following repo conventions. Cannot edit source. Delegate here whenever a commit, push or PR needs to happen.",
       "mode": "subagent",
       "model": "openrouter/anthropic/claude-haiku-4.5",
       "prompt": "{file:../prompts/scribe.md}",
-      "tools": { "read": true, "glob": true, "grep": true, "bash": true, "write": false, "edit": false, "task": false, "todowrite": false, "webfetch": true },
-      "permission": { "edit": "deny", "bash": { "*": "allow", "rm *": "ask", "git push --force*": "ask", "git reset --hard*": "ask" } }
+      "permission": {
+        "read": "allow",
+        "glob": "allow",
+        "grep": "allow",
+        "webfetch": "allow",
+        "websearch": "deny",
+        "edit": "deny",
+        "task": "deny",
+        "todowrite": "deny",
+        "question": "deny",
+        "bash": {
+          "*": "ask",
+          "git *": "allow",
+          "gh *": "allow",
+          "tea *": "allow",
+          "ls *": "allow",
+          "cat *": "allow",
+          "git push --force*": "ask",
+          "git reset --hard*": "ask",
+          "git clean*": "deny",
+          "rm *": "deny",
+          "sed -i*": "deny"
+        }
+      }
     },
     "reviewer": {
       "description": "Use proactively before declaring a change done: reviews a diff or branch for correctness bugs, missed edge cases, silent failures and convention drift, and returns a ranked structured report. Read-only; may run tests.",
       "mode": "subagent",
       "model": "openrouter/anthropic/claude-sonnet-5",
       "prompt": "{file:../prompts/reviewer.md}",
-      "tools": { "read": true, "glob": true, "grep": true, "bash": true, "write": false, "edit": false, "task": false, "todowrite": false, "webfetch": false },
-      "permission": { "edit": "deny", "bash": { "*": "allow", "rm *": "deny", "git push*": "deny", "git reset*": "deny" } }
+      "permission": {
+        "read": "allow",
+        "glob": "allow",
+        "grep": "allow",
+        "edit": "deny",
+        "webfetch": "deny",
+        "websearch": "deny",
+        "task": "deny",
+        "todowrite": "deny",
+        "question": "deny",
+        "bash": {
+          "*": "ask",
+          "git diff*": "allow",
+          "git log*": "allow",
+          "git show*": "allow",
+          "git status*": "allow",
+          "git blame*": "allow",
+          "git grep*": "allow",
+          "git rev-parse*": "allow",
+          "git branch --list*": "allow",
+          "git ls-files*": "allow",
+          "ls *": "allow",
+          "ls": "allow",
+          "cat *": "allow",
+          "head *": "allow",
+          "tail *": "allow",
+          "wc *": "allow",
+          "rg *": "allow",
+          "grep *": "allow",
+          "find *": "allow",
+          "cargo test*": "allow",
+          "cargo check*": "allow",
+          "cargo clippy*": "allow",
+          "npm test*": "allow",
+          "npm run test*": "allow",
+          "pnpm test*": "allow",
+          "go test*": "allow",
+          "pytest*": "allow",
+          "dotnet test*": "allow",
+          "git push*": "deny",
+          "git reset*": "deny",
+          "git checkout*": "deny",
+          "git stash*": "deny",
+          "git clean*": "deny",
+          "git commit*": "deny",
+          "rm *": "deny",
+          "sed -i*": "deny"
+        }
+      }
+    },
+    "analyst": {
+      "description": "Use proactively for judgment questions about existing code: security and risk analysis, correctness, design-conformance checks, \"is this safe / correct / as designed\", where the answer needs reasoning, not just finding. Read-only, never edits. Give it ONE narrow question with the criteria for a finding; it returns evidence-backed findings with calibrated severity. Use explore for plain fact-finding, researcher for facts outside the repo, reviewer for a diff.",
+      "mode": "subagent",
+      "model": "openrouter/anthropic/claude-sonnet-5",
+      "prompt": "{file:../prompts/analyst.md}",
+      "permission": {
+        "read": "allow",
+        "glob": "allow",
+        "grep": "allow",
+        "edit": "deny",
+        "webfetch": "allow",
+        "websearch": "deny",
+        "task": "deny",
+        "todowrite": "deny",
+        "question": "deny",
+        "bash": {
+          "*": "ask",
+          "git diff*": "allow",
+          "git log*": "allow",
+          "git show*": "allow",
+          "git status*": "allow",
+          "git blame*": "allow",
+          "git grep*": "allow",
+          "git rev-parse*": "allow",
+          "git branch --list*": "allow",
+          "git ls-files*": "allow",
+          "ls *": "allow",
+          "ls": "allow",
+          "cat *": "allow",
+          "head *": "allow",
+          "tail *": "allow",
+          "wc *": "allow",
+          "rg *": "allow",
+          "grep *": "allow",
+          "find *": "allow",
+          "git push*": "deny",
+          "git reset*": "deny",
+          "git checkout*": "deny",
+          "git stash*": "deny",
+          "git clean*": "deny",
+          "git commit*": "deny",
+          "rm *": "deny",
+          "sed -i*": "deny"
+        }
+      }
+    },
+    "researcher": {
+      "description": "Use proactively for questions answered outside the repository: which model, library, release or checkpoint fits a need, what upstream docs, changelogs, issues or PRs say, whether a feature or bug exists in a given version. Read-only; searches, fetches and queries public APIs, then returns a sourced answer that separates verified facts from claims. Give it ONE question and what the answer is for.",
+      "mode": "subagent",
+      "model": "openrouter/anthropic/claude-sonnet-5",
+      "prompt": "{file:../prompts/researcher.md}",
+      "permission": {
+        "read": "allow",
+        "glob": "allow",
+        "grep": "allow",
+        "edit": "deny",
+        "webfetch": "allow",
+        "websearch": "allow",
+        "task": "deny",
+        "todowrite": "deny",
+        "question": "deny",
+        "bash": {
+          "*": "ask",
+          "curl *": "allow",
+          "gh api *": "allow",
+          "git log*": "allow",
+          "git show*": "allow",
+          "ls *": "allow",
+          "cat *": "allow",
+          "curl * -o *": "deny",
+          "curl * -O*": "deny",
+          "curl * --output*": "deny",
+          "curl * -X *": "deny",
+          "curl * -d *": "deny",
+          "curl * --data*": "deny",
+          "curl * -T *": "deny",
+          "gh api * -X *": "deny",
+          "gh api * --method*": "deny",
+          "gh api * -f *": "deny",
+          "gh api * -F *": "deny",
+          "rm *": "deny",
+          "curl * | sh": "deny",
+          "curl * | bash": "deny",
+          "curl *|sh": "deny",
+          "curl *|bash": "deny"
+        }
+      }
+    },
+    "operator": {
+      "description": "Use proactively for running things against real systems where the deliverable is a measurement or a working state, not a diff: live tests, benchmarks, model or dataset downloads, deploys to a remote box, starting and stopping services. Writes throwaway scripts in scratch space, never edits tracked source, restores what it touched, and returns a results table. Use coder when the deliverable is a code change.",
+      "mode": "subagent",
+      "model": "openrouter/anthropic/claude-sonnet-5",
+      "prompt": "{file:../prompts/operator.md}",
+      "permission": {
+        "read": "allow",
+        "glob": "allow",
+        "grep": "allow",
+        "edit": "allow",
+        "webfetch": "allow",
+        "websearch": "deny",
+        "task": "deny",
+        "todowrite": "allow",
+        "question": "deny",
+        "bash": {
+          "*": "allow",
+          "rm *": "ask",
+          "sudo *": "ask",
+          "git push*": "deny",
+          "git commit*": "deny",
+          "git reset*": "deny"
+        }
+      }
     }
   }
 }

@@ -17,6 +17,9 @@
 //!   cargo run -p agentgen -- bundle \
 //!       --guard <path-to-agent-guard> --platform <label> [--out <dir>]
 //!                                              # zip a self-contained install package
+//!   cargo run -p agentgen -- bundle-opencode [--out <dir>]
+//!                                              # zip the OpenCode copilot roster
+//!                                              # (dist/opencode-agents-copilot.zip)
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -28,6 +31,9 @@ use serde::Deserialize;
 
 const INSTALL_SH: &str = include_str!("../bundle/install.sh");
 const README_MD: &str = include_str!("../bundle/README.md");
+const OC_INSTALL_SH: &str = include_str!("../bundle/opencode/install.sh");
+const OC_README_MD: &str = include_str!("../bundle/opencode/README.md");
+const OC_LAUNCHER: &str = include_str!("../bundle/opencode/oc");
 
 #[derive(Debug, Deserialize)]
 struct Variants {
@@ -252,7 +258,10 @@ fn bundle(args: &[String]) -> Result<()> {
     let platform = platform.context("bundle requires --platform <label>")?;
 
     if !guard.is_file() {
-        bail!("--guard path does not exist or is not a file: {}", guard.display());
+        bail!(
+            "--guard path does not exist or is not a file: {}",
+            guard.display()
+        );
     }
     let guard_bytes = fs::read(&guard).with_context(|| format!("read {}", guard.display()))?;
     let guard_name = if guard
@@ -328,10 +337,129 @@ fn build_zip(
     Ok(zip.finish()?.into_inner())
 }
 
+/// Prompt file names referenced as `{file:../prompts/<name>}` in a profile.
+fn prompt_refs(profile: &str) -> Vec<String> {
+    const PREFIX: &str = "{file:../prompts/";
+    let mut refs = Vec::new();
+    let mut rest = profile;
+    while let Some(pos) = rest.find(PREFIX) {
+        rest = &rest[pos + PREFIX.len()..];
+        if let Some(end) = rest.find('}') {
+            let name = &rest[..end];
+            if !refs.iter().any(|r| r == name) {
+                refs.push(name.to_owned());
+            }
+            rest = &rest[end..];
+        }
+    }
+    refs
+}
+
+/// File name of the bundled OpenCode profile.
+const PROFILE_FILE: &str = "copilot.jsonc";
+
+/// Fails if the profile references a prompt that `prompts` lacks.
+fn check_prompts(
+    profile_name: &str,
+    profile: &str,
+    prompts: &BTreeMap<String, String>,
+) -> Result<()> {
+    let missing: Vec<String> = prompt_refs(profile)
+        .into_iter()
+        .filter(|r| !prompts.contains_key(r))
+        .collect();
+    if !missing.is_empty() {
+        bail!(
+            "{profile_name} references missing prompt files: {}",
+            missing.join(", ")
+        );
+    }
+    Ok(())
+}
+
+/// Zips the OpenCode roster on the Copilot profile: profile, prompts,
+/// `oc` launcher, installer and README under `opencode-agents/`.
+/// Inputs are read from the repo at bundle time.
+fn bundle_opencode(args: &[String]) -> Result<()> {
+    let mut out = PathBuf::from("dist");
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" => {
+                i += 1;
+                out = PathBuf::from(args.get(i).context("--out requires a directory")?);
+            }
+            other => bail!("bundle-opencode: unknown argument '{other}'"),
+        }
+        i += 1;
+    }
+
+    let base = repo_root()?.join("agents").join("opencode");
+    let profile_path = base.join("profiles").join(PROFILE_FILE);
+    let profile = fs::read_to_string(&profile_path)
+        .with_context(|| format!("read {}", profile_path.display()))?;
+    let mut prompts = BTreeMap::new();
+    let prompts_dir = base.join("prompts");
+    for entry in
+        fs::read_dir(&prompts_dir).with_context(|| format!("read {}", prompts_dir.display()))?
+    {
+        let path = entry?.path();
+        if path.extension().is_none_or(|e| e != "md") {
+            continue;
+        }
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .context("prompt name")?
+            .to_owned();
+        prompts.insert(name, fs::read_to_string(&path)?);
+    }
+
+    let zip_bytes = build_opencode_zip(&profile, &prompts)?;
+    fs::create_dir_all(&out)?;
+    let zip_path = out.join("opencode-agents-copilot.zip");
+    fs::write(&zip_path, &zip_bytes)?;
+    println!("wrote {} ({} prompts)", zip_path.display(), prompts.len());
+    Ok(())
+}
+
+fn build_opencode_zip(profile: &str, prompts: &BTreeMap<String, String>) -> Result<Vec<u8>> {
+    check_prompts(PROFILE_FILE, profile, prompts)?;
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let dir_opts = zip::write::SimpleFileOptions::default()
+        .system(zip::System::Unix)
+        .unix_permissions(0o755);
+    let file_opts = zip::write::SimpleFileOptions::default()
+        .system(zip::System::Unix)
+        .compression_method(zip::CompressionMethod::Deflated)
+        .unix_permissions(0o644);
+    let exec_opts = file_opts.unix_permissions(0o755);
+
+    for d in ["", "bin/", "profiles/", "prompts/"] {
+        zip.add_directory(format!("opencode-agents/{d}"), dir_opts)?;
+    }
+    zip.start_file("opencode-agents/profiles/copilot.jsonc", file_opts)?;
+    zip.write_all(profile.as_bytes())?;
+    for (name, text) in prompts {
+        zip.start_file(format!("opencode-agents/prompts/{name}"), file_opts)?;
+        zip.write_all(text.as_bytes())?;
+    }
+    zip.start_file("opencode-agents/bin/oc", exec_opts)?;
+    zip.write_all(OC_LAUNCHER.as_bytes())?;
+    zip.start_file("opencode-agents/install.sh", exec_opts)?;
+    zip.write_all(OC_INSTALL_SH.as_bytes())?;
+    zip.start_file("opencode-agents/README.md", file_opts)?;
+    zip.write_all(OC_README_MD.as_bytes())?;
+    Ok(zip.finish()?.into_inner())
+}
+
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|a| a == "bundle") {
         return bundle(&args[1..]);
+    }
+    if args.first().is_some_and(|a| a == "bundle-opencode") {
+        return bundle_opencode(&args[1..]);
     }
     let check = args.iter().any(|a| a == "--check");
     generate_agents(check)
@@ -345,12 +473,14 @@ mod tests {
     #[test]
     fn bundle_zip_has_expected_entries_and_modes() {
         let mut outputs = BTreeMap::new();
-        outputs.insert("coder".to_string(), "---\nname: coder\n---\nbody\n".to_string());
+        outputs.insert(
+            "coder".to_string(),
+            "---\nname: coder\n---\nbody\n".to_string(),
+        );
         let guard_bytes = b"fake-binary";
 
         let bytes = build_zip(&outputs, guard_bytes, "agent-guard.exe").expect("build_zip");
-        let mut zip =
-            zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("read back the zip");
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("read back the zip");
 
         let names: Vec<String> = (0..zip.len())
             .map(|i| zip.by_index(i).unwrap().name().to_string())
@@ -371,11 +501,54 @@ mod tests {
         assert_eq!(install.unix_mode(), Some(0o100_755));
         drop(install);
 
-        let guard = zip.by_name("claude-agents/agents/bin/agent-guard.exe").unwrap();
+        let guard = zip
+            .by_name("claude-agents/agents/bin/agent-guard.exe")
+            .unwrap();
         assert_eq!(guard.unix_mode(), Some(0o100_755));
         drop(guard);
 
         let root_dir = zip.by_name("claude-agents/").unwrap();
         assert_eq!(root_dir.unix_mode(), Some(0o40_755));
+    }
+
+    #[test]
+    fn opencode_bundle_has_expected_entries_and_modes() {
+        let profile = r#"{"agent":{"a":{"prompt":"{file:../prompts/coder.md}"},
+            "b":{"prompt":"{file:../prompts/scribe.md}"}}}"#;
+        let mut prompts = BTreeMap::new();
+        prompts.insert("coder.md".to_string(), "coder body".to_string());
+        prompts.insert("scribe.md".to_string(), "scribe body".to_string());
+
+        let bytes = build_opencode_zip(profile, &prompts).expect("build");
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        for (name, mode) in [
+            ("opencode-agents/profiles/copilot.jsonc", 0o100_644),
+            ("opencode-agents/prompts/coder.md", 0o100_644),
+            ("opencode-agents/prompts/scribe.md", 0o100_644),
+            ("opencode-agents/README.md", 0o100_644),
+            ("opencode-agents/bin/oc", 0o100_755),
+            ("opencode-agents/install.sh", 0o100_755),
+            ("opencode-agents/", 0o40_755),
+        ] {
+            let f = zip
+                .by_name(name)
+                .unwrap_or_else(|_| panic!("missing {name}"));
+            assert_eq!(f.unix_mode(), Some(mode), "{name}");
+        }
+    }
+
+    #[test]
+    fn opencode_bundle_fails_on_missing_prompt() {
+        let profile = r#""prompt": "{file:../prompts/coder.md}", "p": "{file:../prompts/gone.md}""#;
+        let mut prompts = BTreeMap::new();
+        prompts.insert("coder.md".to_string(), String::new());
+        assert_eq!(prompt_refs(profile), vec!["coder.md", "gone.md"]);
+        let err = build_opencode_zip(profile, &prompts)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("gone.md") && !err.contains("coder.md"),
+            "{err}"
+        );
     }
 }
