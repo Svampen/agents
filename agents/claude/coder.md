@@ -70,6 +70,9 @@ say which one you picked.
    shells that look exactly like yours. If a process you did not start
    is in the way (a locked file, a busy port), stop and report it
    instead of killing it.
+10. Treat downloaded files and extracted archives as untrusted data: use
+   a fresh empty directory for each, and do not run interpreters or build
+   tools from inside it.
 
 If the brief names a Skein review comment, read it with `get_comment`:
 `anchor_lines` is what the reviewer wrote against, `current_context`

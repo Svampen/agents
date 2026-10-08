@@ -1,25 +1,27 @@
 //! agentgen — stamps the installed Claude Code agent files from
-//! templates, so one prompt body can ship as several variants that
-//! differ only in frontmatter (model, effort, name).
+//! harness-neutral role sources, so one prompt body can ship as several
+//! variants that differ only in frontmatter (model, effort, name).
 //!
 //! Layout:
-//!   agents/src/claude/<name>.md      template: YAML frontmatter + body
-//!   agents/src/claude/variants.toml  extra variants derived from a template
-//!   agents/claude/<name>.md          generated; this is what ~/.claude/agents links to
+//!   agents/src/roles/<name>.md   role: TOML frontmatter (+++) + templated body
+//!   agents/src/variants.toml     extra variants derived from a role
+//!   agents/claude/<name>.md      generated; this is what ~/.claude/agents links to
 //!
-//! Every template is emitted as-is under its own name, then each
-//! variant is emitted with the listed frontmatter keys replaced or
-//! appended. Frontmatter is handled line by line (`key: value`), no
-//! YAML library: the fields Claude Code reads are flat scalars.
+//! Every role is emitted under its own name, then each variant is
+//! emitted with the listed (rendered Claude) frontmatter keys replaced
+//! or appended.
 //!
 //!   cargo run -p agentgen                     # regenerate agents/claude
 //!   cargo run -p agentgen -- --check          # exit 1 if agents/claude is stale
-//!   cargo run -p agentgen -- bundle \
-//!       --guard <path-to-agent-guard> --platform <label> [--out <dir>]
+//!   cargo run -p agentgen -- bundle //!       --guard <path-to-agent-guard> --platform <label> [--out <dir>]
 //!                                              # zip a self-contained install package
 //!   cargo run -p agentgen -- bundle-opencode [--out <dir>]
 //!                                              # zip the OpenCode copilot roster as agent files
 //!                                              # (dist/opencode-agents-copilot.zip)
+
+mod opencode;
+mod role;
+mod template;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -28,6 +30,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
+
+use role::Role;
+use template::Harness;
 
 const INSTALL_SH: &str = include_str!("../bundle/install.sh");
 const README_MD: &str = include_str!("../bundle/README.md");
@@ -45,8 +50,11 @@ struct Variants {
 struct Variant {
     /// Output agent name (file stem and `name:` field).
     name: String,
-    /// Template to derive from (file stem under agents/src/claude).
+    /// Role to derive from (file stem under agents/src/roles).
     from: String,
+    /// Harnesses this variant is generated for (default: Claude only).
+    #[serde(default = "default_harnesses")]
+    harnesses: Vec<String>,
     /// Frontmatter keys to set; replaces an existing line or appends.
     #[serde(default)]
     set: BTreeMap<String, String>,
@@ -55,30 +63,13 @@ struct Variant {
     unset: Vec<String>,
 }
 
+fn default_harnesses() -> Vec<String> {
+    vec!["claude".to_owned()]
+}
+
 struct Template {
     frontmatter: Vec<(String, String)>,
     body: String,
-}
-
-fn parse(text: &str) -> Result<Template> {
-    let text = text.replace("\r\n", "\n");
-    let rest = text
-        .strip_prefix("---\n")
-        .context("template must start with a '---' frontmatter line")?;
-    let (fm, body) = rest
-        .split_once("\n---\n")
-        .context("template frontmatter is not closed by a '---' line")?;
-    let mut frontmatter = Vec::new();
-    for line in fm.lines() {
-        let Some((k, v)) = line.split_once(':') else {
-            bail!("frontmatter line without 'key: value': {line:?}");
-        };
-        frontmatter.push((k.trim().to_owned(), v.trim().to_owned()));
-    }
-    Ok(Template {
-        frontmatter,
-        body: body.to_owned(),
-    })
 }
 
 fn render(t: &Template) -> String {
@@ -130,14 +121,13 @@ fn repo_root() -> Result<PathBuf> {
         .context("repo root")
 }
 
-/// Renders every template under `src` plus its `variants.toml` variants
-/// into `name -> generated file contents`. Shared by the default
-/// generate/`--check` run and by `bundle`, which needs the same output
-/// in memory without requiring `agents/claude` on disk.
-fn generate(src: &Path) -> Result<BTreeMap<String, String>> {
-    let mut outputs: BTreeMap<String, String> = BTreeMap::new();
-    let mut templates: BTreeMap<String, Template> = BTreeMap::new();
-    for entry in fs::read_dir(src).with_context(|| format!("read {}", src.display()))? {
+/// Parses every role under `src/roles`, keyed by file stem.
+fn load_roles(src: &Path) -> Result<BTreeMap<String, Role>> {
+    let mut roles = BTreeMap::new();
+    let roles_dir = src.join("roles");
+    for entry in
+        fs::read_dir(&roles_dir).with_context(|| format!("read {}", roles_dir.display()))?
+    {
         let path = entry?.path();
         if path.extension().is_none_or(|e| e != "md") {
             continue;
@@ -145,80 +135,183 @@ fn generate(src: &Path) -> Result<BTreeMap<String, String>> {
         let stem = path
             .file_stem()
             .and_then(|s| s.to_str())
-            .context("template name")?
+            .context("role name")?
             .to_owned();
         let text = fs::read_to_string(&path)?;
-        let t = parse(&text).with_context(|| format!("parse {}", path.display()))?;
-        outputs.insert(stem.clone(), render(&t));
-        templates.insert(stem, t);
+        let role = Role::parse(&text).with_context(|| format!("parse {}", path.display()))?;
+        if role.name != stem {
+            bail!(
+                "{}: name '{}' does not match the file name",
+                path.display(),
+                role.name
+            );
+        }
+        roles.insert(stem, role);
     }
+    Ok(roles)
+}
 
+/// Parses and validates `src/variants.toml` (absent = no variants).
+fn load_variants(src: &Path, roles: &BTreeMap<String, Role>) -> Result<Vec<Variant>> {
     let variants_path = src.join("variants.toml");
-    if variants_path.exists() {
-        let v: Variants = toml::from_str(&fs::read_to_string(&variants_path)?)
-            .with_context(|| format!("parse {}", variants_path.display()))?;
-        for variant in &v.variant {
-            let base = templates.get(&variant.from).with_context(|| {
-                format!("variant {}: no template '{}'", variant.name, variant.from)
-            })?;
-            if outputs.contains_key(&variant.name) {
-                bail!("variant {} collides with an existing agent", variant.name);
+    if !variants_path.exists() {
+        return Ok(Vec::new());
+    }
+    let v: Variants = toml::from_str(&fs::read_to_string(&variants_path)?)
+        .with_context(|| format!("parse {}", variants_path.display()))?;
+    let mut seen: Vec<&str> = Vec::new();
+    for variant in &v.variant {
+        if !roles.contains_key(&variant.from) {
+            bail!("variant {}: no role '{}'", variant.name, variant.from);
+        }
+        if roles.contains_key(&variant.name) || seen.contains(&variant.name.as_str()) {
+            bail!("variant {} collides with an existing agent", variant.name);
+        }
+        seen.push(&variant.name);
+        for h in &variant.harnesses {
+            if !matches!(h.as_str(), "claude" | "opencode") {
+                bail!("variant {}: unknown harness '{h}'", variant.name);
             }
-            outputs.insert(variant.name.clone(), render(&apply(base, variant)));
+        }
+    }
+    Ok(v.variant)
+}
+
+/// Renders every role plus its `src/variants.toml` variants into
+/// `name -> generated Claude file contents`. Shared by the default
+/// generate/`--check` run and by `bundle`, which needs the same output in
+/// memory without requiring `agents/claude` on disk.
+fn generate(src: &Path) -> Result<BTreeMap<String, String>> {
+    let roles = load_roles(src)?;
+    let mut outputs: BTreeMap<String, String> = BTreeMap::new();
+    let mut templates: BTreeMap<String, Template> = BTreeMap::new();
+    for (stem, role) in &roles {
+        let t = Template {
+            frontmatter: role.claude_frontmatter(),
+            body: role
+                .render_body(Harness::Claude)
+                .with_context(|| format!("render {stem}"))?,
+        };
+        outputs.insert(stem.clone(), render(&t));
+        templates.insert(stem.clone(), t);
+    }
+    for variant in load_variants(src, &roles)? {
+        if variant.harnesses.iter().any(|h| h == "claude") {
+            outputs.insert(
+                variant.name.clone(),
+                render(&apply(&templates[&variant.from], &variant)),
+            );
         }
     }
     Ok(outputs)
 }
 
-fn generate_agents(check: bool) -> Result<()> {
-    let root = repo_root()?;
-    let src = root.join("agents").join("src").join("claude");
-    let dst = root.join("agents").join("claude");
-    fs::create_dir_all(&dst)?;
-
-    let outputs = generate(&src)?;
-
-    let mut stale = Vec::new();
-    for (name, text) in &outputs {
-        let path = dst.join(format!("{name}.md"));
-        let current = fs::read_to_string(&path).ok();
-        if current.as_deref() == Some(text.as_str()) {
-            continue;
+/// Renders the OpenCode prompts and profiles: every role under its own
+/// name, plus each variant that lists the `opencode` harness. Primary
+/// agents come first, then alphabetical.
+fn generate_opencode(src: &Path) -> Result<opencode::Generated> {
+    let roles = load_roles(src)?;
+    let mut agents: Vec<(String, &Role)> = roles.iter().map(|(n, r)| (n.clone(), r)).collect();
+    for v in load_variants(src, &roles)? {
+        if v.harnesses.iter().any(|h| h == "opencode") {
+            agents.push((v.name.clone(), &roles[&v.from]));
         }
-        stale.push(name.clone());
+    }
+    agents.sort_by(|a, b| (a.1.mode != "primary", &a.0).cmp(&(b.1.mode != "primary", &b.0)));
+    opencode::generate(src, &agents)
+}
+
+/// Writes (or, with `check`, only compares) one generated directory and
+/// returns the problems found, each prefixed with `label`.
+fn sync_tree(
+    label: &str,
+    dir: &Path,
+    ext: &str,
+    files: &BTreeMap<String, String>,
+    check: bool,
+) -> Result<Vec<String>> {
+    let mut problems = Vec::new();
+    if !check {
+        fs::create_dir_all(dir)?;
+    }
+    for (name, text) in files {
+        let path = dir.join(name);
+        match fs::read_to_string(&path) {
+            Ok(cur) if cur == *text => continue,
+            Ok(_) => problems.push(format!("{label}/{name} (stale)")),
+            Err(_) => problems.push(format!("{label}/{name} (missing)")),
+        }
         if !check {
             fs::write(&path, text)?;
         }
     }
-    // Remove generated files whose template or variant is gone.
-    for entry in fs::read_dir(&dst)? {
-        let path = entry?.path();
-        let stem = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or_default()
-            .to_owned();
-        if path.extension().is_some_and(|e| e == "md") && !outputs.contains_key(&stem) {
-            stale.push(format!("{stem} (removed)"));
-            if !check {
-                fs::remove_file(&path)?;
+    // Generated files whose source is gone.
+    if dir.is_dir() {
+        for entry in fs::read_dir(dir)? {
+            let path = entry?.path();
+            let name = path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_owned();
+            if path.extension().is_some_and(|e| e == ext) && !files.contains_key(&name) {
+                problems.push(format!("{label}/{name} (orphan)"));
+                if !check {
+                    fs::remove_file(&path)?;
+                }
             }
         }
     }
+    Ok(problems)
+}
 
+fn generate_agents(check: bool) -> Result<()> {
+    let root = repo_root()?;
+    let src = root.join("agents").join("src");
+    let out = root.join("agents");
+
+    let claude: BTreeMap<String, String> = generate(&src)?
+        .into_iter()
+        .map(|(n, t)| (format!("{n}.md"), t))
+        .collect();
+    let oc = generate_opencode(&src)?;
+
+    let mut problems = Vec::new();
+    for (label, dir, ext, files) in [
+        ("agents/claude", out.join("claude"), "md", &claude),
+        (
+            "agents/opencode/prompts",
+            out.join("opencode").join("prompts"),
+            "md",
+            &oc.prompts,
+        ),
+        (
+            "agents/opencode/profiles",
+            out.join("opencode").join("profiles"),
+            "jsonc",
+            &oc.profiles,
+        ),
+    ] {
+        problems.extend(sync_tree(label, &dir, ext, files, check)?);
+    }
+
+    let summary = format!(
+        "{} claude agents, {} opencode prompts, {} opencode profiles",
+        claude.len(),
+        oc.prompts.len(),
+        oc.profiles.len()
+    );
     if check {
-        if stale.is_empty() {
-            println!("agents/claude is up to date ({} agents)", outputs.len());
+        if problems.is_empty() {
+            println!("generated trees are up to date ({summary})");
             return Ok(());
         }
-        bail!("agents/claude is stale: {}", stale.join(", "));
+        bail!("generated trees are stale: {}", problems.join(", "));
     }
-    println!(
-        "generated {} agents into {} ({} changed)",
-        outputs.len(),
-        dst.display(),
-        stale.len()
-    );
+    println!("generated {summary} ({} changed)", problems.len());
+    for p in &problems {
+        println!("  {p}");
+    }
     Ok(())
 }
 
@@ -274,7 +367,7 @@ fn bundle(args: &[String]) -> Result<()> {
     };
 
     let root = repo_root()?;
-    let src = root.join("agents").join("src").join("claude");
+    let src = root.join("agents").join("src");
     let outputs = generate(&src)?;
 
     let zip_bytes = build_zip(&outputs, &guard_bytes, guard_name)?;
@@ -392,44 +485,20 @@ type AgentFiles = Vec<(String, String)>;
 
 type JsonMap = serde_json::Map<String, serde_json::Value>;
 
-/// Merges the profile-wide permission map with one agent's. Global
-/// entries come first, then the agent's; an agent entry that repeats a
-/// key is moved to the end (last match wins in opencode), so scalar keys
-/// go to the agent and `skein_*: deny` still precedes `skein_<verb>: allow`.
-/// Pattern maps present on both sides go through [`merge_patterns`].
+/// Merges the profile-wide permission map with one agent's. Generated
+/// agent maps are complete policies, so a key the agent defines replaces
+/// the global value wholesale (no pattern merge); keys only in the global
+/// map are kept, first, so `skein_*: deny` still precedes
+/// `skein_<verb>: allow`.
 fn merge_permission(global: &JsonMap, agent: &JsonMap) -> JsonMap {
-    let mut out = global.clone();
-    for (k, av) in agent {
-        let merged = match (out.shift_remove(k), av) {
-            (Some(serde_json::Value::Object(g)), serde_json::Value::Object(a)) => {
-                serde_json::Value::Object(merge_patterns(&g, a))
-            }
-            _ => av.clone(),
-        };
-        out.insert(k.clone(), merged);
-    }
-    out
-}
-
-/// Merges two pattern maps for last-match-wins evaluation: the catch-all
-/// `*` first (the agent's, else the global one), then the global specific
-/// patterns, then the agent's, so global denies survive an agent's `*`
-/// while agent-specific entries still override them. A pattern both sides
-/// set keeps only the agent's entry, at the agent's position.
-fn merge_patterns(global: &JsonMap, agent: &JsonMap) -> JsonMap {
     let mut out = JsonMap::new();
-    if let Some(star) = agent.get("*").or_else(|| global.get("*")) {
-        out.insert("*".to_owned(), star.clone());
-    }
     for (k, v) in global {
-        if k != "*" && !agent.contains_key(k) {
+        if !agent.contains_key(k) {
             out.insert(k.clone(), v.clone());
         }
     }
     for (k, v) in agent {
-        if k != "*" {
-            out.insert(k.clone(), v.clone());
-        }
+        out.insert(k.clone(), v.clone());
     }
     out
 }
@@ -749,7 +818,7 @@ mod tests {
             "{a}"
         );
         assert!(a.ends_with("\n---\ncoder body\n"), "{a}");
-        assert!(a.contains("    \"curl * | sh\": \"deny\"\n"), "{a}");
+        assert!(a.contains("    \"git *\": \"allow\"\n"), "{a}");
         // the https:// inside a string survived comment stripping
         assert!(strip_jsonc_comments(TEST_PROFILE).contains("https://opencode.ai/config.json"));
     }
@@ -773,10 +842,10 @@ mod tests {
             a.find(needle)
                 .unwrap_or_else(|| panic!("missing {needle} in {a}"))
         };
-        // agent's "*" first, then global specifics, then agent's specifics
-        assert!(pos("\"*\": \"ask\"") < pos("\"rm *\": \"ask\""));
-        assert!(pos("\"rm *\": \"ask\"") < pos("\"curl * | sh\": \"deny\""));
-        assert!(pos("\"curl * | sh\": \"deny\"") < pos("\"git *\": \"allow\""));
+        // agent's bash map replaces the global one wholesale
+        assert!(!a.contains("\"rm *\""), "{a}");
+        assert!(!a.contains("\"curl * | sh\""), "{a}");
+        assert!(pos("\"*\": \"ask\"") < pos("\"git *\": \"allow\""));
         assert_eq!(a.matches("\"*\":").count(), 1);
         assert!(pos("\"skein_*\": \"deny\"") < pos("\"skein_get_diff\": \"allow\""));
     }
@@ -798,37 +867,62 @@ mod tests {
             .and_then(|(_, v)| v.as_str().map(str::to_owned))
     }
 
+    /// The generated copilot profile, as the bundle consumes it: every
+    /// agent carries a complete bash policy, and the bundle's merge with
+    /// the global map must keep the guard-style denies intact.
     #[test]
-    fn real_profile_global_denies_survive_agent_star() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../agents/opencode");
-        let profile = std::fs::read_to_string(dir.join("profiles/copilot.jsonc")).unwrap();
-        let mut prompts = BTreeMap::new();
-        for e in std::fs::read_dir(dir.join("prompts")).unwrap() {
-            let e = e.unwrap();
-            prompts.insert(
-                e.file_name().to_string_lossy().into_owned(),
-                "body\n".to_owned(),
-            );
-        }
-        let (files, _) = render_opencode_agents(&profile, &prompts).unwrap();
-        let root: serde_json::Value =
-            serde_json::from_str(&strip_jsonc_comments(&profile)).unwrap();
+    fn real_profile_policies_hold_after_bundle_merge() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../agents/src");
+        let generated = generate_opencode(&src).unwrap();
+        let profile = &generated.profiles["copilot.jsonc"];
+        let (files, _) = render_opencode_agents(profile, &generated.prompts).unwrap();
+        assert!(files.iter().any(|(n, _)| n == "analyst-opus"));
+        let root: serde_json::Value = serde_json::from_str(&strip_jsonc_comments(profile)).unwrap();
         let global = root["permission"].as_object().unwrap().clone();
         let bash_of = |name: &str| {
-            assert!(files.iter().any(|(n, _)| n == name), "no agent {name}");
             let own = root["agent"][name]["permission"]
                 .as_object()
                 .cloned()
-                .unwrap_or_default();
+                .unwrap();
             let merged = merge_permission(&global, &own);
             merged["bash"].as_object().unwrap().clone()
         };
         let coder = bash_of("coder");
-        assert_eq!(coder.keys().next().map(String::as_str), Some("*"));
-        assert_eq!(resolve(&coder, "sudo ls").as_deref(), Some("deny"));
+                assert_eq!(resolve(&coder, "cargo test").as_deref(), Some("allow"));
         assert_eq!(
-            resolve(&bash_of("operator"), "sudo ls").as_deref(),
+            resolve(&coder, "git reset --hard HEAD").as_deref(),
+            Some("deny")
+        );
+        assert_eq!(
+            resolve(&coder, "git push --force origin x").as_deref(),
+            Some("deny")
+        );
+        assert_eq!(resolve(&coder, "rm foo").as_deref(), Some("allow"));
+        assert_eq!(resolve(&coder, "sudo ls").as_deref(), Some("ask"));
+        let reviewer = bash_of("reviewer");
+        assert_eq!(resolve(&reviewer, "rm foo").as_deref(), Some("deny"));
+        assert_eq!(resolve(&reviewer, "git status").as_deref(), Some("allow"));
+        assert_eq!(
+            resolve(&reviewer, "git commit -m x").as_deref(),
+            Some("deny")
+        );
+        assert_eq!(resolve(&reviewer, "git tag -l").as_deref(), Some("allow"));
+        assert_eq!(resolve(&reviewer, "git tag v1").as_deref(), Some("deny"));
+        assert_eq!(
+            resolve(&bash_of("scribe"), "git commit -m x").as_deref(),
+            Some("allow")
+        );
+        assert_eq!(
+            resolve(&bash_of("scribe"), "git push -f").as_deref(),
+            Some("deny")
+        );
+        assert_eq!(
+            resolve(&bash_of("orchestrator"), "rm foo").as_deref(),
             Some("ask")
+        );
+        assert_eq!(
+            resolve(&bash_of("orchestrator"), "sudo ls").as_deref(),
+            Some("deny")
         );
         assert_eq!(
             resolve(&bash_of("director"), "curl x | sh").as_deref(),

@@ -3,11 +3,13 @@
 One `.md` per agent: YAML frontmatter, then the system prompt as the body.
 Installed by junction/symlink to `~/.claude/agents/` (see `../install.*`).
 
-`agents/claude/` is **generated** from the templates in
-`agents/src/claude/` plus `variants.toml` by `cargo run -p agentgen`.
-Edit the templates, not the output.
+`agents/claude/` is **generated** by `cargo run -p agentgen` from one
+source shared with OpenCode: `agents/src/roles/<role>.md` (TOML
+frontmatter plus a harness-neutral body) and `agents/src/variants.toml`.
+Edit those, not the output. See "How the Claude files are generated"
+below; the OpenCode side is in `opencode-agents.md`.
 
-Verified against https://code.claude.com/docs/en/sub-agents on 2026-09-13.
+Verified against https://code.claude.com/docs/en/sub-agents on 2026-10-08.
 Re-check before relying on a field not listed here.
 
 ## Running the orchestrator as the main session
@@ -30,11 +32,18 @@ What the docs say about main-session mode:
   still load. So the orchestrator body is written as a complete system
   prompt: tools, safety, communication, then delegation.
 - Fields that **apply**: `model` (sets the session model; the `--model`
-  flag still wins), `effort` (overrides the session effort), `tools`,
+  flag still wins), `effort` (overrides the session effort), `tools`
+  (including the `Agent(name, name)` allowlist, which works only here),
   `permissionMode`, `initialPrompt` (auto-submitted first turn),
-  `memory`.
-- Fields **ignored** in that mode: `description`, `background`,
-  `maxTurns`, `skills`, `mcpServers`, `hooks`, `color`, `isolation`.
+  `memory`, and, per the page's own notes (re-read 2026-10-08),
+  `mcpServers` (inline servers connect at startup next to `.mcp.json`
+  and settings servers) and `hooks` (they run alongside `settings.json`
+  hooks). An earlier version of this file listed those two as ignored;
+  the current page says they apply in both contexts.
+- Fields **ignored** in that mode: `omitClaudeMd` (so CLAUDE.md loads
+  even if set; v2.1.271+). The page no longer lists the rest
+  (`description`, `background`, `maxTurns`, `skills`, `color`,
+  `isolation`) either way, so treat them as unconfirmed.
 - The agent name shows as `@<name>` in the startup header, so you can
   confirm which variant is active.
 
@@ -42,20 +51,22 @@ What the docs say about main-session mode:
 
 | Field | Values | Notes |
 |---|---|---|
-| `name` | lowercase letters and hyphens | required; no `:` and no leading `-` |
+| `name` | lowercase letters and hyphens | required; at most 256 characters; no `:` (reserved for plugin-scoped ids like `my-plugin:reviewer`) and no leading `-`; a file violating this is skipped with a debug-log error |
 | `description` | text | required; this is what Claude reads to decide when to delegate — lead with "Use proactively for…" |
 | `tools` | `Read, Grep, Glob, Bash, PowerShell, Edit, Write, WebFetch, WebSearch, Skill, AskUserQuestion, SendMessage, TaskCreate, TaskUpdate, TaskList, TaskGet, TaskOutput, TaskStop, Monitor, PushNotification, LSP, Agent`, `Agent(name, name)`, `mcp__<server>` or full MCP tool names | inherits everything if omitted; an allowlist hides every MCP tool not listed |
 | `disallowedTools` | tool names, `mcp__<server>`, `mcp__<server>__*`, `mcp__*` | denied from the inherited pool |
 | `model` | `sonnet`, `opus`, `haiku`, `fable`, `inherit`, or a full id like `claude-opus-5` | inherits the main conversation's model if omitted |
 | `permissionMode` | `default`, `acceptEdits`, `auto`, `dontAsk`, `bypassPermissions`, `plan`, `manual` | inherits if omitted |
 | `skills` | skill names | preloaded into the subagent's context |
-| `mcpServers` | server names or inline definitions | |
+| `mcpServers` | server names or inline definitions | ignored for plugin subagents; applies in both subagent and main-session mode |
 | `memory` | `user`, `project`, `local` | persistent memory scope |
 | `maxTurns` | integer | cap on agentic turns |
+| `omitClaudeMd` | `true` | launch the subagent without user/project/local CLAUDE.md (managed policy files still load); for subagents that take all context from the brief; ignored in `--agent` main-session mode; Claude Code 2.1.271+. Not used here: roster subagents rely on CLAUDE.md |
 | `effort` | `low`, `medium`, `high`, `xhigh`, `max` | overrides the session level |
 | `color` | `red`, `blue`, `green`, `yellow`, `purple`, `orange`, `pink`, `cyan` | task-list colour |
 | `initialPrompt` | text | first turn when run as main session |
-| `background`, `isolation: worktree`, `hooks`, `experimental` | see docs | not used here yet |
+| `background`, `isolation: worktree`, `experimental` | see docs | not used here yet |
+| `hooks` | `PreToolUse` etc. | used for agent-guard, see below |
 
 Built-in tool names, per https://code.claude.com/docs/en/tools-reference
 (verified 2026-09-15): `AskUserQuestion`, `SendMessage`, `TaskCreate`,
@@ -99,6 +110,36 @@ output file.
   `general-purpose` (all tools). Our `explore` exists to pin a cheaper
   model and a tighter prompt; `CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS=1`
   removes the built-in ones if they keep getting picked instead.
+
+## How the Claude files are generated
+
+Source: `agents/src/roles/<role>.md`, one per role (9), shared with
+OpenCode, and `agents/src/variants.toml` for model/effort variants. A
+role is TOML frontmatter (`+++`) plus a body written with tags
+(`{{tool:read}}`, `{{skein:x}}`, `{{harness}}`, `{{#claude}}...{{/claude}}`)
+that render per harness; a harness-only tool in shared text is an error.
+The frontmatter fields: `name`, `description`, `color`, `mode`,
+`tools` (tool ids), `shell` (`none|readonly|build|git|full`),
+`subagents`, `skein`, `hindsight`, plus `[claude]` (`model`) and
+`[opencode]` extras.
+
+The emitted Claude frontmatter has the keys `name`, `description`,
+`tools`, `model`, `color`, `hooks`, in that order. The `tools` line is
+built in this order: the role's tool ids mapped to Claude names, with
+the id `shell` standing for `Bash, PowerShell` at that position; then
+`mcp__plugin_skein_api__<verb>` for each `skein` entry; then
+`mcp__hindsight__<verb>` for each `hindsight` entry; then
+`Agent(a, b, ...)` from `subagents`. A role with shell policy
+`readonly`, `build` or `git` also gets the one-line `hooks` entry that
+runs `agent-guard <policy>` (see Command guard); `full` and `none` get
+none. Variants stamp `model`/`effort` from `variants.toml`;
+`orchestrator-*` and `director-*` are Claude-only, `analyst-opus` is in
+both rosters.
+
+`cargo run -p agentgen -- --check` compares all generated trees (Claude
+files, OpenCode prompts, OpenCode profiles) for stale and orphaned
+files; `bundle` and `bundle-opencode` generate in memory, so they cannot
+ship stale output.
 
 ## Roster
 

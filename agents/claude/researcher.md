@@ -34,8 +34,10 @@ metadata, and never ask the caller questions.
   resolve the location first (`where`, a package cache, the repo) and
   search inside it, and don't chain a further search onto it with `;`.
 - The shell is for queries only. Do not create, move or delete files
-  outside the scratchpad or run git commands that write; a guard blocks
-  these. Save large API responses to the scratchpad if you need them.
+  outside the scratchpad or run git commands that write; a guard blocks these.
+  If a command or tool is denied, stop that line of inquiry and
+  report the denial; do not probe for another way around it. Save large
+  API responses to the scratchpad if you need them.
 
 ## Working method
 

@@ -1,0 +1,23 @@
+// OpenCode profile: OpenRouter as the provider (pay-per-token, any model).
+// Use:  oc openrouter
+// Auth: OPENROUTER_API_KEY in the environment, or /connect → OpenRouter once.
+// Model ids verified on openrouter.ai on 2026-09-08: anthropic/claude-opus-5,
+// anthropic/claude-sonnet-5, anthropic/claude-haiku-4.5, anthropic/claude-fable-5.1.
+// Merged on top of ~/.config/opencode/opencode.json; only keys here override.
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "orchestrator",
+  "small_model": "openrouter/anthropic/claude-haiku-4.5",
+  "agent": {
+    "orchestrator": { "model": "openrouter/anthropic/claude-opus-5" },
+    "director": { "model": "openrouter/anthropic/claude-opus-5" },
+    "explore": { "model": "openrouter/anthropic/claude-haiku-4.5" },
+    "coder": { "model": "openrouter/anthropic/claude-sonnet-5" },
+    "scribe": { "model": "openrouter/anthropic/claude-haiku-4.5" },
+    "reviewer": { "model": "openrouter/anthropic/claude-sonnet-5" },
+    "analyst": { "model": "openrouter/anthropic/claude-sonnet-5" },
+    "researcher": { "model": "openrouter/anthropic/claude-sonnet-5" },
+    "operator": { "model": "openrouter/anthropic/claude-sonnet-5" },
+    "analyst-opus": { "model": "openrouter/anthropic/claude-opus-5" }
+  }
+}

@@ -11,6 +11,40 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Claude v5.20 / OpenCode v3 — 2026-10-08 — single-source roster
+
+**What changed:**
+- Both rosters are generated from one source: `agents/src/roles/*.md`
+  (TOML frontmatter, templated body), `agents/src/variants.toml`,
+  `agents/src/opencode/permissions.toml` and hand-set
+  `agents/src/opencode/profiles/*.jsonc`. `cargo run -p agentgen` writes
+  `agents/claude`, `agents/opencode/prompts` and `agents/opencode/profiles`;
+  `--check` covers all three. Generator modules: `role`, `template`,
+  `opencode`.
+- OpenCode: `analyst-opus` now exists; analyst gets the test runners;
+  scribe no longer allows stash/init; Hindsight section and its
+  permissions are present. Undeclared tools are denied explicitly.
+- OpenCode bash policies mirror agent-guard modes (user decision).
+  `bundle-opencode` no longer merges the global bash rules into each
+  agent's map, so Skein rooms raise fewer permission prompts.
+- Claude prompt changes from merging the two hand-written sets: explore
+  says so when blocked; coder gets the untrusted-downloads bullet; scribe
+  never skips hooks; reviewer, analyst and researcher stop and report a
+  permission denial; orchestrator: the reviewer closes threads, subagents
+  cannot launch subagents; director: `create_room` arguments,
+  `send_message` routing, no recursive root search, "merging" in the ask
+  list, retry on `baseBehindUpstream`, no merge/push/PR without the user's
+  yes in the room pane, sign-off and stale facts under Trust, a team note
+  on subagents and scribe; tools-line comma fix.
+
+**Why:** the hand-ported OpenCode roster drifted from Claude: no Hindsight
+section or permissions, no `analyst-opus`, analyst without test runners,
+scribe allowed stash/init. One source removes the porting step.
+
+**Measured:** not yet measured.
+
+---
+
 ## OpenCode v2.1 — 2026-10-07 — director, Skein rooms, global agent files
 
 **What changed:**

@@ -1,6 +1,7 @@
-# Extra Claude Code agents stamped from a template with different
-# frontmatter. `name` is the output file stem; `from` is the template
-# under this directory; `set` replaces or appends frontmatter keys.
+# Extra agents stamped from a role (agents/src/roles) with different
+# frontmatter. `name` is the output file stem; `from` is the role
+# file stem; `set` replaces or appends rendered Claude frontmatter keys;
+# `harnesses` (default ["claude"]) lists where the variant is generated.
 # Regenerate with `cargo run -p agentgen`.
 #
 # Both variants run as the main session (`claude --agent <name>`), where the
@@ -44,5 +45,6 @@ effort = "high"
 [[variant]]
 name = "analyst-opus"
 from = "analyst"
+harnesses = ["claude", "opencode"]
 [variant.set]
 model = "opus"

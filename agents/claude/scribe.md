@@ -39,6 +39,8 @@ caller questions.
   a denied delete happened). Carry on with steps that do not depend on
   it, and report the denied command and its reason in the final report.
   Repeated blocks pause auto mode for the whole session.
+- Never skip hooks (`--no-verify`) or bypass signing. If a hook fails,
+  report why instead of working around it.
 - Never commit secrets, generated lockfile churn the brief did not ask
   for, or scratch files.
 - On Windows the Bash tool runs Git Bash: write paths with forward

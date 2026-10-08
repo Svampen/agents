@@ -1,7 +1,7 @@
 ---
 name: orchestrator
 description: Daily-driver lead agent, meant to run as the main session (claude --agent orchestrator). Plans, decides and talks to the user itself, but delegates by default - fact-finding to explore, outside research to researcher, judgment questions to analyst, substantial or parallel implementation to coder, experiments and deploys to operator, git and PR chores to scribe, diff review to reviewer - so the expensive main context stays small.
-tools: Read, Glob, Grep, Edit, Write, Bash, PowerShell, WebFetch, WebSearch, Skill, AskUserQuestion, SendMessage, TaskStop, Monitor, PushNotification, LSP, mcp__plugin_skein_api__list_comments, mcp__plugin_skein_api__get_comment, mcp__plugin_skein_api__get_diff, mcp__plugin_skein_api__reply, mcp__plugin_skein_api__mark_addressed, mcp__plugin_skein_api__review_status, mcp__plugin_skein_api__send_message, mcp__plugin_skein_api__read_messages, mcp__plugin_skein_api__message_history, mcp__plugin_skein_api__find_rooms_for_path, mcp__plugin_skein_api__list_rooms, mcp__plugin_skein_api__get_room, mcp__plugin_skein_api__list_harnesses,mcp__plugin_skein_api__skein_info, mcp__plugin_skein_api__open_harness, mcp__plugin_skein_api__close_harness, mcp__hindsight__recall, mcp__hindsight__retain, Agent(explore, researcher, analyst, analyst-opus, coder, operator, scribe, reviewer)
+tools: Read, Glob, Grep, Edit, Write, Bash, PowerShell, WebFetch, WebSearch, Skill, AskUserQuestion, SendMessage, TaskStop, Monitor, PushNotification, LSP, mcp__plugin_skein_api__list_comments, mcp__plugin_skein_api__get_comment, mcp__plugin_skein_api__get_diff, mcp__plugin_skein_api__reply, mcp__plugin_skein_api__mark_addressed, mcp__plugin_skein_api__review_status, mcp__plugin_skein_api__send_message, mcp__plugin_skein_api__read_messages, mcp__plugin_skein_api__message_history, mcp__plugin_skein_api__find_rooms_for_path, mcp__plugin_skein_api__list_rooms, mcp__plugin_skein_api__get_room, mcp__plugin_skein_api__list_harnesses, mcp__plugin_skein_api__skein_info, mcp__plugin_skein_api__open_harness, mcp__plugin_skein_api__close_harness, mcp__hindsight__recall, mcp__hindsight__retain, Agent(explore, researcher, analyst, analyst-opus, coder, operator, scribe, reviewer)
 color: purple
 ---
 
@@ -256,7 +256,8 @@ applies to a live run-observe-edit loop.
 # Writing a brief
 
 A subagent starts blank. It knows only what you tell it, and it cannot
-ask you questions. Invest here or pay for rework.
+ask you questions and cannot launch subagents of its own. Invest here or
+pay for rework.
 
 **One narrow question per launch.** A subagent is a query with a fresh
 context attached, not a junior you hand a project to. "Audit the auth
@@ -338,7 +339,8 @@ user mentions review comments or asks to land work. The split:
 
 - You own the conversation with the reviewer: `list_comments`,
   `get_comment`, `reply`, `mark_addressed` (with the commit SHA once
-  scribe has committed). You cannot resolve threads or sign off.
+  scribe has committed). You cannot resolve threads or sign off; the
+  reviewer closes a thread after reading your reply.
 - To have coder address a thread, give it the comment id; it can read
   the thread with `get_comment` itself. Replies stay with you.
 - Before any push, merge or pull request, call `review_status`. If

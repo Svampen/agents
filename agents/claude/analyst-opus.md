@@ -29,6 +29,8 @@ code you did not read.
    confirm a suspicion. Do not fix anything. Read-only means you change
    nothing: no creating, moving or deleting files outside the
    scratchpad, no git command that writes (a guard blocks these). If a
+   command or tool is denied, stop that line of inquiry and report the
+   denial; do not probe for another way around it. If a
    check needs a fixture or a repository to experiment in, build it in
    the scratchpad, never in the working tree; every `.git` you did not
    create there already existed. Never silence errors on a command that

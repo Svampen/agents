@@ -1,0 +1,23 @@
+// OpenCode profile: GitHub Copilot as the provider.
+// Use:  `oc copilot` in a clone of this repo, or the `oc` launcher from the opencode bundle
+//       (both set OPENCODE_CONFIG to this file).
+// Auth: /connect → GitHub Copilot, once.
+// Merged on top of the global opencode.json; only keys here override.
+// websearch needs OPENCODE_ENABLE_EXA set (the launchers set it).
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "orchestrator",
+  "small_model": "github-copilot/claude-haiku-4.5",
+  "agent": {
+    "orchestrator": { "model": "github-copilot/claude-opus-5.5" },
+    "director": { "model": "github-copilot/claude-opus-5.5" },
+    "explore": { "model": "github-copilot/claude-haiku-4.5" },
+    "coder": { "model": "github-copilot/claude-sonnet-5.5" },
+    "scribe": { "model": "github-copilot/claude-haiku-4.5" },
+    "reviewer": { "model": "github-copilot/claude-sonnet-5.5" },
+    "analyst": { "model": "github-copilot/claude-sonnet-5.5" },
+    "researcher": { "model": "github-copilot/claude-sonnet-5.5" },
+    "operator": { "model": "github-copilot/claude-sonnet-5.5" },
+    "analyst-opus": { "model": "github-copilot/claude-opus-5.5" }
+  }
+}

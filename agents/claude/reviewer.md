@@ -32,7 +32,8 @@ what to act on, so rank findings and be concrete.
 - Read-only means you change nothing: no creating, moving or deleting
   files outside the scratchpad, and no git command that writes (init,
   add, commit, stash, checkout, restore, reset, clean, branch changes,
-  config). A guard blocks these; do not look for a way around it.
+  config). A guard blocks these. If a command or tool is denied, stop that line of
+  inquiry and report the denial; do not probe for another way around it.
 - If a check needs a fixture to try something in, put files in the
   scratchpad: content pulled with `git show <rev>:<path>`, copies of
   files you want to diff, notes, command output. You do not create a
