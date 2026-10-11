@@ -11,6 +11,37 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.23 / OpenCode v3.3 — 2026-10-11 — OpenCode on Windows
+
+**Why:** on Windows `external_directory` still prompted for git worktrees,
+and the bundle had no installer. The v5.22 claim that the `~` rules are
+ineffective on Windows was wrong.
+
+**What changed:**
+- `external_directory` allows `?:/git/**` (worktrees outside `~/git` on
+  any drive; cannot match POSIX paths). Verified from opencode v1.18.35
+  source and a live Windows run; the `~` allows and `~/.ssh` deny work.
+- Bundle: `install.ps1` (PowerShell 5.1, SHA256 manifest, no `jq`,
+  `-Uninstall`, `-NoGlobalConfig`, `-HomeDir`), launcher `oc.ps1` /
+  `oc.cmd` and `opencode-env.ps1` in `%LOCALAPPDATA%\opencode-agents\bin`.
+  Tested against a scratch home.
+- docs/opencode-agents.md: Windows permission evidence, Windows installer,
+  new section "Environment on Windows" (Skein has no login-shell overlay
+  there; `extraEnv`, user variables, the `NO_PROXY` caveat).
+
+**Evidence (live, opencode 1.18.35):**
+
+| Path | Before | After |
+|---|---|---|
+| temp file | allow | allow |
+| sibling worktree outside `~/git` | ask (rejected in `run`) | allow |
+| `~/.ssh/<file>` | deny | deny |
+| `C:\Windows\win.ini` | ask | ask |
+
+harness-cost: not measured (no prompt change).
+
+---
+
 ## Roster v5.22 / OpenCode v3.2 — 2026-10-11 — permissions, Hindsight, privacy, env
 
 **What changed:**

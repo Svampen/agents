@@ -197,7 +197,7 @@ OpenCode merges config sources in this order, later wins (verified
 | Profile via `OPENCODE_CONFIG` | loaded | never (Skein overrides the variable) | provider, `small_model`, per-agent models, agent permissions, share, autoupdate |
 | Skein's `OPENCODE_CONFIG` file | not present | loaded | `mcp.skein` only |
 | Project `opencode.json` | loaded | loaded | whatever the project sets; wins over the above |
-| Shell env snippet (`env/opencode-env.sh`) | via shell, and `oc` sources it | via the login-shell overlay | `OPENCODE_ENABLE_EXA`, `OPENCODE_DISABLE_AUTOUPDATE`, `NO_PROXY` handling |
+| Shell env snippet (`env/opencode-env.sh`) | via shell, and `oc` sources it | via the login-shell overlay (macOS/Linux; Windows: see Environment on Windows) | `OPENCODE_ENABLE_EXA`, `OPENCODE_DISABLE_AUTOUPDATE`, `NO_PROXY` handling |
 
 Hence the profiles repeat share and autoupdate (so `oc` is safe without
 the global merge), while Hindsight lives only in the global layer.
@@ -305,12 +305,33 @@ change does about each:
 
 | Cause | Change |
 |---|---|
-| `external_directory` is `ask` for any path outside the launch directory (audit 2026-10-11: 33 of 83 prompts, temp dir and Skein worktrees under `~/git`) | ordered map: `"*"` ask; allow `~/git/**`, temp dirs, `~/.config/opencode/**`, OpenCode's log dir; deny `~/.ssh`, `~/.gnupg`, `~/Library/Keychains`. Windows is unverified: observed with opencode 1.18.35, `~` expands to the backslash home path but keeps the forward-slash remainder (`C:\Users\<user>/git/**`) while OpenCode's built-in rules use backslashes, so the `~/...` allows and the `~/.ssh` / `~/.gnupg` denies (and the temp path) are unverified and likely ineffective there. These rules target macOS/Linux |
+| `external_directory` is `ask` for any path outside the launch directory (audit 2026-10-11: 33 of 83 prompts, temp dir and Skein worktrees under `~/git`) | ordered map: `"*"` ask; allow `~/git/**`, temp dirs, `~/.config/opencode/**`, OpenCode's log dir; deny `~/.ssh`, `~/.gnupg`, `~/Library/Keychains`. Windows (verified 2026-10-11, opencode 1.18.35 source and a live run, see below): `~` expands to `C:\Users\NAME/git/**`, and matching turns `\` into `/` on both sides, so the `~` rules work. The real gap was git worktrees outside `~/git` (e.g. `<drive>:\git\<repo>-wt`), so `?:/git/**` is also allowed (`?` matches one char, so it cannot match POSIX paths) |
 | OpenCode matches each segment of a compound command separately (observed in its log, not in the docs), so `curl * \| sh` rules never fired | removed; every policy denies a bare `sh`/`bash`/`zsh` and `-s` (stdin) instead |
 | coder/operator asked or denied on `rm -r`, `chmod`, `pkill` | `build`: recursive rm asks (temp dirs and `./` allowed), `chmod -R`, chown, git push ask; pkill/killall stay denied, kill by PID allowed. `full`: plain rm/rmdir/chmod/kill/pkill allowed, recursive rm asks |
 | old read-only agent maps had `"*": "ask"` for bash | read-only roles now mirror agent-guard: `"*": allow` plus denies |
 | the bundle merged global `ask` patterns into build/git agents | agent keys replace global ones wholesale; each policy is complete per agent |
-| stale global agent files in Skein rooms | nothing automatic: reinstall the bundle after regenerating (`bundle-opencode`, then `install.sh`) |
+| stale global agent files in Skein rooms | nothing automatic: reinstall the bundle after regenerating (`bundle-opencode`, then `install.sh` or `install.ps1`) |
+
+`external_directory` on Windows, from sst/opencode v1.18.35 source:
+`tool/external-directory.ts` L25-33 (the subject is the realpath'd
+directory plus `\*`, only for paths outside the project);
+`permission/index.ts` L178-194 (only a leading `~` or `$HOME` is
+expanded; `%USERPROFILE%` is not) and `findLast` (the last matching rule
+wins); `core/src/util/wildcard.ts` L3-13 (`\` becomes `/` on both sides,
+`*` and `**` become `.*`, `?` is one character, case-insensitive on win32
+only); `agent.ts` L108-125 (built-ins: `*` ask, only `%TEMP%\opencode\*`
+allowed). Live run with `opencode run --print-logs --log-level DEBUG`
+(`evaluated permission=external_directory` lines):
+
+| Path | Before | After `?:/git/**` |
+|---|---|---|
+| temp file | allow (`~/AppData/Local/Temp/**`) | allow |
+| sibling worktree `<drive>:\git\<repo>-wt\...` | ask (auto-rejected by `opencode run`) | allow |
+| `~/.ssh/<file>` | deny | deny |
+| `C:\Windows\win.ini` (control) | ask | ask |
+
+The subject uses long names even when the file is reached through an 8.3
+path.
 
 ## Measuring
 
@@ -331,8 +352,8 @@ counts across profiles.
 
 Writes `dist/opencode-agents-copilot.zip`: generated agent files
 `agents/<name>.md` (frontmatter `description`, `mode`, `model`,
-`permission`; body is the prompt), a `bin/oc` launcher, `install.sh` and a
-README. The installer copies the agent files into
+`permission`; body is the prompt), a `bin/oc` launcher, `install.sh`,
+`install.ps1` (see Windows below) and a README. The installer copies the agent files into
 `~/.config/opencode/agents/` with a checksum manifest and backups, like
 the Claude bundle, and symlinks `~/.local/bin/oc`; `install.sh
 --uninstall` removes them. Global agent files are used because a profile
@@ -355,10 +376,11 @@ Besides the agent files the installer does three more things:
   values win; the old file is saved as `opencode.json.bak.<UTC
   timestamp>`, and nothing is written if it is already up to date. An
   `opencode.jsonc` is left untouched: merge by hand. Uninstall does not
-  revert the merge. On Windows, merge by hand.
+  revert the merge.
 - **Env snippet.** `env/opencode-env.sh` (`.ps1` on Windows) is sourced
   from the shell profile so both `oc` and Skein harnesses get it (Skein
-  overlays the login-shell environment). It sets `OPENCODE_ENABLE_EXA`
+  overlays the login-shell environment on macOS/Linux only; for Windows
+  see Environment on Windows). It sets `OPENCODE_ENABLE_EXA`
   and `OPENCODE_DISABLE_AUTOUPDATE`, and a VPN-aware `NO_PROXY` /
   `no_proxy` driven by `OC_VPN_PROBE`, `OC_NO_PROXY_EXTRA` and
   `OC_NO_PROXY_TOGGLE` (see the file header). `OPENCODE_DISABLE_DEFAULT_PLUGINS`
@@ -372,3 +394,67 @@ Besides the agent files the installer does three more things:
   explicitly there.
 - **Reinstall** after regenerating, as before: the agent files are
   copied, not linked.
+
+### Windows
+
+The zip also holds `install.ps1` (Windows PowerShell 5.1) with
+`bin\oc.ps1`, `bin\oc.cmd` and `bin\opencode-env.ps1`. It has the same
+semantics as `install.sh` (agent files with backups, and the
+global config merge, done in PowerShell without `jq`; the user's values win, a
+changed file is backed up, an up-to-date one is not rewritten), but its manifest
+uses SHA256 where `install.sh` uses `cksum`, so the manifests are not
+interchangeable: do not alternate between the two installers on one machine
+(it would back up every agent file). `XDG_CONFIG_HOME` is honoured. The
+rewritten `opencode.json` may show `\u003c`-style escapes for `<>&'` (same
+content). Flags:
+`-Uninstall` (keeps files you edited), `-NoGlobalConfig`, `-HomeDir` (a
+scratch home, for testing). It refuses an `opencode.json` that contains
+comments, and a target file without the installer's marker. The launcher
+goes into `%LOCALAPPDATA%\opencode-agents\bin`. The installer never edits
+`PATH`, the environment or `$PROFILE`; it prints the hints instead.
+Tested on Windows PowerShell 5.1 against a scratch home: fresh install,
+no-op rerun, user values win, comment refusal, edited-file backup,
+uninstall keeps edited files, marker refusal, `opencode.json` of `{}`,
+top-level array refused, non-object `permission` kept while the rest merges,
+relative `-HomeDir`.
+
+## Environment on Windows
+
+Verified 2026-10-11 from Skein v0.4.5 (`app/src-tauri/src`). The macOS/Linux
+login-shell overlay does not exist on Windows, so sourcing
+`opencode-env.ps1` from `$PROFILE` does not reach a Skein harness.
+
+- The harness inherits Skein's own process environment
+  (`pty/env.rs:102-118`, `CommandBuilder::new`). The login-shell overlay
+  is macOS/Linux only (`probe.rs:244-253` marks Windows NotApplicable).
+  Only `PATH` is re-read live, from HKLM and HKCU (`env.rs:102-110`,
+  `323-331`). No shell and no `$PROFILE` wraps the harness (`pty/mod.rs:273`).
+- Skein's `extraEnv` (`spawn_settings.rs:86`; Settings, extra environment
+  variables; stored in `settings.json` in Skein's app data directory) is
+  global, applies on every platform, takes literal values (no expansion)
+  and wins over the inherited environment. `PATH`, `TERM`, `COLORTERM`,
+  `SHELL` and `SKEIN_*` are reserved and ignored (`env.rs:55-80`,
+  `193-210`). `OPENCODE_CONFIG` is injected last.
+
+Supported ways to set the variables the snippet sets:
+
+1. **Skein `extraEnv`** for static values: `OPENCODE_ENABLE_EXA=1`,
+   `OPENCODE_DISABLE_AUTOUPDATE=1`.
+2. **User environment variables**, then restart Skein (inference: Skein
+   reads its environment at start):
+
+       [Environment]::SetEnvironmentVariable('OPENCODE_ENABLE_EXA', '1', 'User')
+       setx OPENCODE_DISABLE_AUTOUPDATE 1
+
+`NO_PROXY` is different: `opencode-env.ps1` computes it per launch from the
+VPN state (`OC_VPN_PROBE` and friends), and a static `extraEnv` or user
+variable cannot follow that state. Do not set a static `NO_PROXY` for
+Skein. Either start Skein from a PowerShell where `opencode-env.ps1` was
+dot-sourced (Skein inherits the process environment, `env.rs:102`, so the
+harnesses get the value computed for that session; it goes stale if the
+VPN state changes), or, only if safe on your network, set the union of the
+hosts that should bypass the proxy in both states. Skein itself already
+forces `NO_PROXY` for loopback.
+
+No helper script sets these: writing persistent user environment is the
+user's call, so the commands are shown instead.

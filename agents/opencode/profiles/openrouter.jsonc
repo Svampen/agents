@@ -84,6 +84,7 @@
     "external_directory": {
       "*": "ask",
       "~/git/**": "allow",
+      "?:/git/**": "allow",
       "/tmp/**": "allow",
       "/private/tmp/**": "allow",
       "/var/folders/**": "allow",

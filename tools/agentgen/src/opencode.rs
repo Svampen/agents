@@ -350,6 +350,22 @@ git = [["*", "allow"]]
     }
 
     #[test]
+    fn external_directory_allows_windows_drive_git_and_denies_come_last() {
+        let p: Policies = toml::from_str(include_str!(
+            "../../../agents/src/opencode/permissions.toml"
+        ))
+        .unwrap();
+        let ext = &p.global.external_directory;
+        let pos = |pat: &str| ext.iter().position(|(k, _)| k == pat).unwrap();
+        assert_eq!(ext[pos("?:/git/**")].1, "allow");
+        assert!(pos("?:/git/**") > pos("~/git/**"));
+        let ssh = pos("~/.ssh/**");
+        assert_eq!(ext[ssh].1, "deny");
+        let last_allow = ext.iter().rposition(|(_, a)| a == "allow").unwrap();
+        assert!(ssh > last_allow, "deny must come after every allow");
+    }
+
+    #[test]
     fn readonly_policy_mirrors_agent_guard_git_branch_and_sudo() {
         let p: Policies = toml::from_str(include_str!(
             "../../../agents/src/opencode/permissions.toml"

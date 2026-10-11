@@ -20,15 +20,19 @@
 external_directory = [
   ["*", "ask"],
   ["~/git/**", "allow"],
+  # Windows: Skein worktrees sit next to the repo as <drive>:\git\<repo>-wt\..., outside
+  # ~/git. "?" matches the drive letter; no POSIX path starts with "X:", so this never
+  # matches on macOS/Linux.
+  ["?:/git/**", "allow"],
   ["/tmp/**", "allow"],
   ["/private/tmp/**", "allow"],
   ["/var/folders/**", "allow"],
-  # Windows temp. Unverified: the OpenCode docs only document ~ and $HOME expansion,
-  # not Windows paths. Observed with opencode 1.18.35 on Windows: ~ expands to the
-  # backslash home path but keeps the forward-slash remainder (C:\Users\<user>/git/**),
-  # while OpenCode's own built-in rules use backslashes. So on Windows every ~/... allow
-  # and the ~/.ssh and ~/.gnupg denies are unverified and likely ineffective. These
-  # rules target macOS/Linux.
+  # Windows behaviour, verified from opencode v1.18.35 source and a live run: ~ and $HOME
+  # expand only at pattern start (giving C:\Users\NAME/...), and the matcher
+  # (core/src/util/wildcard.ts) turns \ into / in both pattern and subject and matches
+  # case-insensitively on win32. So the ~/... allows and the .ssh/.gnupg denies work on
+  # Windows. The subject is the realpath'd long-name directory + \*. Last match wins, so
+  # the denies stay after the allows.
   ["~/AppData/Local/Temp/**", "allow"],
   ["~/.config/opencode/**", "allow"],
   ["~/.local/share/opencode/log/**", "allow"],

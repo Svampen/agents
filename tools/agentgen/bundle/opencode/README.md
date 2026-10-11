@@ -11,6 +11,20 @@ operator, scribe and reviewer subagents, all on GitHub Copilot models. It needs
     cd opencode-agents
     ./install.sh
 
+On Windows (tested on Windows PowerShell 5.1), from the unzipped folder:
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+
+Flags: `-Uninstall`, `-NoGlobalConfig`. The agents install as below, into
+`~\.config\opencode\agents` (`$env:XDG_CONFIG_HOME\opencode\agents` if set) with the same semantics
+and backups as install.sh, but the manifest uses SHA256 where install.sh uses
+`cksum`, so the two installers' manifests are not interchangeable: don't
+alternate between install.sh (e.g. from Git Bash) and install.ps1 on one
+machine, or every agent file is backed up. The launcher
+`oc.ps1`/`oc.cmd` and `opencode-env.ps1` go to
+`%LOCALAPPDATA%\opencode-agents\bin`. The installer never edits PATH,
+environment variables or `$PROFILE`; it prints the commands to run instead.
+
 - The nine agent files go into `~/.config/opencode/agents/` (or
   `$XDG_CONFIG_HOME/opencode/agents/` if you set it). They are merged into the
   directory, never replacing it. A manifest with checksums
@@ -42,11 +56,17 @@ their own rules). The installer merges it into
   `jq` the installer tells you to merge by hand.
 - `opencode.jsonc` present: left alone (comments make a safe merge impossible);
   the installer prints the `global.json` path to merge by hand.
-- `./install.sh --no-global-config` skips all of this.
+- `./install.sh --no-global-config` (Windows: `-NoGlobalConfig`) skips all of this.
+
+`install.ps1` merges the same way (backup, your values win, `mcp.hindsight`
+only if absent, `opencode.jsonc` left alone) and needs no `jq`. An
+`opencode.json` containing comments is refused and left untouched; merge it by
+hand. The file is rewritten by PowerShell's JSON serializer, so formatting
+changes but content is preserved (`<>&'` may appear as `\u003c`-style
+escapes; same content).
 
 A bundle built with `--copilot-only` also sets `enabled_providers` to
-`["github-copilot"]`. There is no Windows installer: merge `global.json` into
-your `opencode.json` by hand.
+`["github-copilot"]`.
 
 ## Shell environment (recommended)
 
@@ -63,6 +83,14 @@ reads `OC_VPN_PROBE` (a command that exits 0 when the VPN is on, e.g.
 default route goes via a `utun*` interface), `OC_NO_PROXY_EXTRA` (comma list of
 your own domains to bypass) and `OC_NO_PROXY_TOGGLE=0` (disable). Set these
 before the `. ...` line.
+
+On Windows, Skein does not source `$PROFILE` and runs no login-shell probe;
+harnesses inherit Skein's environment from launch (only PATH is re-read live).
+Set the variables in Skein Settings > extra environment variables (literal
+values, global for all harnesses) or as user environment variables, then
+restart Skein. A static `NO_PROXY` cannot follow VPN state; see the agents
+repo `docs/opencode-agents.md`, "Environment on Windows", for the recommended
+approach.
 
 ## First run
 
@@ -99,7 +127,7 @@ files no longer in the bundle are removed, edited files are backed up.
 
 ## Uninstall
 
-    ./install.sh --uninstall
+    ./install.sh --uninstall        # Windows: .\install.ps1 -Uninstall
 
 Removes the manifest-tracked agent files that are unmodified, the launcher and
 the `oc` symlink. The global `opencode.json` is not reverted (the keys may be

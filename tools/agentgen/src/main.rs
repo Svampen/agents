@@ -41,6 +41,10 @@ const OC_README_MD: &str = include_str!("../bundle/opencode/README.md");
 const OC_LAUNCHER: &str = include_str!("../bundle/opencode/oc");
 // Single source: the same snippet the repo's oc.sh sources.
 const OC_ENV_SH: &str = include_str!("../../../env/opencode-env.sh");
+const OC_LAUNCHER_PS1: &str = include_str!("../bundle/opencode/oc.ps1");
+const OC_LAUNCHER_CMD: &str = include_str!("../bundle/opencode/oc.cmd");
+const OC_ENV_PS1: &str = include_str!("../../../env/opencode-env.ps1");
+const OC_INSTALL_PS1: &str = include_str!("../bundle/opencode/install.ps1");
 // Settings merged into the user's global opencode.json by the installer.
 const OC_GLOBAL_JSON: &str = include_str!("../../../agents/src/opencode/global.json");
 
@@ -698,10 +702,18 @@ fn build_opencode_zip(
     zip.write_all(OC_LAUNCHER.as_bytes())?;
     zip.start_file("opencode-agents/bin/opencode-env.sh", file_opts)?;
     zip.write_all(OC_ENV_SH.as_bytes())?;
+    zip.start_file("opencode-agents/bin/oc.ps1", file_opts)?;
+    zip.write_all(OC_LAUNCHER_PS1.as_bytes())?;
+    zip.start_file("opencode-agents/bin/oc.cmd", file_opts)?;
+    zip.write_all(OC_LAUNCHER_CMD.as_bytes())?;
+    zip.start_file("opencode-agents/bin/opencode-env.ps1", file_opts)?;
+    zip.write_all(OC_ENV_PS1.as_bytes())?;
     zip.start_file("opencode-agents/global.json", file_opts)?;
     zip.write_all(global_text.as_bytes())?;
     zip.start_file("opencode-agents/install.sh", exec_opts)?;
     zip.write_all(OC_INSTALL_SH.as_bytes())?;
+    zip.start_file("opencode-agents/install.ps1", file_opts)?;
+    zip.write_all(OC_INSTALL_PS1.as_bytes())?;
     zip.start_file("opencode-agents/README.md", file_opts)?;
     zip.write_all(OC_README_MD.as_bytes())?;
     Ok((zip.finish()?.into_inner(), dropped))
@@ -812,6 +824,10 @@ mod tests {
             ("opencode-agents/README.md", 0o100_644),
             ("opencode-agents/bin/oc", 0o100_755),
             ("opencode-agents/install.sh", 0o100_755),
+            ("opencode-agents/bin/oc.ps1", 0o100_644),
+            ("opencode-agents/bin/oc.cmd", 0o100_644),
+            ("opencode-agents/bin/opencode-env.ps1", 0o100_644),
+            ("opencode-agents/install.ps1", 0o100_644),
             ("opencode-agents/global.json", 0o100_644),
             ("opencode-agents/", 0o40_755),
         ] {
