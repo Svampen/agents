@@ -562,7 +562,9 @@ around it stays. Hostnames, URLs without credentials, ports, usernames,
 paths and service names are exactly what memory is for, so retain them
 as usual. Record where a secret lives (the env var name, the vault
 entry, the file) instead of its value. If the fact cannot be stated
-without the secret, do not retain it.
+without the secret, do not retain it. Likewise keep out third parties'
+personal or customer data and raw logs or command output; retain the
+conclusion, not the dump.
 
 Subagents do not get these tools; recall relevant project facts along
 with anything else needed and put them in the brief. If `{{hindsight:recall}}`/

@@ -183,6 +183,25 @@ Numbers measured 2026-09-10, greedy, batch 1; see the `llm-server` repo.
 
 The `director` runs on the orchestrator's model in every profile.
 
+## Config layers
+
+OpenCode merges config sources in this order, later wins (verified
+2026-10-11, https://opencode.ai/docs/config): global
+`~/.config/opencode/opencode.json`, the `OPENCODE_CONFIG` file, project
+`opencode.json`, `.opencode` directories.
+
+| Source | `oc <profile>` | Skein room | Carries here |
+|---|---|---|---|
+| Global `opencode.json` | loaded | loaded | share, autoupdate, `mcp.hindsight`, `hindsight_*` deny, (copilot-only) `enabled_providers`; merged in by the bundle installer |
+| Global agent files (`~/.config/opencode/agents/`) | loaded | loaded | the roster: prompts and per-agent permissions; model only in the Copilot bundle |
+| Profile via `OPENCODE_CONFIG` | loaded | never (Skein overrides the variable) | provider, `small_model`, per-agent models, agent permissions, share, autoupdate |
+| Skein's `OPENCODE_CONFIG` file | not present | loaded | `mcp.skein` only |
+| Project `opencode.json` | loaded | loaded | whatever the project sets; wins over the above |
+| Shell env snippet (`env/opencode-env.sh`) | via shell, and `oc` sources it | via the login-shell overlay | `OPENCODE_ENABLE_EXA`, `OPENCODE_DISABLE_AUTOUPDATE`, `NO_PROXY` handling |
+
+Hence the profiles repeat share and autoupdate (so `oc` is safe without
+the global merge), while Hindsight lives only in the global layer.
+
 ## Skein
 
 Skein's agent API reaches opencode as MCP tools named `skein_<verb>`
@@ -193,11 +212,17 @@ Skein's agent API reaches opencode as MCP tools named `skein_<verb>`
   matching the Claude roster's grants. Only the orchestrator (and its
   variants) gets the nine design-pane verbs, as in the Claude roster;
   no other agent does.
-- Inside a room Skein sets `OPENCODE_CONFIG` to its own file and ignores
-  the user's value. A profile therefore never loads in a Skein room; the
-  agents come from the global agent files the bundle installs (see
-  Bundle). In Skein, add `OPENCODE_ENABLE_EXA=1` to Skein's extra
-  environment setting so the researcher's websearch works.
+- Inside a room Skein (v0.4.5, verified 2026-10-11) sets `OPENCODE_CONFIG`
+  to a static bundled file and ignores the user's value. That file holds
+  only `mcp.skein` (remote, `{env:SKEIN_REVIEW_URL}` plus bearer
+  headers): no permission, agent, share or autoupdate keys. A profile
+  therefore never loads in a Skein room; the agents come from the global
+  agent files and the permission/share/autoupdate/Hindsight keys from the
+  global `opencode.json`, both installed by the bundle (see Bundle and
+  Config layers). Skein does not touch `HOME`, `XDG_*` or
+  `OPENCODE_CONFIG_DIR`, and overlays the login-shell environment, so the
+  env snippet reaches Skein harnesses when sourced from the shell
+  profile; that is how `OPENCODE_ENABLE_EXA=1` gets to the researcher.
 - The `director` plans in a Skein main-branch room and opens worktree
   rooms with `create_room` using kind `opencode` and agent
   `orchestrator`. Orchestrator, coder, reviewer and scribe prompts carry
@@ -210,17 +235,24 @@ Skein's agent API reaches opencode as MCP tools named `skein_<verb>`
 ## Hindsight
 
 Roles that carry `hindsight = ["recall", "retain"]` (orchestrator,
-director) get `hindsight_recall` / `hindsight_retain`, but only if the
-user's **global** OpenCode config defines an MCP server named
-`hindsight` (tools are named `<server>_<tool>`). Nothing in this repo
-configures it: no URL, no key. Example for the global config, with the
-secret referenced from the environment:
+director) get `hindsight_recall` / `hindsight_retain` (tools are named
+`<server>_<tool>`). Every other agent is denied by the global
+`hindsight_*` deny: the server exposes about 38 tools, including
+`delete_bank` and `clear_memories`.
+
+The MCP server is defined in the **global** config only
+(`agents/src/opencode/global.json`, merged by the bundle installer; see
+Bundle), never in a profile: a profile entry would override a working
+global one with an empty URL when `HINDSIGHT_MCP_URL` is unset. URL and
+key are env references, nothing is committed:
 
     "mcp": { "hindsight": { "type": "remote", "url": "{env:HINDSIGHT_MCP_URL}",
                             "headers": { "Authorization": "Bearer {env:HINDSIGHT_API_KEY}" } } }
 
-Without that server the permission keys are inert and the prompts'
-Hindsight steps simply have no tool.
+Without the server the permission keys are inert and the prompts'
+Hindsight steps simply have no tool. Retain is stored verbatim, so the
+prompts exclude secrets, third parties' personal or customer data and
+raw logs or command output.
 
 ## Remaining differences from the Claude roster (forced by the harness)
 
@@ -234,8 +266,8 @@ Hindsight steps simply have no tool.
   profile chooses models in OpenCode. `analyst-opus` exists in both.
 - Shell enforcement. Claude uses agent-guard, which parses commands and
   checks paths; OpenCode has ordered glob patterns in `bash`. The
-  readonly/build/git policies mirror agent-guard as far as globs can
-  (`"*": allow` then denies), and cannot mirror: path containment and
+  readonly/build/git/full policies mirror agent-guard as far as globs can
+  (`"*": allow` then denies; deliberate divergences below), and cannot mirror: path containment and
   the temp-dir exceptions, redirects (`>`), `cd` tracking, short-flag
   combinations (`rm -fr` vs `rm -rf`), and nested shells (`bash -c`,
   `eval`). It is a guard against accidents in both harnesses.
@@ -248,13 +280,18 @@ Hindsight steps simply have no tool.
   and the recall is needed) and the `MAX_MCP_OUTPUT_TOKENS` limit (Claude
   rejects an oversized tool result; OpenCode says such a result floods
   your context).
-- The OpenCode policies mirror agent-guard per decision, so they allow
-  exactly what Claude's guard modes allow: scribe (`git`), coder and
-  operator (`build`) and director and orchestrator (`full`) run unlisted
-  commands without prompting. Operator and scribe have no `webfetch`;
-  Claude does not grant it to them either.
-- `external_directory` (ask outside the launch directory) is
-  OpenCode-only.
+- The OpenCode policies mirror agent-guard per decision: scribe (`git`),
+  coder and operator (`build`) and director and orchestrator (`full`)
+  run unlisted commands without prompting. Deliberate divergences
+  (2026-10-11), because a prompt costs more here than a block does there:
+  `build` asks on recursive rm (agent-guard denies it), on `chmod -R`,
+  chown and git push; `full` asks on recursive rm, `chmod -R`, chown,
+  git push and `reset --hard`, and allows recursive rm in temp dirs and
+  `./`; every policy denies bare `sh`/`bash`/`zsh` and `-s`; pkill and
+  killall stay denied in `build` as in agent-guard. Operator and scribe
+  have no `webfetch`; Claude does not grant it to them either.
+- `external_directory` (ask outside the launch directory, with the allow
+  and deny list in Permission prompts) is OpenCode-only.
 - LSP is experimental in OpenCode (env flag, non-granular).
 - `skein_info` renders as `skein_skein_info` (server `skein` + verb
   `skein_info`).
@@ -268,7 +305,9 @@ change does about each:
 
 | Cause | Change |
 |---|---|
-| `external_directory` is `ask` for any path outside the launch directory | unchanged (`ask` in `permissions.toml`) pending more data on which paths trigger it |
+| `external_directory` is `ask` for any path outside the launch directory (audit 2026-10-11: 33 of 83 prompts, temp dir and Skein worktrees under `~/git`) | ordered map: `"*"` ask; allow `~/git/**`, temp dirs, `~/.config/opencode/**`, OpenCode's log dir; deny `~/.ssh`, `~/.gnupg`, `~/Library/Keychains`. Windows is unverified: observed with opencode 1.18.35, `~` expands to the backslash home path but keeps the forward-slash remainder (`C:\Users\<user>/git/**`) while OpenCode's built-in rules use backslashes, so the `~/...` allows and the `~/.ssh` / `~/.gnupg` denies (and the temp path) are unverified and likely ineffective there. These rules target macOS/Linux |
+| OpenCode matches each segment of a compound command separately (observed in its log, not in the docs), so `curl * \| sh` rules never fired | removed; every policy denies a bare `sh`/`bash`/`zsh` and `-s` (stdin) instead |
+| coder/operator asked or denied on `rm -r`, `chmod`, `pkill` | `build`: recursive rm asks (temp dirs and `./` allowed), `chmod -R`, chown, git push ask; pkill/killall stay denied, kill by PID allowed. `full`: plain rm/rmdir/chmod/kill/pkill allowed, recursive rm asks |
 | old read-only agent maps had `"*": "ask"` for bash | read-only roles now mirror agent-guard: `"*": allow` plus denies |
 | the bundle merged global `ask` patterns into build/git agents | agent keys replace global ones wholesale; each policy is complete per agent |
 | stale global agent files in Skein rooms | nothing automatic: reinstall the bundle after regenerating (`bundle-opencode`, then `install.sh`) |
@@ -297,9 +336,39 @@ README. The installer copies the agent files into
 `~/.config/opencode/agents/` with a checksum manifest and backups, like
 the Claude bundle, and symlinks `~/.local/bin/oc`; `install.sh
 --uninstall` removes them. Global agent files are used because a profile
-plus `OPENCODE_CONFIG` never loads in a Skein room. `oc` now only sets
-`OPENCODE_ENABLE_EXA=1`. Top-level keys that cannot go into agent files
+plus `OPENCODE_CONFIG` never loads in a Skein room. `oc` only sources the env
+snippet. Top-level keys that cannot go into agent files
 (`small_model`, `default_agent`, `$schema`) are dropped. The generator
 takes each agent's permission map as generated (complete, so no global
 patterns are merged into it). Needs only `opencode` on the target machine.
 Sources: `tools/agentgen/src/main.rs` and `tools/agentgen/bundle/opencode/`.
+
+Besides the agent files the installer does three more things:
+
+- **Global config merge** (default on; `--no-global-config` skips;
+  `--copilot-only` also adds `enabled_providers: ["github-copilot"]`).
+  It merges `agents/src/opencode/global.json` into
+  `~/.config/opencode/opencode.json`: share `"disabled"`, autoupdate
+  false, `mcp.hindsight` (`{env:HINDSIGHT_MCP_URL}`, bearer
+  `{env:HINDSIGHT_API_KEY}`) and the `hindsight_*` deny. If the file is
+  absent it is written. If present, `jq` merges and the user's existing
+  values win; the old file is saved as `opencode.json.bak.<UTC
+  timestamp>`, and nothing is written if it is already up to date. An
+  `opencode.jsonc` is left untouched: merge by hand. Uninstall does not
+  revert the merge. On Windows, merge by hand.
+- **Env snippet.** `env/opencode-env.sh` (`.ps1` on Windows) is sourced
+  from the shell profile so both `oc` and Skein harnesses get it (Skein
+  overlays the login-shell environment). It sets `OPENCODE_ENABLE_EXA`
+  and `OPENCODE_DISABLE_AUTOUPDATE`, and a VPN-aware `NO_PROXY` /
+  `no_proxy` driven by `OC_VPN_PROBE`, `OC_NO_PROXY_EXTRA` and
+  `OC_NO_PROXY_TOGGLE` (see the file header). `OPENCODE_DISABLE_DEFAULT_PLUGINS`
+  is deliberately not set: it would drop provider auth such as the
+  Copilot login. Two caveats. The first source saves the original
+  `NO_PROXY` in `OC_NO_PROXY_BASE` (`OC_NO_PROXY_BASE_LC` for `no_proxy` in
+  the `.sh`), so editing `NO_PROXY` by hand later in the same shell is
+  overwritten on the next source; unset `OC_NO_PROXY_BASE` to re-capture.
+  And the macOS default probe treats any `utun*` default route as VPN,
+  which misfires on Tailscale, WireGuard and similar; set `OC_VPN_PROBE`
+  explicitly there.
+- **Reinstall** after regenerating, as before: the agent files are
+  copied, not linked.

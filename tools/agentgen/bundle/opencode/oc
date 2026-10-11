@@ -9,6 +9,18 @@ if ! command -v opencode >/dev/null 2>&1; then
     exit 127
 fi
 
-# Enables the websearch tool on non-OpenCode providers.
-export OPENCODE_ENABLE_EXA="${OPENCODE_ENABLE_EXA:-1}"
+# Shared OpenCode environment (websearch on non-OpenCode providers, NO_PROXY
+# handling, ...); installed next to this launcher.
+self="${BASH_SOURCE[0]}"
+while [ -L "$self" ]; do
+    link_target="$(readlink "$self")"
+    case "$link_target" in
+        /*) self="$link_target" ;;
+        *) self="$(dirname "$self")/$link_target" ;;
+    esac
+done
+here="$(cd "$(dirname "$self")" && pwd -P)"
+if [ -f "$here/opencode-env.sh" ]; then
+    . "$here/opencode-env.sh"
+fi
 exec opencode "$@"

@@ -6,6 +6,8 @@
 // Merged on top of ~/.config/opencode/opencode.json; only keys here override.
 {
   "$schema": "https://opencode.ai/config.json",
+  "share": "disabled",
+  "autoupdate": false,
   "default_agent": "orchestrator",
   "small_model": "openrouter/anthropic/claude-haiku-4.5",
   "agent": {

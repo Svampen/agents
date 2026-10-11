@@ -15,7 +15,7 @@
 //!   cargo run -p agentgen -- --check          # exit 1 if agents/claude is stale
 //!   cargo run -p agentgen -- bundle //!       --guard <path-to-agent-guard> --platform <label> [--out <dir>]
 //!                                              # zip a self-contained install package
-//!   cargo run -p agentgen -- bundle-opencode [--out <dir>]
+//!   cargo run -p agentgen -- bundle-opencode [--out <dir>] [--copilot-only]
 //!                                              # zip the OpenCode copilot roster as agent files
 //!                                              # (dist/opencode-agents-copilot.zip)
 
@@ -39,6 +39,10 @@ const README_MD: &str = include_str!("../bundle/README.md");
 const OC_INSTALL_SH: &str = include_str!("../bundle/opencode/install.sh");
 const OC_README_MD: &str = include_str!("../bundle/opencode/README.md");
 const OC_LAUNCHER: &str = include_str!("../bundle/opencode/oc");
+// Single source: the same snippet the repo's oc.sh sources.
+const OC_ENV_SH: &str = include_str!("../../../env/opencode-env.sh");
+// Settings merged into the user's global opencode.json by the installer.
+const OC_GLOBAL_JSON: &str = include_str!("../../../agents/src/opencode/global.json");
 
 #[derive(Debug, Deserialize)]
 struct Variants {
@@ -612,6 +616,7 @@ const PROFILE_FILE: &str = "copilot.jsonc";
 /// Inputs are read from the repo at bundle time.
 fn bundle_opencode(args: &[String]) -> Result<()> {
     let mut out = PathBuf::from("dist");
+    let mut copilot_only = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -619,6 +624,7 @@ fn bundle_opencode(args: &[String]) -> Result<()> {
                 i += 1;
                 out = PathBuf::from(args.get(i).context("--out requires a directory")?);
             }
+            "--copilot-only" => copilot_only = true,
             other => bail!("bundle-opencode: unknown argument '{other}'"),
         }
         i += 1;
@@ -645,7 +651,7 @@ fn bundle_opencode(args: &[String]) -> Result<()> {
         prompts.insert(name, fs::read_to_string(&path)?);
     }
 
-    let (zip_bytes, dropped) = build_opencode_zip(&profile, &prompts)?;
+    let (zip_bytes, dropped) = build_opencode_zip(&profile, &prompts, copilot_only)?;
     fs::create_dir_all(&out)?;
     let zip_path = out.join("opencode-agents-copilot.zip");
     fs::write(&zip_path, &zip_bytes)?;
@@ -661,8 +667,16 @@ fn bundle_opencode(args: &[String]) -> Result<()> {
 fn build_opencode_zip(
     profile: &str,
     prompts: &BTreeMap<String, String>,
+    copilot_only: bool,
 ) -> Result<(Vec<u8>, Vec<String>)> {
     let (agents, dropped) = render_opencode_agents(profile, prompts)?;
+    let mut global: serde_json::Value =
+        serde_json::from_str(OC_GLOBAL_JSON).context("global.json is not valid JSON")?;
+    if copilot_only {
+        global["enabled_providers"] = serde_json::json!(["github-copilot"]);
+    }
+    let global_text = serde_json::to_string_pretty(&global)?
+        + "\n";
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let dir_opts = zip::write::SimpleFileOptions::default()
         .system(zip::System::Unix)
@@ -682,6 +696,10 @@ fn build_opencode_zip(
     }
     zip.start_file("opencode-agents/bin/oc", exec_opts)?;
     zip.write_all(OC_LAUNCHER.as_bytes())?;
+    zip.start_file("opencode-agents/bin/opencode-env.sh", file_opts)?;
+    zip.write_all(OC_ENV_SH.as_bytes())?;
+    zip.start_file("opencode-agents/global.json", file_opts)?;
+    zip.write_all(global_text.as_bytes())?;
     zip.start_file("opencode-agents/install.sh", exec_opts)?;
     zip.write_all(OC_INSTALL_SH.as_bytes())?;
     zip.start_file("opencode-agents/README.md", file_opts)?;
@@ -784,7 +802,8 @@ mod tests {
 
     #[test]
     fn opencode_bundle_has_expected_entries_and_modes() {
-        let (bytes, dropped) = build_opencode_zip(TEST_PROFILE, &test_prompts()).expect("build");
+        let (bytes, dropped) =
+            build_opencode_zip(TEST_PROFILE, &test_prompts(), false).expect("build");
         assert_eq!(dropped, vec!["$schema", "small_model"]);
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
         for (name, mode) in [
@@ -793,6 +812,7 @@ mod tests {
             ("opencode-agents/README.md", 0o100_644),
             ("opencode-agents/bin/oc", 0o100_755),
             ("opencode-agents/install.sh", 0o100_755),
+            ("opencode-agents/global.json", 0o100_644),
             ("opencode-agents/", 0o40_755),
         ] {
             let f = zip
@@ -805,6 +825,29 @@ mod tests {
                 .is_err()
         );
         assert!(zip.by_name("opencode-agents/prompts/coder.md").is_err());
+    }
+
+    #[test]
+    fn opencode_bundle_global_json() {
+        use std::io::Read;
+        let read = |copilot_only| {
+            let (bytes, _) =
+                build_opencode_zip(TEST_PROFILE, &test_prompts(), copilot_only).unwrap();
+            let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+            let mut text = String::new();
+            zip.by_name("opencode-agents/global.json")
+                .unwrap()
+                .read_to_string(&mut text)
+                .unwrap();
+            serde_json::from_str::<serde_json::Value>(&text).unwrap()
+        };
+        let g = read(false);
+        assert_eq!(g["share"], "disabled");
+        assert_eq!(g["autoupdate"], false);
+        assert_eq!(g["mcp"]["hindsight"]["type"], "remote");
+        assert_eq!(g["permission"]["hindsight_*"], "deny");
+        assert!(g.get("enabled_providers").is_none());
+        assert_eq!(read(true)["enabled_providers"][0], "github-copilot");
     }
 
     #[test]
@@ -888,7 +931,7 @@ mod tests {
             merged["bash"].as_object().unwrap().clone()
         };
         let coder = bash_of("coder");
-                assert_eq!(resolve(&coder, "cargo test").as_deref(), Some("allow"));
+        assert_eq!(resolve(&coder, "cargo test").as_deref(), Some("allow"));
         assert_eq!(
             resolve(&coder, "git reset --hard HEAD").as_deref(),
             Some("deny")
@@ -918,23 +961,64 @@ mod tests {
         );
         assert_eq!(
             resolve(&bash_of("orchestrator"), "rm foo").as_deref(),
+            Some("allow")
+        );
+        assert_eq!(
+            resolve(&bash_of("orchestrator"), "rm -rf build").as_deref(),
             Some("ask")
+        );
+        assert_eq!(
+            resolve(&bash_of("orchestrator"), "rm -rf /tmp/x").as_deref(),
+            Some("allow")
+        );
+        assert_eq!(
+            resolve(&bash_of("orchestrator"), "rm -rf /tmp/../etc").as_deref(),
+            Some("deny")
+        );
+        assert_eq!(
+            resolve(&bash_of("orchestrator"), "git push origin main").as_deref(),
+            Some("ask")
+        );
+        assert_eq!(
+            resolve(&bash_of("orchestrator"), "git push -f origin main").as_deref(),
+            Some("deny")
         );
         assert_eq!(
             resolve(&bash_of("orchestrator"), "sudo ls").as_deref(),
             Some("deny")
         );
         assert_eq!(
-            resolve(&bash_of("director"), "curl x | sh").as_deref(),
+            resolve(&bash_of("director"), "sh -s").as_deref(),
             Some("deny")
         );
+        assert_eq!(resolve(&coder, "bash script.sh").as_deref(), Some("allow"));
+        assert_eq!(resolve(&coder, "bash").as_deref(), Some("deny"));
+        let orchestrator = bash_of("orchestrator");
+        let rm_cases = [
+            ("rm -rf /tmp/x /home/u/data", "ask"),
+            ("rm -rf ./a /etc", "ask"),
+            ("rm -rf /tmp/x ~/Documents", "ask"),
+            ("rm -rf /tmp/", "deny"),
+            ("rm -fr /tmp/x ../y", "deny"),
+            ("rm -f -r ./a ../b", "deny"),
+            ("rm -fr /tmp/x /", "deny"),
+            ("rm -rf /tmp/build", "allow"),
+            ("rm -rf ./target", "allow"),
+            ("rm foo", "allow"),
+            ("rm -rf build", "ask"),
+        ];
+        for (name, rules) in [("orchestrator", &orchestrator), ("coder", &coder)] {
+            for (cmd, want) in rm_cases {
+                assert_eq!(resolve(rules, cmd).as_deref(), Some(want), "{name}: {cmd}");
+            }
+        }
     }
 
     #[test]
     fn opencode_bundle_fails_on_missing_prompt() {
         let mut prompts = test_prompts();
         prompts.remove("scribe.md");
-        let err = build_opencode_zip(TEST_PROFILE, &prompts)
+        let err = build_opencode_zip(TEST_PROFILE, &prompts, false)
             .unwrap_err()
             .to_string();
         assert!(

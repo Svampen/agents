@@ -20,10 +20,49 @@ operator, scribe and reviewer subagents, all on GitHub Copilot models. It needs
 - The `oc` launcher goes to `${XDG_DATA_HOME:-$HOME/.local/share}/opencode-agents/bin/oc`,
   and `~/.local/bin/oc` is symlinked to it. An existing `oc` there that is not
   ours is backed up. If `~/.local/bin` is not on your PATH the installer says so.
-  `oc` sets `OPENCODE_ENABLE_EXA=1` (websearch on non-OpenCode providers) unless
-  you already set it, then runs `opencode` with your arguments.
+  `oc` sources `opencode-env.sh` (installed next to it), then runs `opencode`
+  with your arguments. The snippet sets, only when unset,
+  `OPENCODE_ENABLE_EXA=1` (websearch on non-OpenCode providers) and
+  `OPENCODE_DISABLE_AUTOUPDATE=1`.
 
-Your `~/.config/opencode/opencode.json` is never touched.
+## Global config
+
+`global.json` (in the bundle) holds settings every OpenCode session should
+have: `share: "disabled"`, `autoupdate: false`, the Hindsight MCP server
+(`{env:HINDSIGHT_MCP_URL}`, `{env:HINDSIGHT_API_KEY}`; set both in your shell)
+and a `hindsight_*` deny for OpenCode's built-in agents (the roster agents carry
+their own rules). The installer merges it into
+`${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json`:
+
+- No `opencode.json`: `global.json` is written there.
+- Existing `opencode.json`: needs `jq`; merged with **your values winning**
+  (a `mcp.hindsight` or `share` you already set stays). A backup
+  `opencode.json.bak.<UTC timestamp>` is made first, and nothing is written (no
+  backup) if the file is already up to date, so re-running is safe. Without
+  `jq` the installer tells you to merge by hand.
+- `opencode.jsonc` present: left alone (comments make a safe merge impossible);
+  the installer prints the `global.json` path to merge by hand.
+- `./install.sh --no-global-config` skips all of this.
+
+A bundle built with `--copilot-only` also sets `enabled_providers` to
+`["github-copilot"]`. There is no Windows installer: merge `global.json` into
+your `opencode.json` by hand.
+
+## Shell environment (recommended)
+
+Source the snippet from your shell profile so Skein harnesses, which inherit
+your login-shell environment, get the same settings as `oc`:
+
+    echo '. "${XDG_DATA_HOME:-$HOME/.local/share}/opencode-agents/bin/opencode-env.sh"' >> ~/.zshrc   # or ~/.bashrc
+
+It is idempotent and quiet. Behind a corporate HTTP proxy it also adds the
+Copilot hosts to `NO_PROXY`/`no_proxy` while the VPN is off (Copilot streaming
+hangs through the proxy without it) and leaves them alone while it is on. It
+reads `OC_VPN_PROBE` (a command that exits 0 when the VPN is on, e.g.
+`OC_VPN_PROBE='host intranet.example.com >/dev/null'`; default on macOS: the
+default route goes via a `utun*` interface), `OC_NO_PROXY_EXTRA` (comma list of
+your own domains to bypass) and `OC_NO_PROXY_TOGGLE=0` (disable). Set these
+before the `. ...` line.
 
 ## First run
 
@@ -63,5 +102,7 @@ files no longer in the bundle are removed, edited files are backed up.
     ./install.sh --uninstall
 
 Removes the manifest-tracked agent files that are unmodified, the launcher and
-the `oc` symlink. Files you edited, your own agents and all `.bak-*` backups are
+the `oc` symlink. The global `opencode.json` is not reverted (the keys may be
+yours); restore `opencode.json.bak.<UTC timestamp>` if you want the old file.
+Files you edited, your own agents and all `.bak-*` backups are
 left in place.

@@ -6,9 +6,15 @@
 #    <name>.bak-<timestamp> before being overwritten; files a previous install
 #    shipped but this bundle no longer does are removed if unmodified.
 #  - bin/oc goes to ${XDG_DATA_HOME:-$HOME/.local/share}/opencode-agents/bin/oc
-#    and ~/.local/bin/oc is symlinked to it.
+#    and ~/.local/bin/oc is symlinked to it. bin/opencode-env.sh is installed
+#    next to it (same directory, removed with it on uninstall).
+#  - global.json (share off, autoupdate off, Hindsight MCP) is merged into
+#    ${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json with your existing
+#    values winning, after a backup (opencode.json.bak.<UTC timestamp>); skipped
+#    with --no-global-config, and never done to an opencode.jsonc. A symlinked
+#    opencode.json is written through, so the link survives.
 # `./install.sh --uninstall` removes only manifest-tracked, unmodified agent
-# files plus the launcher and its symlink. Never touches opencode.json.
+# files plus the launcher and its symlink.
 # Bash 3.2 / BSD-tool compatible.
 
 if [ -z "${BASH_VERSION:-}" ]; then
@@ -19,19 +25,18 @@ fi
 set -euo pipefail
 
 usage() {
-    echo "usage: $0 [--uninstall]" >&2
+    echo "usage: $0 [--uninstall] [--no-global-config]" >&2
 }
 
 mode="install"
-if [ "$#" -eq 1 ]; then
-    case "$1" in
+do_global=true
+for arg in "$@"; do
+    case "$arg" in
         --uninstall) mode="uninstall" ;;
+        --no-global-config) do_global=false ;;
         *) usage; exit 2 ;;
     esac
-elif [ "$#" -gt 1 ]; then
-    usage
-    exit 2
-fi
+done
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 src="$here/agents"
@@ -203,14 +208,15 @@ if [ "$mode" = "uninstall" ]; then
         fi
     fi
     # Backups (*.bak-*) are the user's files; leave them.
+    echo "note: the global opencode.json was not reverted (its keys may be yours); backups are ${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json.bak.<UTC timestamp>"
     echo "uninstalled: removed $removed agent file(s), kept $kept edited file(s) in $target"
     exit 0
 fi
 
 # --- install / merge ---
 
-if [ ! -d "$src" ] || [ ! -f "$here/bin/oc" ]; then
-    echo "bundle is incomplete: need agents/ and bin/oc next to install.sh" >&2
+if [ ! -d "$src" ] || [ ! -f "$here/bin/oc" ] || [ ! -f "$here/bin/opencode-env.sh" ]; then
+    echo "bundle is incomplete: need agents/, bin/oc and bin/opencode-env.sh next to install.sh" >&2
     exit 1
 fi
 
@@ -231,6 +237,8 @@ fi
 mkdir -p "$dest/bin"
 cp "$here/bin/oc" "$launcher"
 chmod +x "$launcher"
+# Sourced by the launcher and, from your shell profile, by your shells.
+cp "$here/bin/opencode-env.sh" "$dest/bin/opencode-env.sh"
 date -u +"installed %Y-%m-%dT%H:%M:%SZ" > "$dest/$marker"
 echo "installed launcher to $dest"
 
@@ -357,6 +365,87 @@ while IFS= read -r line; do
     fi
 done <<<"$prev_list"
 
+merge_global_config() {
+    local snippet="$here/global.json"
+    local cdir="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
+    local cfg="$cdir/opencode.json"
+    [ -f "$snippet" ] || { echo "global.json missing from the bundle; skipping global config"; return 0; }
+    if [ -f "$cdir/opencode.jsonc" ]; then
+        echo "global config: $cdir/opencode.jsonc exists and has comments; not touching it."
+        echo "  merge $snippet into it by hand (your existing values should win)."
+        return 0
+    fi
+    if [ ! -e "$cfg" ]; then
+        mkdir -p "$cdir"
+        cp "$snippet" "$cfg"
+        echo "global config: wrote $cfg"
+        return 0
+    fi
+    if ! command -v jq >/dev/null 2>&1; then
+        echo "global config: jq not found; merge $snippet into $cfg by hand (your existing values should win)."
+        return 0
+    fi
+    if ! jq -e 'type == "object"' "$cfg" >/dev/null 2>&1; then
+        echo "global config: $cfg is not a JSON object; not touching it. Merge $snippet by hand."
+        return 0
+    fi
+    local tmp_snip="$cdir/.global.snippet.$$" tmp="$cdir/.opencode.json.tmp.$$"
+    local snip_filter="." has_perm has_hs
+    local fail_msg="global config: jq failed; $cfg left unchanged. Merge $snippet by hand."
+    has_perm="$(jq -r 'has("permission") and (.permission | type != "object")' "$cfg")" \
+        || { echo "$fail_msg"; return 0; }
+    if [ "$has_perm" = "true" ]; then
+        echo "global config: 'permission' in $cfg is not an object; leaving it alone (add \"hindsight_*\": \"deny\" yourself)."
+        snip_filter="$snip_filter | del(.permission)"
+    fi
+    # mcp.hindsight is atomic: an existing entry (any shape) is kept as is.
+    has_hs="$(jq -r '(.mcp | type) == "object" and (.mcp | has("hindsight"))' "$cfg")" \
+        || { echo "$fail_msg"; return 0; }
+    if [ "$has_hs" = "true" ]; then
+        snip_filter="$snip_filter | del(.mcp.hindsight)"
+    fi
+    if ! jq "$snip_filter" "$snippet" > "$tmp_snip" \
+        || ! jq -s '.[0] * .[1]' "$tmp_snip" "$cfg" > "$tmp"; then
+        rm -f "$tmp" "$tmp_snip"
+        echo "$fail_msg"
+        return 0
+    fi
+    rm -f "$tmp_snip"
+    local same added
+    if ! same="$([ "$(jq -S . "$tmp")" = "$(jq -S . "$cfg")" ] && echo yes || echo no)" \
+        || ! added="$(jq -r -n --slurpfile a "$cfg" --slurpfile b "$tmp" '($b[0] | keys) - ($a[0] | keys) | join(", ")')"; then
+        rm -f "$tmp"
+        echo "$fail_msg"
+        return 0
+    fi
+    if [ "$same" = yes ]; then
+        rm -f "$tmp"
+        echo "global config already up to date ($cfg)"
+        return 0
+    fi
+    local gbak="$cfg.bak.$(date -u +%Y%m%dT%H%M%SZ)"
+    if ! cp -pL "$cfg" "$gbak"; then
+        rm -f "$tmp"
+        echo "global config: backup failed; $cfg left unchanged."
+        return 0
+    fi
+    if [ -L "$cfg" ]; then
+        # Write through the link so a dotfiles symlink survives.
+        cat "$tmp" > "$cfg" || echo "global config: writing through $cfg failed; restore from $(basename "$gbak")"
+        rm -f "$tmp"
+    else
+        mv -f "$tmp" "$cfg"
+    fi
+    echo "global config: merged into $cfg (backup $(basename "$gbak"))"
+    echo "  top-level keys added: ${added:-none (existing keys extended)}"
+}
+
+if [ "$do_global" = true ]; then
+    merge_global_config
+else
+    echo "global config: skipped (--no-global-config)"
+fi
+
 echo "installed $installed agent(s), backed up $backed_up, removed $removed ($target)"
 
 case ":$PATH:" in
@@ -364,4 +453,6 @@ case ":$PATH:" in
     *) echo "warning: $bindir is not on your PATH; add it to your shell profile, e.g. export PATH=\"\$HOME/.local/bin:\$PATH\"" >&2 ;;
 esac
 
+echo "to share the OpenCode environment with your shells, add this line to ~/.zshrc or ~/.bashrc:"
+echo "    . \"$dest/bin/opencode-env.sh\""
 echo "done. Run 'oc', then /connect and choose GitHub Copilot (first time only)."

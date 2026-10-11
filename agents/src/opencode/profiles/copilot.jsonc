@@ -6,6 +6,9 @@
 // websearch needs OPENCODE_ENABLE_EXA set (the launchers set it).
 {
   "$schema": "https://opencode.ai/config.json",
+  "share": "disabled",
+  "autoupdate": false,
+  "enabled_providers": ["github-copilot"],
   "default_agent": "orchestrator",
   "small_model": "github-copilot/claude-haiku-4.5",
   "agent": {

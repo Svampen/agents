@@ -15,8 +15,8 @@ esac
 shift
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export OPENCODE_CONFIG="$repo/agents/opencode/profiles/$profile.jsonc"
-# websearch only works on OpenCode's own providers unless this is truthy (https://opencode.ai/docs/tools/); the researcher subagent needs it on Copilot, OpenRouter and local models.
-export OPENCODE_ENABLE_EXA="${OPENCODE_ENABLE_EXA:-1}"
+# Shared OpenCode environment (OPENCODE_ENABLE_EXA, NO_PROXY handling, ...).
+. "$repo/env/opencode-env.sh"
 if [ "$profile" = local ] && [ -z "${SPARK_BASE_URL:-}" ]; then
     echo "warning: SPARK_BASE_URL is not set; the local profile needs SPARK_BASE_URL and SPARK_API_KEY" >&2
 fi

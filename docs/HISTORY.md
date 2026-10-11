@@ -11,6 +11,49 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.22 / OpenCode v3.2 — 2026-10-11 — permissions, Hindsight, privacy, env
+
+**What changed:**
+- `external_directory` is an ordered map: ask by default; allow
+  `~/git/**`, temp dirs (`/tmp`, `/private/tmp`, `/var/folders`, the
+  Windows temp dir, unverified), `~/.config/opencode` and OpenCode's log
+  dir; deny `~/.ssh`, `~/.gnupg`, `~/Library/Keychains`.
+- Bash policies: bare `sh`/`bash`/`zsh` and `-s` (stdin) denied in every
+  policy, replacing the dead `curl * | sh` rules. `full`: plain
+  rm/rmdir/chmod/kill/pkill allowed; recursive rm, `chmod -R`, chown,
+  git push, `reset --hard` ask; recursive rm in temp dirs and `./`
+  allowed; force push, sudo, dd, mkfs denied. `build`: recursive rm moves
+  from deny to ask (same temp and `./` allows); pkill/killall stay denied;
+  `chmod -R`, chown, git push ask. `readonly`: more write-path denies
+  (`sed`/`perl -i`, `sort -o`, `yq -i`, awk `system()`).
+- Hindsight: only the orchestrator and director (and variants) get
+  `hindsight_recall`/`hindsight_retain`; a global `hindsight_*` deny
+  covers the rest. The MCP server is defined in global config only.
+- New `agents/src/opencode/global.json` (share disabled, no autoupdate,
+  Hindsight MCP via env vars, `hindsight_*` deny), merged into
+  `~/.config/opencode/opencode.json` by the bundle installer. All
+  profiles get share disabled and autoupdate false.
+- New `env/opencode-env.sh` / `.ps1`: `OPENCODE_ENABLE_EXA`,
+  `OPENCODE_DISABLE_AUTOUPDATE`, VPN-aware `NO_PROXY`.
+- Hindsight prompts (orchestrator, director): retain also excludes
+  third parties' personal or customer data and raw logs or command output.
+
+**Why:** a one-day audit on a macOS work machine logged 83 permission
+prompts, all allowed: 33 `external_directory` (temp dir, Skein worktrees
+under `~/git`) and 50 bash (read-only agents prompting on pipeline
+filters, already fixed in v5.20 but that machine ran an older bundle, and
+rm/chmod/pkill asks in coder and operator). OpenCode matches each segment
+of a compound command separately (seen in its log, not documented), so
+pipe rules never fired. Verified 2026-10-11: Skein's `OPENCODE_CONFIG`
+file carries only `mcp.skein`, so global config and global agent files are
+the only user-controlled layers in a Skein room.
+
+**Unmeasured.** To measure: OpenCode permission prompts per day, counted
+from OpenCode's log, split by `external_directory` and bash, before and
+after installing the new bundle.
+
+---
+
 ## Claude v5.21 / OpenCode v3.1 — 2026-10-11 — Skein 0.4.5 design verbs
 
 **What changed:**
