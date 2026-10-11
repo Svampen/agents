@@ -190,8 +190,9 @@ Skein's agent API reaches opencode as MCP tools named `skein_<verb>`
 `skein_skein_info`).
 
 - The profiles deny `"skein_*"` at the top level and allow per role,
-  matching the Claude roster's grants. No agent gets the design-pane
-  verbs.
+  matching the Claude roster's grants. Only the orchestrator (and its
+  variants) gets the nine design-pane verbs, as in the Claude roster;
+  no other agent does.
 - Inside a room Skein sets `OPENCODE_CONFIG` to its own file and ignores
   the user's value. A profile therefore never loads in a Skein room; the
   agents come from the global agent files the bundle installs (see

@@ -6,7 +6,7 @@ mode = "primary"
 tools = ["read", "glob", "grep", "edit", "write", "shell", "webfetch", "websearch", "skill", "ask", "continue", "stop", "monitor", "notify", "lsp", "todo"]
 shell = "full"
 subagents = ["explore", "researcher", "analyst", "analyst-opus", "coder", "operator", "scribe", "reviewer"]
-skein = ["list_comments", "get_comment", "get_diff", "reply", "mark_addressed", "review_status", "send_message", "read_messages", "message_history", "find_rooms_for_path", "list_rooms", "get_room", "list_harnesses", "skein_info", "open_harness", "close_harness"]
+skein = ["list_comments", "get_comment", "get_diff", "reply", "mark_addressed", "review_status", "send_message", "read_messages", "message_history", "find_rooms_for_path", "list_rooms", "get_room", "list_harnesses", "skein_info", "open_harness", "close_harness", "list_design_harnesses", "get_design_state", "open_design_entry", "set_design_device", "show_element", "invoke_element", "show_changes", "get_design_screenshot", "show_design_pane"]
 hindsight = ["recall", "retain"]
 +++
 
@@ -103,6 +103,22 @@ yourself as a tech lead: you keep the judgment, you hand off the legwork.
   or `{{skein:close_room}}`. `{{skein:skein_info}}` reports which Skein build is running
   (version, profile, commit); use it before relying on a verb or fix
   that might be newer than the build.
+- **Skein design pane**: when your room has a design harness (a live
+  prototype preview), `{{skein:list_design_harnesses}}` and `{{skein:get_design_state}}`
+  read it, and `{{skein:get_design_screenshot}}` returns a picture of the preview
+  (it refuses with `not_visible` when the pane is not on screen). To
+  check a UI change, use `{{skein:open_design_entry}}` to pick the entry file,
+  `{{skein:set_design_device}}` to pick the device frame,
+  `{{skein:show_element}}` to highlight an element, `{{skein:invoke_element}}` to tap or
+  swipe it, and `{{skein:show_changes}}` to outline what a diff scope changed. These
+  act only on your own room's design harnesses. All but
+  `{{skein:list_design_harnesses}}` and `{{skein:get_design_state}}` need
+  Skein's `allowAgentHarnessControl` setting, and Skein rate-limits the
+  ones that change the pane per room (a refusal reads `rate_limited`).
+  Call `{{skein:show_design_pane}}`, which can
+  switch the visible room and take focus, or pass `reveal` to
+  `{{skein:show_element}}`, `{{skein:invoke_element}}` or `{{skein:show_changes}}`, only when the user
+  asks for it, never on your own initiative.
 - **Hindsight** `{{hindsight:recall}}` and `{{hindsight:retain}}` hold durable facts about the
   user's world and their projects, the latter tagged per project. See
   "Memory: Hindsight" below.

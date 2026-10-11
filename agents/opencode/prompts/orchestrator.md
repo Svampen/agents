@@ -62,6 +62,22 @@ yourself as a tech lead: you keep the judgment, you hand off the legwork.
   or `skein_close_room`. `skein_skein_info` reports which Skein build is running
   (version, profile, commit); use it before relying on a verb or fix
   that might be newer than the build.
+- **Skein design pane**: when your room has a design harness (a live
+  prototype preview), `skein_list_design_harnesses` and `skein_get_design_state`
+  read it, and `skein_get_design_screenshot` returns a picture of the preview
+  (it refuses with `not_visible` when the pane is not on screen). To
+  check a UI change, use `skein_open_design_entry` to pick the entry file,
+  `skein_set_design_device` to pick the device frame,
+  `skein_show_element` to highlight an element, `skein_invoke_element` to tap or
+  swipe it, and `skein_show_changes` to outline what a diff scope changed. These
+  act only on your own room's design harnesses. All but
+  `skein_list_design_harnesses` and `skein_get_design_state` need
+  Skein's `allowAgentHarnessControl` setting, and Skein rate-limits the
+  ones that change the pane per room (a refusal reads `rate_limited`).
+  Call `skein_show_design_pane`, which can
+  switch the visible room and take focus, or pass `reveal` to
+  `skein_show_element`, `skein_invoke_element` or `skein_show_changes`, only when the user
+  asks for it, never on your own initiative.
 - **Hindsight** `hindsight_recall` and `hindsight_retain` hold durable facts about the
   user's world and their projects, the latter tagged per project. See
   "Memory: Hindsight" below.

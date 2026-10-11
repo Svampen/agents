@@ -218,9 +218,27 @@ still does not get `create_room` or `close_room`. Subagents remain the
 default; a harness is for a second-model review or a long job that
 should not block.
 
+Skein v0.4.5 exposes 27 MCP verbs; the roster referenced 18, and roster
+v5.21 adds the other nine, the design-pane verbs: `list_design_harnesses`,
+`get_design_state`, `open_design_entry`, `set_design_device`,
+`show_element`, `invoke_element`, `show_changes`, `get_design_screenshot`
+and `show_design_pane`. They act only on design harnesses in the caller's
+own room. All but `list_design_harnesses` and `get_design_state` are
+gated by Skein's `allowAgentHarnessControl` setting (including the
+read-only `get_design_screenshot`), and the ones that change the pane are
+rate-limited per room (a refusal reads `rate_limited`). `show_element`, `invoke_element` and `show_changes` take an
+opt-in `reveal`; `show_design_pane` may switch the active room and tab
+and take focus; `get_design_screenshot` refuses with `not_visible` when
+the pane is not painted. Granted to the orchestrator (and variants)
+only, which calls `show_design_pane` or passes `reveal` only when the
+user asks. The director gets none (user decision). The reviewer does not
+get `get_design_screenshot`: the sub-agents docs say subagents inherit
+MCP tools, but the OpenCode docs are silent on subagents reaching MCP
+tools and neither harness documents image results in subagents.
+
 | Agent | Skein tools |
 |---|---|
-| orchestrator (+ variants) | `list_comments`, `get_comment`, `get_diff`, `reply`, `mark_addressed`, `review_status`, `send_message`, `read_messages`, `message_history`, `find_rooms_for_path`, `list_rooms`, `get_room`, `list_harnesses`, `skein_info`, `open_harness` and `close_harness` (both own room only), plus `Skill` for the skein-review skill |
+| orchestrator (+ variants) | `list_comments`, `get_comment`, `get_diff`, `reply`, `mark_addressed`, `review_status`, `send_message`, `read_messages`, `message_history`, `find_rooms_for_path`, `list_rooms`, `get_room`, `list_harnesses`, `skein_info`, `open_harness` and `close_harness` (both own room only), the nine design-pane verbs (`list_design_harnesses`, `get_design_state`, `open_design_entry`, `set_design_device`, `show_element`, `invoke_element`, `show_changes`, `get_design_screenshot`, `show_design_pane`; `show_design_pane` and `reveal` only on user request), plus `Skill` for the skein-review skill |
 | director (+ variants) | `create_room`, `close_room`, `open_harness` and `close_harness` (both rooms it created), `list_rooms`, `get_room`, `list_harnesses`, `skein_info`, `send_message`, `read_messages`, `message_history`, `review_status`, `find_rooms_for_path` |
 | scribe | `review_status`, the gate before push/PR |
 | coder | `get_comment`, `get_diff` |

@@ -11,6 +11,37 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Claude v5.21 / OpenCode v3.1 — 2026-10-11 — Skein 0.4.5 design verbs
+
+**What changed:**
+- The orchestrator and its variants gain the nine Skein design-pane
+  verbs: `list_design_harnesses`, `get_design_state`, `open_design_entry`,
+  `set_design_device`, `show_element`, `invoke_element`, `show_changes`,
+  `get_design_screenshot`, `show_design_pane`. Both harnesses.
+- Verb diff against Skein v0.4.5 (`mcp/specs.rs`, `mcp/design_specs.rs`):
+  27 verbs exposed, 18 previously referenced, 9 added; these were the
+  only ones the roster lacked.
+- The orchestrator prompt says to call `show_design_pane` or pass
+  `reveal` only when the user asks.
+- No other role gets design verbs. The director gets none (user
+  decision). The reviewer does not get `get_design_screenshot`.
+
+**Why:** the verbs let the orchestrator inspect and point at a design
+prototype in its own room. They act only on the caller's own room's
+design harnesses; all but `list_design_harnesses` and `get_design_state`
+need Skein's `allowAgentHarnessControl` (including the read-only
+`get_design_screenshot`), the pane-changing ones are rate-limited per
+room (`rate_limited`), and `show_design_pane` may switch room and tab and take focus, hence the
+ask-first rule. The reviewer grant was conditional on the docs verifying
+both harnesses: Claude Code's sub-agents docs say subagents inherit MCP
+tools, but the OpenCode docs (agents, mcp-servers) say nothing about
+subagents reaching MCP tools, and neither documents image results in
+subagents. So it went to the orchestrator only.
+
+**Measured:** not yet measured.
+
+---
+
 ## Claude v5.20 / OpenCode v3 — 2026-10-08 — single-source roster
 
 **What changed:**

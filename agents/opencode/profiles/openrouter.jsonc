@@ -153,6 +153,15 @@
         "skein_skein_info": "allow",
         "skein_open_harness": "allow",
         "skein_close_harness": "allow",
+        "skein_list_design_harnesses": "allow",
+        "skein_get_design_state": "allow",
+        "skein_open_design_entry": "allow",
+        "skein_set_design_device": "allow",
+        "skein_show_element": "allow",
+        "skein_invoke_element": "allow",
+        "skein_show_changes": "allow",
+        "skein_get_design_screenshot": "allow",
+        "skein_show_design_pane": "allow",
         "hindsight_recall": "allow",
         "hindsight_retain": "allow"
       }
