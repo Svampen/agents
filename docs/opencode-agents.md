@@ -380,6 +380,10 @@ bulk reading and a fresh small context per subagent both pay off. The
 estimate still need not equal the invoice; compare shapes and token
 counts across profiles.
 
+## Install by symlink
+
+`agentgen` also writes `agents/opencode/agents/*.md`, the same global agent files the bundle carries (copilot profile). `install.sh` / `install.ps1` link `~/.config/opencode/agents` to that directory (symlink / junction; an existing real directory is moved aside to `agents.bak-<timestamp>`), so regenerating updates OpenCode with no reinstall. The bundle below remains for other machines.
+
 ## Bundle
 
     cargo run -p agentgen -- bundle-opencode [--out dir]

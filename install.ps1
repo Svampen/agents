@@ -3,6 +3,7 @@
 # agents/claude/bin, where the agents' PreToolUse hooks call it as
 # ~/.claude/agents/bin/agent-guard. Re-running is safe. An existing real
 # directory is moved aside to agents.bak-<timestamp>, never deleted.
+# Also links ~/.config/opencode/agents -> agents/opencode/agents, same way.
 $ErrorActionPreference = "Stop"
 
 $repo = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -10,29 +11,34 @@ $target = Join-Path $repo "agents\claude"
 $claudeDir = Join-Path $HOME ".claude"
 $link = Join-Path $claudeDir "agents"
 
-if (-not (Test-Path $claudeDir)) { New-Item -ItemType Directory -Path $claudeDir | Out-Null }
-
-$linked = $false
-if (Test-Path $link) {
-    $item = Get-Item $link -Force
-    if ($item.LinkType -eq "Junction" -or $item.LinkType -eq "SymbolicLink") {
-        if ($item.Target -eq $target) {
-            Write-Host "already linked: $link -> $target"
-            $linked = $true
+function Link-Dir($link, $target) {
+    $parent = Split-Path -Parent $link
+    if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+    $linked = $false
+    if (Test-Path $link) {
+        $item = Get-Item $link -Force
+        if ($item.LinkType -eq "Junction" -or $item.LinkType -eq "SymbolicLink") {
+            if ($item.Target -eq $target) {
+                Write-Host "already linked: $link -> $target"
+                $linked = $true
+            } else {
+                Write-Host "replacing link $link (was -> $($item.Target))"
+                (Get-Item $link -Force).Delete()   # removes the link only, not its target
+            }
         } else {
-            Write-Host "replacing link $link (was -> $($item.Target))"
-            (Get-Item $link -Force).Delete()   # removes the link only, not its target
+            $bak = "$link.bak-" + (Get-Date -Format "yyyyMMdd-HHmmss")
+            Write-Host "moving existing directory aside: $link -> $bak"
+            Move-Item $link $bak
         }
-    } else {
-        $bak = "$link.bak-" + (Get-Date -Format "yyyyMMdd-HHmmss")
-        Write-Host "moving existing directory aside: $link -> $bak"
-        Move-Item $link $bak
+    }
+    if (-not $linked) {
+        New-Item -ItemType Junction -Path $link -Target $target | Out-Null
+        Write-Host "linked: $link -> $target"
     }
 }
-if (-not $linked) {
-    New-Item -ItemType Junction -Path $link -Target $target | Out-Null
-    Write-Host "linked: $link -> $target"
-}
+
+Link-Dir $link $target
+Link-Dir (Join-Path $HOME ".config\opencode\agents") (Join-Path $repo "agents\opencode\agents")
 
 # agent-guard: without it the hooks fail to start and guard nothing.
 if (Get-Command cargo -ErrorAction SilentlyContinue) {

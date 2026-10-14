@@ -27,6 +27,8 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
       opencode/
         prompts/         # GENERATED: system prompts per role (incl. analyst-opus, as in
                          #   claude/), shared by every profile
+        agents/          # GENERATED: global agent files (copilot profile), linked to
+                         #   ~/.config/opencode/agents by install.*
         profiles/        # GENERATED: complete configs run via OPENCODE_CONFIG.
                          #   `agentgen bundle-opencode` generates global agent files from
                          #   copilot, since Skein overrides OPENCODE_CONFIG in rooms.
@@ -42,7 +44,8 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
     docs/claude-agents.md    # the frontmatter contract as the docs state it, and the roster
     docs/opencode-agents.md  # same for OpenCode: fields, config merge order, provider setup
     docs/HISTORY.md      # roster versions with measured results, newest first
-    install.ps1 / .sh    # junction/symlink ~/.claude/agents -> agents/claude
+    install.ps1 / .sh    # junction/symlink ~/.claude/agents -> agents/claude and
+                         #   ~/.config/opencode/agents -> agents/opencode/agents
     oc.ps1 / oc.sh       # `oc <profile> [args]`: opencode with one of the profiles
 
 ## Rules
@@ -67,7 +70,7 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
   a role added is added to both.
 - **Edit sources, generate the rest.** Edit `agents/src/`, then run
   `cargo run -p agentgen`, which writes all three trees
-  (`agents/claude`, `agents/opencode/prompts`, `agents/opencode/profiles`).
+  (`agents/claude`, `agents/opencode/prompts`, `agents/opencode/profiles`, `agents/opencode/agents`).
   `--check` covers all three. Commit sources and outputs together.
 - **Template syntax.** See the doc comment in
   `tools/agentgen/src/template.rs`; the tool-name mapping is in

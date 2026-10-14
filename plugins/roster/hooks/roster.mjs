@@ -1,6 +1,6 @@
 // Roster mod: Hindsight recall default and spawn checks for coder/scribe.
 
-export const ROSTER_VERSION = '5.24';
+export const ROSTER_VERSION = '5.25';
 
 const RECALL_MAX_TOKENS = 1500;
 

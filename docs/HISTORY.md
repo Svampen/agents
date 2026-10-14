@@ -11,6 +11,21 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.25 / OpenCode v3.5 — 2026-10-14 — OpenCode agents install by symlink
+
+**What changed:**
+- `agentgen` writes `agents/opencode/agents/*.md` (global agent files from the
+  copilot profile, same as the bundle's). `install.sh`/`install.ps1` link
+  `~/.config/opencode/agents` to it, like `~/.claude/agents`; an existing real
+  directory is moved aside to `agents.bak-<timestamp>`.
+
+**Why:** Skein rooms override `OPENCODE_CONFIG`, so global agent files are
+needed; the symlink removes the manual bundle reinstall after regenerating.
+
+**Measured:** not yet.
+
+---
+
 ## Roster v5.24 / OpenCode v3.4 — 2026-10-14 — explicit reasoning effort
 
 **What changed:**

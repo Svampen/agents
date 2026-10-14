@@ -277,6 +277,17 @@ fn sync_tree(
     Ok(problems)
 }
 
+/// Global OpenCode agent files (`<name>.md`) rendered from the copilot
+/// profile; the content of `agents/opencode/agents` and of the bundle.
+fn render_global_agent_files(oc: &opencode::Generated) -> Result<BTreeMap<String, String>> {
+    let profile = oc
+        .profiles
+        .get(PROFILE_FILE)
+        .with_context(|| format!("no generated profile {PROFILE_FILE}"))?;
+    let (files, _) = render_opencode_agents(profile, &oc.prompts)?;
+    Ok(files.into_iter().map(|(n, t)| (format!("{n}.md"), t)).collect())
+}
+
 fn generate_agents(check: bool) -> Result<()> {
     let root = repo_root()?;
     let src = root.join("agents").join("src");
@@ -288,8 +299,16 @@ fn generate_agents(check: bool) -> Result<()> {
         .collect();
     let oc = generate_opencode(&src)?;
 
+    let global_agents = render_global_agent_files(&oc)?;
+
     let mut problems = Vec::new();
     for (label, dir, ext, files) in [
+        (
+            "agents/opencode/agents",
+            out.join("opencode").join("agents"),
+            "md",
+            &global_agents,
+        ),
         ("agents/claude", out.join("claude"), "md", &claude),
         (
             "agents/opencode/prompts",
@@ -956,6 +975,18 @@ mod tests {
             .filter(|(k, _)| glob(k.as_bytes(), input.as_bytes()))
             .next_back()
             .and_then(|(_, v)| v.as_str().map(str::to_owned))
+    }
+
+    /// The committed `agents/opencode/agents` tree must equal what the
+    /// bundle renders (the same function), with no extra files.
+    #[test]
+    fn committed_global_agents_match_render() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../agents");
+        let generated = generate_opencode(&root.join("src")).unwrap();
+        let expected = render_global_agent_files(&generated).unwrap();
+        let dir = root.join("opencode").join("agents");
+        let problems = sync_tree("agents/opencode/agents", &dir, "md", &expected, true).unwrap();
+        assert!(problems.is_empty(), "{problems:?}");
     }
 
     /// The generated copilot profile, as the bundle consumes it: every
