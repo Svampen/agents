@@ -43,7 +43,7 @@ sources, not the output.
 | `agents/src/roles/<role>.md` (shared with Claude Code) | `agents/opencode/prompts/<agent>.md` (body rendered for OpenCode) and each agent's permission map |
 | `agents/src/variants.toml` | variant agents; only those listing `opencode` in `harnesses` (today `analyst-opus`) |
 | `agents/src/opencode/permissions.toml` | the named bash policies (`full`, `readonly`, `build`, `git`) and the global `external_directory` |
-| `agents/src/opencode/profiles/<p>.jsonc` | the hand-set base of a profile: header comments, `$schema`, `default_agent`, `small_model`, `provider`, and `agent.<role>.model` only |
+| `agents/src/opencode/profiles/<p>.jsonc` | the hand-set base of a profile: header comments, `$schema`, `default_agent`, `small_model`, `provider`, and `agent.<role>.model` and `variant` only |
 | all of the above | `agents/opencode/profiles/<p>.jsonc`, the complete generated profile run by `oc` |
 
 Each role's tool ids map to permission keys. Every key a role does not
@@ -253,6 +253,32 @@ Without the server the permission keys are inert and the prompts'
 Hindsight steps simply have no tool. Retain is stored verbatim, so the
 prompts exclude secrets, third parties' personal or customer data and
 raw logs or command output.
+
+## Reasoning effort
+
+Verified 2026-10-14.
+
+- Agent entries accept `variant` ("Default model variant for this agent";
+  opencode source `packages/core/src/v1/config/agent.ts`). It is not
+  listed on https://opencode.ai/docs/agents.
+- Unknown agent keys pass through as provider options (docs/agents
+  "Additional", e.g. `reasoningEffort`).
+- Built-in variants per https://opencode.ai/docs/models: Anthropic
+  high/max, OpenAI none..xhigh.
+- github-copilot builds variants from the Copilot `/models` capabilities
+  (`packages/core/src/github-copilot/models.ts` `variants()`): GPT gets
+  `reasoningEffort`; Claude on the Messages route with adaptive thinking
+  gets `{thinking: adaptive, effort}`; otherwise `thinking.budgetTokens`
+  (high = max/2, max = max-1).
+- Roster choice: `variant: "high"` on orchestrator and director in the
+  copilot and openrouter profiles, mirroring Claude
+  orchestrator-opus/director-opus effort high. Not xhigh, because the
+  variant list is per model.
+- `variant` is hand-set in the src profiles (agentgen passes it through),
+  not mapped from `variants.toml` effort: OpenCode has one
+  orchestrator/director whose model is fixed per profile.
+- Unverified: whether Copilot's backend honours effort; whether
+  OpenRouter exposes `high` for its opus model.
 
 ## Remaining differences from the Claude roster (forced by the harness)
 

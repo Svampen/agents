@@ -11,9 +11,10 @@
   "enabled_providers": ["github-copilot"],
   "default_agent": "orchestrator",
   "small_model": "github-copilot/claude-haiku-4.5",
+  // variant high mirrors Claude Code effort = "high" for orchestrator/director
   "agent": {
-    "orchestrator": { "model": "github-copilot/claude-opus-5.5" },
-    "director": { "model": "github-copilot/claude-opus-5.5" },
+    "orchestrator": { "model": "github-copilot/claude-opus-5.5", "variant": "high" },
+    "director": { "model": "github-copilot/claude-opus-5.5", "variant": "high" },
     "explore": { "model": "github-copilot/claude-haiku-4.5" },
     "coder": { "model": "github-copilot/claude-sonnet-5.5" },
     "scribe": { "model": "github-copilot/claude-haiku-4.5" },

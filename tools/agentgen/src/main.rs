@@ -883,6 +883,14 @@ mod tests {
     }
 
     #[test]
+    fn opencode_variant_passes_through() {
+        let profile = r#"{"agent": {"a": {"description": "d", "mode": "primary", "model": "x/m", "variant": "high", "prompt": "{file:../prompts/a.md}"}}}"#;
+        let prompts = BTreeMap::from([("a.md".to_owned(), "body\n".to_owned())]);
+        let (files, _) = render_opencode_agents(profile, &prompts).unwrap();
+        assert!(files[0].1.contains("\"variant\": \"high\"\n"), "{}", files[0].1);
+    }
+
+    #[test]
     fn opencode_every_profile_agent_yields_a_file() {
         let (files, _) = render_opencode_agents(TEST_PROFILE, &test_prompts()).unwrap();
         let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();

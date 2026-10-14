@@ -109,6 +109,7 @@
       "description": "Top-tier lead agent for the main-branch Skein room (claude --agent director). Plans with the user, splits work into worktree rooms run by orchestrator agents via Skein's create_room, briefs them, and tracks their status by mail. Writes no code itself and holds no tracked-file edits: every change, of any size, goes to a room, so this agent's long-lived context never fills with diffs and the user gets a review pane per change. Delegates codebase facts to explore, outside research to researcher, splitting and risk judgment to analyst / analyst-opus, and main-branch git chores to scribe.",
       "mode": "primary",
       "model": "github-copilot/claude-opus-5.5",
+      "variant": "high",
       "prompt": "{file:../prompts/director.md}",
       "permission": {
         "read": "allow",
@@ -216,6 +217,7 @@
       "description": "Daily-driver lead agent, meant to run as the main session (claude --agent orchestrator). Plans, decides and talks to the user itself, but delegates by default - fact-finding to explore, outside research to researcher, judgment questions to analyst, substantial or parallel implementation to coder, experiments and deploys to operator, git and PR chores to scribe, diff review to reviewer - so the expensive main context stays small.",
       "mode": "primary",
       "model": "github-copilot/claude-opus-5.5",
+      "variant": "high",
       "prompt": "{file:../prompts/orchestrator.md}",
       "permission": {
         "read": "allow",

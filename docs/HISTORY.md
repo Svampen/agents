@@ -11,6 +11,26 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.24 / OpenCode v3.4 — 2026-10-14 — explicit reasoning effort
+
+**What changed:**
+- `"variant": "high"` on orchestrator and director in the copilot and
+  openrouter profiles (not local/5090: Qwen models). agentgen passes
+  `variant` through in profile agent entries.
+
+**Why:** OpenCode used provider defaults for reasoning, while Claude sets
+effort high on the opus orchestrator/director. Suspected effect: the
+OpenCode orchestrator skipping optional calls such as the start-of-work
+Hindsight recall (work-MacBook logs Oct 11-12 2026 showed zero recalls,
+three retains). This puts the harnesses on equal footing.
+
+**Measurement plan:** same task in both harnesses; compare Hindsight
+recall/retain counts and cost via
+`cargo run -p harness-cost -- opencode run --latest` and
+`cargo run -p harness-cost -- claude run --latest`. Numbers pending.
+
+---
+
 ## Roster v5.23 / OpenCode v3.3 — 2026-10-11 — OpenCode on Windows
 
 **Why:** on Windows `external_directory` still prompted for git worktrees,

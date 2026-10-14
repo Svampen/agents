@@ -80,6 +80,7 @@ pub struct ProfileBase {
     comments: String,
     keys: JsonMap,
     models: BTreeMap<String, String>,
+    variants: BTreeMap<String, String>,
 }
 
 impl ProfileBase {
@@ -101,6 +102,7 @@ impl ProfileBase {
         };
         let mut keys = JsonMap::new();
         let mut models = BTreeMap::new();
+        let mut variants = BTreeMap::new();
         for (k, v) in root {
             if k == "agent" {
                 let Value::Object(agents) = v else {
@@ -108,11 +110,17 @@ impl ProfileBase {
                 };
                 for (name, a) in agents {
                     let a = a.as_object().context("agent entry is not an object")?;
-                    if let Some(extra) = a.keys().find(|k| *k != "model") {
-                        bail!("agent '{name}': only 'model' is set in a base, found '{extra}'");
+                    if let Some(extra) = a.keys().find(|k| *k != "model" && *k != "variant") {
+                        bail!("agent '{name}': only 'model' and 'variant' are set in a base, found '{extra}'");
                     }
                     if let Some(m) = a.get("model").and_then(Value::as_str) {
-                        models.insert(name, m.to_owned());
+                        models.insert(name.clone(), m.to_owned());
+                    }
+                    if let Some(v) = a.get("variant") {
+                        let Some(v) = v.as_str() else {
+                            bail!("agent '{name}': 'variant' must be a string");
+                        };
+                        variants.insert(name, v.to_owned());
                     }
                 }
             } else if BASE_KEYS.contains(&k.as_str()) {
@@ -125,6 +133,7 @@ impl ProfileBase {
             comments,
             keys,
             models,
+            variants,
         })
     }
 }
@@ -245,6 +254,9 @@ pub fn render_profile(
         );
         a.insert("mode".into(), Value::String(role.mode.clone()));
         a.insert("model".into(), Value::String(model.clone()));
+        if let Some(v) = base.variants.get(name) {
+            a.insert("variant".into(), Value::String(v.clone()));
+        }
         a.insert(
             "prompt".into(),
             Value::String(format!("{{file:../prompts/{name}.md}}")),
