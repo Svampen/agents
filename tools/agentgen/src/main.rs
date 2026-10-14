@@ -220,13 +220,17 @@ fn generate(src: &Path) -> Result<BTreeMap<String, String>> {
 fn generate_opencode(src: &Path) -> Result<opencode::Generated> {
     let roles = load_roles(src)?;
     let mut agents: Vec<(String, &Role)> = roles.iter().map(|(n, r)| (n.clone(), r)).collect();
+    let mut efforts = BTreeMap::new();
     for v in load_variants(src, &roles)? {
         if v.harnesses.iter().any(|h| h == "opencode") {
             agents.push((v.name.clone(), &roles[&v.from]));
+            if let Some(e) = v.set.get("effort") {
+                efforts.insert(v.name.clone(), e.clone());
+            }
         }
     }
     agents.sort_by(|a, b| (a.1.mode != "primary", &a.0).cmp(&(b.1.mode != "primary", &b.0)));
-    opencode::generate(src, &agents)
+    opencode::generate(src, &agents, &efforts)
 }
 
 /// Writes (or, with `check`, only compares) one generated directory and
@@ -883,11 +887,31 @@ mod tests {
     }
 
     #[test]
-    fn opencode_variant_passes_through() {
-        let profile = r#"{"agent": {"a": {"description": "d", "mode": "primary", "model": "x/m", "variant": "high", "prompt": "{file:../prompts/a.md}"}}}"#;
-        let prompts = BTreeMap::from([("a.md".to_owned(), "body\n".to_owned())]);
-        let (files, _) = render_opencode_agents(profile, &prompts).unwrap();
-        assert!(files[0].1.contains("\"variant\": \"high\"\n"), "{}", files[0].1);
+    fn opencode_effort_becomes_variant_in_profile_and_bundle() {
+        let policies: opencode::Policies = toml::from_str(
+            "[global]\nexternal_directory = []\n[bash]\nfull = [[\"*\", \"allow\"]]\n",
+        )
+        .unwrap();
+        let base = opencode::ProfileBase::parse(
+            r#"{"agent": {"a": {"model": "x/m"}, "a-opus": {"model": "x/m"}}}"#,
+        )
+        .unwrap();
+        let role = Role::parse(
+            "+++\nname = \"a\"\ndescription = \"d\"\ncolor = \"red\"\nmode = \"primary\"\ntools = []\nshell = \"none\"\n+++\nbody\n",
+        )
+        .unwrap();
+        let agents = [("a".to_owned(), &role), ("a-opus".to_owned(), &role)];
+        let efforts = BTreeMap::from([("a-opus".to_owned(), "high".to_owned())]);
+        let profile =
+            opencode::render_profile("p", &base, &agents, &efforts, &policies).unwrap();
+        assert_eq!(profile.matches("\"variant\": \"high\"").count(), 1, "{profile}");
+        let prompts = BTreeMap::from([
+            ("a.md".to_owned(), "body\n".to_owned()),
+            ("a-opus.md".to_owned(), "body\n".to_owned()),
+        ]);
+        let (files, _) = render_opencode_agents(&profile, &prompts).unwrap();
+        assert!(!files[0].1.contains("variant"), "{}", files[0].1);
+        assert!(files[1].1.contains("variant: high\n") || files[1].1.contains("\"variant\": \"high\"\n"), "{}", files[1].1);
     }
 
     #[test]

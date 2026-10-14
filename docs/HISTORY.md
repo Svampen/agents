@@ -14,9 +14,15 @@ share and the cache-read token counts are the numbers that matter.
 ## Roster v5.24 / OpenCode v3.4 — 2026-10-14 — explicit reasoning effort
 
 **What changed:**
-- `"variant": "high"` on orchestrator and director in the copilot and
-  openrouter profiles (not local/5090: Qwen models). agentgen passes
-  `variant` through in profile agent entries.
+- `variants.toml` is the single source: `orchestrator-opus` and
+  `director-opus` now list `claude` + `opencode`; agentgen maps `effort` to
+  `"variant": "high"` on those agents in generated profiles and in
+  `bundle-opencode` agent `.md` frontmatter. Src profiles only carry
+  `model` (all four got `-opus` entries; local/5090 reuse the Qwen).
+  Plain orchestrator/director carry no variant; `-fable` stays Claude-only.
+- Skein overrides `OPENCODE_CONFIG`, so this reaches the user only after
+  rebuilding and reinstalling the bundle. Unverified: `.md` frontmatter
+  `variant` honoured; Copilot backend honours effort.
 
 **Why:** OpenCode used provider defaults for reasoning, while Claude sets
 effort high on the opus orchestrator/director. Suspected effect: the
@@ -24,7 +30,8 @@ OpenCode orchestrator skipping optional calls such as the start-of-work
 Hindsight recall (work-MacBook logs Oct 11-12 2026 showed zero recalls,
 three retains). This puts the harnesses on equal footing.
 
-**Measurement plan:** same task in both harnesses; compare Hindsight
+**Measurement plan:** after a `bundle-opencode` reinstall, same task with
+claude `--agent orchestrator-opus` and opencode agent `orchestrator-opus`; compare Hindsight
 recall/retain counts and cost via
 `cargo run -p harness-cost -- opencode run --latest` and
 `cargo run -p harness-cost -- claude run --latest`. Numbers pending.

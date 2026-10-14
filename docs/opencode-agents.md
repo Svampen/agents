@@ -41,9 +41,9 @@ sources, not the output.
 | Source | Becomes |
 |---|---|
 | `agents/src/roles/<role>.md` (shared with Claude Code) | `agents/opencode/prompts/<agent>.md` (body rendered for OpenCode) and each agent's permission map |
-| `agents/src/variants.toml` | variant agents; only those listing `opencode` in `harnesses` (today `analyst-opus`) |
+| `agents/src/variants.toml` | variant agents; only those listing `opencode` in `harnesses` (today `analyst-opus`, `orchestrator-opus`, `director-opus`); `effort` becomes `"variant"` on that agent |
 | `agents/src/opencode/permissions.toml` | the named bash policies (`full`, `readonly`, `build`, `git`) and the global `external_directory` |
-| `agents/src/opencode/profiles/<p>.jsonc` | the hand-set base of a profile: header comments, `$schema`, `default_agent`, `small_model`, `provider`, and `agent.<role>.model` and `variant` only |
+| `agents/src/opencode/profiles/<p>.jsonc` | the hand-set base of a profile: header comments, `$schema`, `default_agent`, `small_model`, `provider`, and `agent.<role>.model` only (`variant` comes from `variants.toml` effort) |
 | all of the above | `agents/opencode/profiles/<p>.jsonc`, the complete generated profile run by `oc` |
 
 Each role's tool ids map to permission keys. Every key a role does not
@@ -274,10 +274,18 @@ Verified 2026-10-14.
   copilot and openrouter profiles, mirroring Claude
   orchestrator-opus/director-opus effort high. Not xhigh, because the
   variant list is per model.
-- `variant` is hand-set in the src profiles (agentgen passes it through),
-  not mapped from `variants.toml` effort: OpenCode has one
-  orchestrator/director whose model is fixed per profile.
-- Unverified: whether Copilot's backend honours effort; whether
+- `variants.toml` is the single source: agentgen maps a variant's `effort`
+  to `"variant": "<effort>"` on that agent in generated profiles and in
+  `bundle-opencode` agent `.md` frontmatter. Src profiles carry only
+  `model`; each has `orchestrator-opus`/`director-opus` entries (copilot/
+  openrouter: opus model; local/5090: same Qwen as orchestrator). Plain
+  orchestrator/director carry no variant, as in Claude where they follow
+  the session. `-fable` stays Claude-only (Copilot fable availability unknown).
+- Skein rooms override `OPENCODE_CONFIG`, so OpenCode there runs on the
+  global agent files; the change reaches the user only after rebuilding and
+  reinstalling the `bundle-opencode` bundle.
+- Unverified: whether `.md` frontmatter `variant` is honoured (verified only
+  for `opencode.json` agent entries); whether Copilot's backend honours effort; whether
   OpenRouter exposes `high` for its opus model.
 
 ## Remaining differences from the Claude roster (forced by the harness)
@@ -288,8 +296,8 @@ Verified 2026-10-14.
 - No PowerShell tool; shell is `bash` only.
 - `todowrite` exists only in OpenCode (Claude's task tools are not
   granted anyway).
-- `orchestrator-*` and `director-*` model variants are Claude-only: the
-  profile chooses models in OpenCode. `analyst-opus` exists in both.
+- `orchestrator-fable` and `director-fable` are Claude-only; the profile
+  chooses models in OpenCode. The `-opus` variants and `analyst-opus` exist in both.
 - Shell enforcement. Claude uses agent-guard, which parses commands and
   checks paths; OpenCode has ordered glob patterns in `bash`. The
   readonly/build/git/full policies mirror agent-guard as far as globs can

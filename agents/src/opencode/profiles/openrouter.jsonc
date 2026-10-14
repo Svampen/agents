@@ -10,10 +10,9 @@
   "autoupdate": false,
   "default_agent": "orchestrator",
   "small_model": "openrouter/anthropic/claude-haiku-4.5",
-  // variant high mirrors Claude Code effort = "high" for orchestrator/director
   "agent": {
-    "orchestrator": { "model": "openrouter/anthropic/claude-opus-5", "variant": "high" },
-    "director": { "model": "openrouter/anthropic/claude-opus-5", "variant": "high" },
+    "orchestrator": { "model": "openrouter/anthropic/claude-opus-5" },
+    "director": { "model": "openrouter/anthropic/claude-opus-5" },
     "explore": { "model": "openrouter/anthropic/claude-haiku-4.5" },
     "coder": { "model": "openrouter/anthropic/claude-sonnet-5" },
     "scribe": { "model": "openrouter/anthropic/claude-haiku-4.5" },
@@ -21,6 +20,8 @@
     "analyst": { "model": "openrouter/anthropic/claude-sonnet-5" },
     "researcher": { "model": "openrouter/anthropic/claude-sonnet-5" },
     "operator": { "model": "openrouter/anthropic/claude-sonnet-5" },
+    "orchestrator-opus": { "model": "openrouter/anthropic/claude-opus-5" },
+    "director-opus": { "model": "openrouter/anthropic/claude-opus-5" },
     "analyst-opus": { "model": "openrouter/anthropic/claude-opus-5" }
   }
 }

@@ -4,6 +4,12 @@
 # `harnesses` (default ["claude"]) lists where the variant is generated.
 # Regenerate with `cargo run -p agentgen`.
 #
+# `effort` is the single source of reasoning effort for both harnesses: for
+# variants that include "opencode" it is emitted as `variant` on that agent.
+# The -fable variants stay Claude-only: it is unknown whether Copilot offers
+# a fable model. Each opencode profile (agents/src/opencode/profiles) must
+# carry a model entry for every opencode variant.
+#
 # Both variants run as the main session (`claude --agent <name>`), where the
 # docs say `model` sets the session model (the --model flag still wins)
 # and `effort` overrides the session effort. Plain `orchestrator` keeps
@@ -19,6 +25,7 @@ effort = "xhigh"
 [[variant]]
 name = "orchestrator-opus"
 from = "orchestrator"
+harnesses = ["claude", "opencode"]
 [variant.set]
 model = "opus"
 effort = "high"
@@ -35,6 +42,7 @@ effort = "xhigh"
 [[variant]]
 name = "director-opus"
 from = "director"
+harnesses = ["claude", "opencode"]
 [variant.set]
 model = "opus"
 effort = "high"
