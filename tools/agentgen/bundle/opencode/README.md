@@ -25,7 +25,9 @@ machine, or every agent file is backed up. The launcher
 `%LOCALAPPDATA%\opencode-agents\bin`. The installer never edits PATH,
 environment variables or `$PROFILE`; it prints the commands to run instead.
 
-- The nine agent files go into `~/.config/opencode/agents/` (or
+- The installer refuses to run if `~/.config/opencode/agents` is a link (for
+  example a repo checkout's symlink); the bundle is for machines without one.
+- The agent files go into `~/.config/opencode/agents/` (or
   `$XDG_CONFIG_HOME/opencode/agents/` if you set it). They are merged into the
   directory, never replacing it. A manifest with checksums
   (`.opencode-agents-manifest`) records what was installed. A file of yours with

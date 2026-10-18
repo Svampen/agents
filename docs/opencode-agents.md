@@ -1,7 +1,8 @@
 # OpenCode agents
 
 Same roster as Claude Code (director, orchestrator, explore, researcher,
-analyst, coder, operator, scribe, reviewer: 9 roles, plus `analyst-opus`),
+analyst, coder, operator, scribe, reviewer: 9 roles, plus the variants `analyst-opus`,
+`orchestrator-opus` and `director-opus`),
 generated from the same sources and switchable between providers.
 
 Verified against https://opencode.ai/docs/agents/, /docs/permissions/,
@@ -382,7 +383,7 @@ counts across profiles.
 
 ## Install by symlink
 
-`agentgen` also writes `agents/opencode/agents/*.md`, the same global agent files the bundle carries (copilot profile). `install.sh` / `install.ps1` link `~/.config/opencode/agents` to that directory (symlink / junction; an existing real directory is moved aside to `agents.bak-<timestamp>`), so regenerating updates OpenCode with no reinstall. The bundle below remains for other machines.
+`agentgen` also writes `agents/opencode/agents/*.md`, the same global agent files the bundle carries (copilot profile). `install.sh` / `install.ps1` link `~/.config/opencode/agents` to that directory (symlink / junction; an existing real directory is moved aside to `agents.bak-<timestamp>`), so regenerating updates OpenCode with no reinstall. The bundle below remains for other machines. Its installers refuse to run when `~/.config/opencode/agents` is a link (`install.sh` and `install.ps1` exit with an error), so the bundle is for machines without the repo link. On a linked machine, `cargo run -p agentgen` is enough.
 
 ## Bundle
 
@@ -430,8 +431,8 @@ Besides the agent files the installer does three more things:
   And the macOS default probe treats any `utun*` default route as VPN,
   which misfires on Tailscale, WireGuard and similar; set `OC_VPN_PROBE`
   explicitly there.
-- **Reinstall** after regenerating, as before: the agent files are
-  copied, not linked.
+- **Reinstall** after regenerating. On bundle-installed machines, the
+  agent files are copied, not linked. (The repo install links them.)
 
 ### Windows
 
