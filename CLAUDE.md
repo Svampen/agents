@@ -69,9 +69,10 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
   exists for Claude Code and OpenCode; one source file yields both, so
   a role added is added to both.
 - **Edit sources, generate the rest.** Edit `agents/src/`, then run
-  `cargo run -p agentgen`, which writes all three trees
-  (`agents/claude`, `agents/opencode/prompts`, `agents/opencode/profiles`, `agents/opencode/agents`).
-  `--check` covers all three. Commit sources and outputs together.
+  `cargo run -p agentgen`, which writes all four trees
+  (`agents/claude`, `agents/opencode/prompts`,
+  `agents/opencode/profiles`, `agents/opencode/agents`). `--check`
+  covers all four. Commit sources and outputs together.
 - **Template syntax.** See the doc comment in
   `tools/agentgen/src/template.rs`; the tool-name mapping is in
   `docs/opencode-agents.md`.
