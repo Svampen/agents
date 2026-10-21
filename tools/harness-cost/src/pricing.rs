@@ -131,6 +131,22 @@ impl Pricing {
         let r = self.rate(model)?.for_prompt(0);
         Some(tokens_usd(&r, input, cache_write, cache_read, output))
     }
+
+    /// USD for opencode-style tokens of one request: picks the
+    /// long-context tier from the request's own prompt size.
+    pub fn usd_tokens(
+        &self,
+        model: &str,
+        input: u64,
+        cache_write: u64,
+        cache_read: u64,
+        output: u64,
+    ) -> Option<f64> {
+        let r = self
+            .rate(model)?
+            .for_prompt(input + cache_read + cache_write);
+        Some(tokens_usd(&r, input, cache_write, cache_read, output))
+    }
 }
 
 fn tokens_usd(r: &Rate, input: u64, cache_write: u64, cache_read: u64, output: u64) -> f64 {

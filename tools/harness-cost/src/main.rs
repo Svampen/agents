@@ -175,6 +175,7 @@ fn main() -> Result<()> {
                     window: period.window()?,
                     by: &by,
                     project: period.project.as_deref(),
+                    pricing: &pricing,
                 },
             ),
             OpencodeCmd::Run {
