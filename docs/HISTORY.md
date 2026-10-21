@@ -17,7 +17,7 @@ share and the cache-read token counts are the numbers that matter.
 - Added from https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-10-21), with its >100k-prompt tier (5x), priced per call. The per-model post-mortem row now sums per-call cost; counterfactuals on aggregated usage use the base tier. The `haiku` alias now points at claude-haiku-5-5.
 - Month 2026-10: haiku-5-5 6,458 calls = $6.60. Month total $2,657.17, against $2,629 in the earlier check (that figure lacked haiku-5-5 and predates later sessions).
 - Removed the nonexistent `--latest` flag from docs; `run` picks the latest session when none is given.
-- Open: the docs list Sonnet 5.5 cache reads at $0.10/MTok, but pricing.toml has $0.20. Not changed here.
+- Follow-up: Sonnet 5.5 cache read corrected $0.20 → $0.10/MTok (0.05x of input, same page). All other rows re-checked, unchanged; only Haiku 5.5 has a long-context tier. Month 2026-10 re-run: sonnet-5-5 $453.31 (1,310M cache-read tokens, $131 less than before), total $2,537.24.
 
 ## Roster v5.26 / OpenCode v3.6 — 2026-10-21 — handover recall at start of work
 

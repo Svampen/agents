@@ -200,7 +200,7 @@ mod tests {
             ..Default::default()
         };
         assert!((p.usd_claude("claude-opus-5-5", &cache_read).unwrap() - 0.20).abs() < 1e-9);
-        assert!((p.usd_claude("claude-sonnet-5-5", &cache_read).unwrap() - 0.20).abs() < 1e-9);
+        assert!((p.usd_claude("claude-sonnet-5-5", &cache_read).unwrap() - 0.10).abs() < 1e-9);
         let output = Usage {
             output: 1_000_000,
             ..Default::default()
