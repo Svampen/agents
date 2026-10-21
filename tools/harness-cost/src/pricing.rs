@@ -17,6 +17,41 @@ pub struct Rate {
     pub cache_write_1h: f64,
     pub cache_read: f64,
     pub output: f64,
+    /// Rates for requests whose prompt exceeds `above` tokens.
+    #[serde(default)]
+    pub long_context: Option<LongContext>,
+}
+
+/// Long-context tier: applies when a single request's prompt (input +
+/// cache reads + cache writes) is strictly over `above` tokens.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct LongContext {
+    pub above: u64,
+    pub input: f64,
+    pub cache_write_5m: f64,
+    pub cache_write_1h: f64,
+    pub cache_read: f64,
+    pub output: f64,
+}
+
+impl Rate {
+    /// The rate that applies to one request with this prompt size.
+    pub fn for_prompt(&self, prompt_tokens: u64) -> Rate {
+        match self.long_context {
+            Some(l) if prompt_tokens > l.above => Rate {
+                input: l.input,
+                cache_write_5m: l.cache_write_5m,
+                cache_write_1h: l.cache_write_1h,
+                cache_read: l.cache_read,
+                output: l.output,
+                long_context: None,
+            },
+            _ => Rate {
+                long_context: None,
+                ..*self
+            },
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -76,8 +111,16 @@ impl Pricing {
         Some(usd_for(&r, u))
     }
 
-    /// USD for opencode-style tokens (no 1h/5m split; writes at 5m).
-    pub fn usd_tokens(
+    /// Like `usd_claude` but always at the base tier, for aggregated
+    /// usage where per-request prompt size is unknown.
+    pub fn usd_claude_base(&self, model: &str, u: &Usage) -> Option<f64> {
+        let r = self.rate(model)?;
+        Some(usd_with(&r.for_prompt(0), u))
+    }
+
+    /// USD for opencode-style tokens (no 1h/5m split; writes at 5m), always
+    /// at the base tier (aggregated tokens).
+    pub fn usd_tokens_base(
         &self,
         model: &str,
         input: u64,
@@ -85,18 +128,29 @@ impl Pricing {
         cache_read: u64,
         output: u64,
     ) -> Option<f64> {
-        let r = self.rate(model)?;
-        Some(
-            (input as f64 * r.input
-                + cache_write as f64 * r.cache_write_5m
-                + cache_read as f64 * r.cache_read
-                + output as f64 * r.output)
-                / 1_000_000.0,
-        )
+        let r = self.rate(model)?.for_prompt(0);
+        Some(tokens_usd(&r, input, cache_write, cache_read, output))
     }
 }
 
+fn tokens_usd(r: &Rate, input: u64, cache_write: u64, cache_read: u64, output: u64) -> f64 {
+    (input as f64 * r.input
+        + cache_write as f64 * r.cache_write_5m
+        + cache_read as f64 * r.cache_read
+        + output as f64 * r.output)
+        / 1_000_000.0
+}
+
+/// USD for one request's usage; picks the long-context tier from the
+/// request's own prompt size.
 pub fn usd_for(r: &Rate, u: &Usage) -> f64 {
+    let writes = u
+        .cache_creation
+        .max(u.cache_creation_1h + u.cache_creation_5m);
+    usd_with(&r.for_prompt(u.input + u.cache_read + writes), u)
+}
+
+fn usd_with(r: &Rate, u: &Usage) -> f64 {
     // Claude reports the TTL split when it applies; otherwise price all
     // cache writes at the 5m rate.
     let (w1h, w5m) = if u.cache_creation_1h + u.cache_creation_5m > 0 {
@@ -133,7 +187,10 @@ mod tests {
         let p = Pricing::load(None).unwrap();
         assert_eq!(p.resolve("opus").as_deref(), Some("claude-opus-5-5"));
         assert_eq!(p.resolve("sonnet").as_deref(), Some("claude-sonnet-5-5"));
-        assert_eq!(p.resolve("claude-opus-5-5").as_deref(), Some("claude-opus-5-5"));
+        assert_eq!(
+            p.resolve("claude-opus-5-5").as_deref(),
+            Some("claude-opus-5-5")
+        );
         assert_eq!(
             p.resolve("claude-sonnet-5-5").as_deref(),
             Some("claude-sonnet-5-5")
@@ -171,6 +228,7 @@ mod tests {
             cache_write_1h: 20.0,
             cache_read: 0.25,
             output: 50.0,
+            long_context: None,
         };
         let split = Usage {
             cache_creation: 1_000_000,
@@ -183,5 +241,60 @@ mod tests {
         };
         assert!((usd_for(&r, &split) - 20.0).abs() < 1e-9);
         assert!((usd_for(&r, &unsplit) - 12.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn haiku_5_5_resolves_and_tiers_per_request() {
+        let p = Pricing::load(None).unwrap();
+        for name in ["claude-haiku-5-5", "claude-haiku-5-5-20261001", "haiku"] {
+            assert_eq!(
+                p.resolve(name).as_deref(),
+                Some("claude-haiku-5-5"),
+                "{name}"
+            );
+        }
+        assert_eq!(
+            p.resolve("claude-haiku-4-5").as_deref(),
+            Some("claude-haiku-4-5")
+        );
+        let m = "claude-haiku-5-5";
+        let small = Usage {
+            input: 1_000,
+            cache_read: 50_000,
+            output: 1_000_000,
+            ..Default::default()
+        };
+        let want = (1_000.0 * 0.10 + 50_000.0 * 0.01 + 1_000_000.0 * 0.50) / 1e6;
+        assert!((p.usd_claude(m, &small).unwrap() - want).abs() < 1e-9);
+        let big = Usage {
+            cache_read: 150_000,
+            ..Default::default()
+        };
+        assert!((p.usd_claude(m, &big).unwrap() - 150_000.0 * 0.05 / 1e6).abs() < 1e-12);
+        // Exactly 100_000 stays on the base rate; 100_001 tips over.
+        let edge = Usage {
+            input: 1,
+            cache_read: 99_999,
+            ..Default::default()
+        };
+        assert!((p.usd_claude(m, &edge).unwrap() - (0.10 + 99_999.0 * 0.01) / 1e6).abs() < 1e-12);
+        let over = Usage {
+            input: 1,
+            cache_read: 100_000,
+            ..Default::default()
+        };
+        assert!((p.usd_claude(m, &over).unwrap() - (0.50 + 100_000.0 * 0.05) / 1e6).abs() < 1e-12);
+        let writes = Usage {
+            cache_creation: 100_001,
+            cache_creation_1h: 100_001,
+            ..Default::default()
+        };
+        assert!((p.usd_claude(m, &writes).unwrap() - 100_001.0 * 1.00 / 1e6).abs() < 1e-12);
+        // Aggregated paths stay on the base tier.
+        assert!((p.usd_claude_base(m, &big).unwrap() - 150_000.0 * 0.01 / 1e6).abs() < 1e-12);
+        assert!(
+            (p.usd_tokens_base(m, 0, 0, 150_000, 0).unwrap() - 150_000.0 * 0.01 / 1e6).abs()
+                < 1e-12
+        );
     }
 }

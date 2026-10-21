@@ -290,6 +290,8 @@ struct Node {
     label: String,
     detail: String,
     model_usage: BTreeMap<String, (u64, Usage)>,
+    /// Per-call USD summed per model (None once any call lacks a rate).
+    model_usd: BTreeMap<String, Option<f64>>,
     usd: f64,
     unknown: bool,
     first: Option<i64>,
@@ -303,6 +305,7 @@ fn node_from(path: &Path, label: &str, detail: &str, pricing: &Pricing) -> Node 
         label: label.to_owned(),
         detail: detail.to_owned(),
         model_usage: BTreeMap::new(),
+        model_usd: BTreeMap::new(),
         usd: 0.0,
         unknown: false,
         first: None,
@@ -312,7 +315,10 @@ fn node_from(path: &Path, label: &str, detail: &str, pricing: &Pricing) -> Node 
         let e = n.model_usage.entry(c.model.clone()).or_default();
         e.0 += 1;
         e.1.add(&c.usage);
-        match pricing.usd_claude(&c.model, &c.usage) {
+        let call_usd = pricing.usd_claude(&c.model, &c.usage);
+        let mu = n.model_usd.entry(c.model.clone()).or_insert(Some(0.0));
+        *mu = mu.zip(call_usd).map(|(a, b)| a + b);
+        match call_usd {
             Some(u) => n.usd += u,
             None => n.unknown = true,
         }
@@ -441,7 +447,7 @@ pub fn run(home: &Path, args: &RunArgs) -> Result<()> {
     for (i, n) in std::iter::once(&main).chain(subs.iter()).enumerate() {
         let mut first = true;
         for (model, (calls, usage)) in &n.model_usage {
-            let usd = pricing.usd_claude(model, usage);
+            let usd = n.model_usd.get(model).copied().flatten();
             t.row(vec![
                 if first {
                     if i == 0 {
@@ -499,10 +505,11 @@ pub fn run(home: &Path, args: &RunArgs) -> Result<()> {
     for name in args.main_on {
         match pricing.resolve(name) {
             Some(key) => {
+                // Aggregated usage: base tier, long-context tiers are approximate.
                 let cf: f64 = main
                     .model_usage
                     .values()
-                    .filter_map(|(_, u)| pricing.usd_claude(&key, u))
+                    .filter_map(|(_, u)| pricing.usd_claude_base(&key, u))
                     .sum();
                 let delta = cf - main.usd;
                 println!(
@@ -530,9 +537,10 @@ pub fn run(home: &Path, args: &RunArgs) -> Result<()> {
     if let Some(name) = cf_name {
         match pricing.resolve(&name) {
             Some(key) => {
+                // Aggregated usage: base tier, long-context tiers are approximate.
                 let cf: f64 = delegated_usage
                     .iter()
-                    .filter_map(|(_, u)| pricing.usd_claude(&key, u))
+                    .filter_map(|(_, u)| pricing.usd_claude_base(&key, u))
                     .sum();
                 let saving = cf - delegated_usd;
                 println!(

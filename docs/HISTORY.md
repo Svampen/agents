@@ -11,6 +11,14 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## 2026-10-21 — harness-cost: Haiku 5.5 pricing
+
+- Haiku 5.5 (explore/scribe since the `haiku` alias moved) had no price row, so it showed $0 / "?".
+- Added from https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-10-21), with its >100k-prompt tier (5x), priced per call. The per-model post-mortem row now sums per-call cost; counterfactuals on aggregated usage use the base tier. The `haiku` alias now points at claude-haiku-5-5.
+- Month 2026-10: haiku-5-5 6,458 calls = $6.60. Month total $2,657.17, against $2,629 in the earlier check (that figure lacked haiku-5-5 and predates later sessions).
+- Removed the nonexistent `--latest` flag from docs; `run` picks the latest session when none is given.
+- Open: the docs list Sonnet 5.5 cache reads at $0.10/MTok, but pricing.toml has $0.20. Not changed here.
+
 ## Roster v5.26 / OpenCode v3.6 — 2026-10-21 — handover recall at start of work
 
 **What changed:**
@@ -72,8 +80,8 @@ three retains). This puts the harnesses on equal footing.
 **Measurement plan:** after a `bundle-opencode` reinstall, same task with
 claude `--agent orchestrator-opus` and opencode agent `orchestrator-opus`; compare Hindsight
 recall/retain counts and cost via
-`cargo run -p harness-cost -- opencode run --latest` and
-`cargo run -p harness-cost -- claude run --latest`. Numbers pending.
+`cargo run -p harness-cost -- opencode run` and
+`cargo run -p harness-cost -- claude run`. Numbers pending.
 
 ---
 
@@ -1802,7 +1810,7 @@ from the local and copilot profiles; `opencode run --agent orchestrator`
 on the Spark answered with its subagent list, so `{file:}` prompts and
 the `{env:}` provider wiring work.
 
-**Baseline.** Pending; use `harness-cost opencode run --latest` after
+**Baseline.** Pending; use `harness-cost opencode run` after
 real sessions. Note the local profile cannot buy a cheaper model, only
 context isolation; whether that alone pays off is the first question to
 answer there.

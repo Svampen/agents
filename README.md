@@ -79,12 +79,12 @@ warns when the endpoint is down rather than letting the TUI fail opaquely.
     cargo run -p harness-cost -- claude report               # this month, by model
     cargo run -p harness-cost -- claude report --days 7 --by agent
     cargo run -p harness-cost -- claude report --days 7 --by ran-as    # orchestrator sessions vs plain
-    cargo run -p harness-cost -- claude run --latest         # delegation tree of the last session
+    cargo run -p harness-cost -- claude run                  # delegation tree of the last session
     cargo run -p harness-cost -- claude run --ran-as orchestrator      # latest orchestrator session
     cargo run -p harness-cost -- claude run 5da7fd95 --counterfactual fable
-    cargo run -p harness-cost -- claude run --latest --main-on fable --main-on opus   # which variant would have cost what
+    cargo run -p harness-cost -- claude run --main-on fable --main-on opus   # which variant would have cost what
     cargo run -p harness-cost -- opencode report --days 7 --by agent
-    cargo run -p harness-cost -- opencode run --latest
+    cargo run -p harness-cost -- opencode run
 
 Store reading comes from the `skein-harness` crate in the
 [Skein](https://github.com/timeloop-vault/skein) repo; prices come from

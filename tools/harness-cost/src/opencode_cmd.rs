@@ -228,10 +228,11 @@ pub fn run(home: &Path, args: &RunArgs) -> Result<()> {
     if let Some(name) = cf_name {
         match args.pricing.resolve(&name) {
             Some(key) => {
+                // Aggregated tokens: base tier, long-context tiers are approximate.
                 let cf: f64 = delegated
                     .iter()
                     .filter_map(|s| {
-                        args.pricing.usd_tokens(
+                        args.pricing.usd_tokens_base(
                             &key,
                             s.tokens.input,
                             s.tokens.cache_write,

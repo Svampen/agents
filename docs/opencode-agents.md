@@ -371,7 +371,7 @@ path.
 ## Measuring
 
     cargo run -p harness-cost -- opencode report --days 7 --by agent
-    cargo run -p harness-cost -- opencode run --latest
+    cargo run -p harness-cost -- opencode run
 
 Dollar figures are opencode's own per-message estimate. Since
 2026-06-01 GitHub Copilot bills all plans in token-based AI Credits

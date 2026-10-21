@@ -108,11 +108,24 @@ cache_write_1h = 2.00
 cache_read = 0.10
 output = 5.00
 
+# Claude Haiku 5.5 has a long-context tier: a request whose prompt (input +
+# cache reads + cache writes) is over 100,000 tokens is priced at the
+# long_context rates; each request is priced on its own.
+# Source: https://platform.claude.com/docs/en/about-claude/pricing  (checked 2026-10-21)
+[models."claude-haiku-5-5"]
+input = 0.10
+cache_write_5m = 0.125
+cache_write_1h = 0.20
+cache_read = 0.01
+output = 0.50
+long_context = { above = 100000, input = 0.50, cache_write_5m = 0.625, cache_write_1h = 1.00, cache_read = 0.05, output = 2.50 }
+
 # Friendly names for --counterfactual. Claude Code's opus/sonnet aliases
 # resolve to Opus 5.5 / Sonnet 5.5 on the Anthropic API
-# (source https://code.claude.com/docs/en/model-config, checked 2026-09-29).
+# (source https://code.claude.com/docs/en/model-config, checked 2026-09-29);
+# haiku resolves to Haiku 5.5 (checked 2026-10-21).
 [aliases]
 fable = "claude-fable-5-1"
 opus = "claude-opus-5-5"
 sonnet = "claude-sonnet-5-5"
-haiku = "claude-haiku-4-5"
+haiku = "claude-haiku-5-5"
