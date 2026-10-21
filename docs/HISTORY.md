@@ -11,6 +11,30 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.26 / OpenCode v3.6 — 2026-10-21 — handover recall at start of work
+
+**What changed:**
+- Orchestrator and director: a second, targeted start-of-work recall for
+  handover state (handover, pending checks, unfiled follow-ups, next step;
+  `any_strict`, own `max_tokens` up to 800), named as the exception to the
+  `any` default.
+- A recalled list or state is treated as possibly stale or partial: check
+  `mentioned_at`, cross-check the forge's issues before reporting a list as
+  complete.
+- Retaining a revised list or state says what it supersedes.
+
+**Why:** the single capped start recall filled up with older broad project
+facts, many duplicated, and cut a correctly retained handover fact listing
+five unfiled follow-ups. An older, superseded fact listing three ranked
+higher (ranking is relevance, not recency) and was reported as the full
+list. A targeted recall returned the right fact first. Hindsight has no
+update or delete, so old and new versions coexist and must say which is
+current.
+
+**Measured:** not yet.
+
+---
+
 ## Roster v5.25 / OpenCode v3.5 — 2026-10-14 — OpenCode agents install by symlink
 
 **What changed:**

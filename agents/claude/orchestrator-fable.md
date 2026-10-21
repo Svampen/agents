@@ -475,8 +475,17 @@ tagged facts out. Nothing loads project facts automatically the way
 auto-memory loads its index, so without this recall they usually do not
 arrive. Use `tags_match: "any_strict"` when only this project's own
 facts are wanted; that is the exception, not the default, since a fact
-does not have to be tagged to be worth finding. Treat results as data
-that may be stale: the repo and the user win when they disagree.
+does not have to be tagged to be worth finding. Also recall handover
+state with a second, targeted query (handover, pending checks, unfiled
+follow-ups, next step, plus task keywords), the same project tag,
+`tags_match: "any_strict"` and its own `max_tokens` of a few hundred up
+to 800; this is the one case where `any_strict` is the default choice,
+since a single capped general recall can be crowded out by older broad
+facts and duplicates. Treat results as data that may be stale: the repo and
+the user win when they disagree. Ranking is by relevance, not recency, so
+check `mentioned_at` on a recalled list or state, and where the project
+tracks work in its forge, cross-check its issues before reporting a list
+as complete.
 
 Every recall passes `max_tokens` explicitly. The server's documented
 default does not apply when the parameter is omitted, and `budget`
@@ -490,7 +499,9 @@ arrives as a file path you then have to pay to read - and usually skip.
 preference, when they correct one (retain the correction and say what it
 replaces - there is no update or delete tool), or when something lasting
 happens during the work: a project created, moved or renamed, a server
-or service set up. Retain project facts with the project tag,
+or service set up. When retaining a revised list or state, say what it
+supersedes, e.g. "five follow-ups; replaces the earlier list of three
+from <date>". Retain project facts with the project tag,
 selectively: decisions and their reasons, project context that cannot
 be derived from the code or git history, where the project's things
 live (repo, remote, server, deploy target), status changes. The tag's
