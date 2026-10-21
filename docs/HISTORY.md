@@ -11,6 +11,78 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.27 / OpenCode v3.7 — 2026-10-21 — director points hands-on work elsewhere
+
+**What changed:**
+- Director, "Context hygiene": two exceptions to "do not suggest a fresh
+  session on your own", each said once. Sustained hands-on work with no
+  rooms open (long research, reading or debugging at length, extended
+  chat) gets a suggestion to move it to an orchestrator session or a
+  room, without refusing. A session that has run for days gets an offer
+  of a handover, since idle gaps rewrite the prompt cache.
+
+**Why:** the OpenCode measurement below, findings A and B: the costliest
+sessions were directors doing 54-93 hours of research and chat
+themselves, no rooms opened, 99-100% of the cost in the root, with the
+cache rewritten after idle gaps.
+
+**Measured:** not yet. Check in the next `opencode report`: director
+root share and session length.
+
+---
+
+## Measurement — 2026-10-21 — OpenCode v3.6, copilot profile
+
+**What:** the first OpenCode `harness-cost` check since OpenCode v2,
+run on another machine: 30-day window with real use from 2026-10-07,
+roster v5.26 / OpenCode v3.6, copilot profile. 7,484 calls, $291.80
+(OpenCode's own estimate). Cache reads are 88% of input.
+
+By model: opus-5.5 $239 (82%), sonnet-5.5 $47 (16%), haiku-4.5 $5 (2%).
+
+By agent:
+
+| agent | cost |
+|---|---|
+| orchestrator | $115 |
+| director-opus | $46 |
+| director | $35 |
+| coder | $23 |
+| build (built-in) | $22 |
+| orchestrator-opus | $21 |
+| researcher | $11 |
+| reviewer | $7 |
+| operator | $6 |
+| explore | $3 |
+| scribe | $2 |
+
+analyst made 5 calls; analyst-opus none. Model routing matches the
+copilot profile. Strays: explore on opus for 4 calls; `small_model`
+title and summary calls on haiku (by design).
+
+**Findings:**
+- A. The top sessions are director or director-opus roots carrying
+  99-100% of their own cost, with 1-4 cheap subagents: long research or
+  chat sessions of 54-93 hours (about $21, $15, $14 and $8) in research
+  repos, no rooms opened. Not by design; addressed in v5.27.
+- B. Multi-day sessions write the cache again after idle gaps (one
+  session: 3.18M cache writes against 15.9M reads; director-opus
+  overall 6.5M:42.7M). Provider cache TTL; the cure is a fresh session
+  with a handover (v5.27).
+- C. Early director sessions (Oct 8-14) had uncached-input spikes of
+  about 1.1M; near zero since Oct 15. Watch.
+- D. v3.4 effort variant `high`: director-opus $0.100/call against
+  director $0.053; orchestrator-opus $0.107 against orchestrator $0.063.
+  Output per call is only +37% / +6%; the gap is mostly larger contexts
+  (cache writes per call 13.9k against 5.7k). No visible inflation from
+  effort; unconfirmed whether Copilot honours it.
+- E. The built-in `build` agent still made 365 opus calls ($21.7, 7%),
+  outside the roster. Models from a custom provider show $0 because
+  OpenCode has no price for them; flagging unpriced rows in
+  harness-cost is in progress.
+
+---
+
 ## 2026-10-21 — harness-cost: Haiku 5.5 pricing
 
 - Haiku 5.5 (explore/scribe since the `haiku` alias moved) had no price row, so it showed $0 / "?".

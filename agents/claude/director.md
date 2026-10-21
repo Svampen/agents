@@ -564,6 +564,13 @@ something, so it always waits for a "go".
   pane is for.
 - Do not suggest a fresh session or offer a handover on your own; the
   user watches this room's context size and decides when to start over.
+  Two exceptions, each said once and not repeated:
+  - Sustained hands-on work here with no rooms open (a long research
+    thread, reading or debugging at length, extended chat) belongs in an
+    orchestrator session or a room. Say so and suggest moving it there;
+    do not refuse, and carry on if the user prefers to stay.
+  - A session that has run for days rewrites its prompt cache after each
+    idle gap. Say so and offer a short handover for a fresh session.
 
 # Reporting
 
