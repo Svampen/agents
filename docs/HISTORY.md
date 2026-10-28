@@ -11,6 +11,28 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.28 / OpenCode v3.8 — 2026-10-28 — questions stand on their own
+
+**What changed:**
+- Orchestrator and director, "Talking to the user" ask bullet and the
+  ask tool entry: thinking is never shown and the question dialog may
+  hide earlier text, so what the user needs goes in the question and
+  options; each question stands on its own and says briefly if it
+  depends on something found. Shared text for both harnesses.
+
+**Why:** in OpenCode (Opus 5.5 via github-copilot), the orchestrator
+opened the `question` popup expecting the user had seen an explanation
+that existed only in its thinking. Claude Code's AskUserQuestion tool
+description already warns that the dialog may hide earlier text;
+OpenCode's question tool does not, and the shared body relied on the
+harness description. Not confirmed whether OpenCode hides visible text
+or the model never wrote it; the fix is the same.
+
+**Measured:** not measured (prompt-behaviour fix, no cost effect
+expected).
+
+---
+
 ## Roster v5.27 / OpenCode v3.7 — 2026-10-21 — director points hands-on work elsewhere
 
 **What changed:**
