@@ -36,6 +36,7 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
       .claude-plugin/  # local marketplace "agents-roster"; install.* adds it
       roster/          # Claude Code mod (in-process hooks): recall max_tokens default,
                        #   spawn-rule checks, delegation note. Advisory; agent-guard stays the hard guard
+      opencode/        # OpenCode plugin: question guard, installed into ~/.config/opencode/plugins
     tools/harness-cost/  # Rust CLI: period usage reports + per-run post-mortems
                          #   for Claude Code and opencode, built on skein-harness
     tools/agentgen/      # Rust CLI: agents/src -> agents/claude + agents/opencode
@@ -101,6 +102,7 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
     claude plugin test plugins/roster                     # its tests
     cargo test -p harness-cost
     cargo test -p agent-guard
+    node --test plugins/opencode/                         # the OpenCode question guard
     ./install.ps1  (or ./install.sh)                      # after changing agent-guard: rebuilds the binary
 
 The Gitea remote is the only remote; push to `main` after the checks pass.

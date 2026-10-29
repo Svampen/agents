@@ -3,7 +3,9 @@
 # agents/claude/bin, where the agents' PreToolUse hooks call it as
 # ~/.claude/agents/bin/agent-guard. Re-running is safe. An existing real
 # directory is moved aside to agents.bak-<timestamp>, never deleted.
-# Also links ~/.config/opencode/agents -> agents/opencode/agents, same way.
+# Also links ~/.config/opencode/agents -> agents/opencode/agents, same way, and
+# puts the single file ~/.config/opencode/plugins/question-guard.js in place
+# (symbolic link; if that needs privileges, a copy; re-run to refresh the copy).
 $ErrorActionPreference = "Stop"
 
 $repo = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -39,6 +41,38 @@ function Link-Dir($link, $target) {
 
 Link-Dir $link $target
 Link-Dir (Join-Path $HOME ".config\opencode\agents") (Join-Path $repo "agents\opencode\agents")
+
+function Link-File($link, $target) {
+    $parent = Split-Path -Parent $link
+    if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+    # Get-Item, not Test-Path: Test-Path is false for a dangling symlink.
+    $item = Get-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue
+    if ($item) {
+        if ($item.LinkType -eq "SymbolicLink" -and @($item.Target) -contains $target) {
+            Write-Host "already linked: $link -> $target"
+            return
+        }
+        if ($item.LinkType -eq "SymbolicLink") {
+            Write-Host "replacing link $link (was -> $($item.Target))"
+            $item.Delete()
+        } elseif ((Get-FileHash $link).Hash -eq (Get-FileHash $target).Hash) {
+            Write-Host "already installed (copy): $link"
+            return
+        } else {
+            $bak = "$link.bak-" + (Get-Date -Format "yyyyMMdd-HHmmss")
+            Write-Host "moving existing file aside: $link -> $bak"
+            Move-Item $link $bak
+        }
+    }
+    try {
+        New-Item -ItemType SymbolicLink -Path $link -Target $target -ErrorAction Stop | Out-Null
+        Write-Host "linked: $link -> $target"
+    } catch {
+        Copy-Item $target $link -Force   # no symlink privilege (Developer Mode/admin): copy instead
+        Write-Host "copied (symlink not permitted): $target -> $link"
+    }
+}
+Link-File (Join-Path $HOME ".config\opencode\plugins\question-guard.js") (Join-Path $repo "plugins\opencode\question-guard.js")
 
 # agent-guard: without it the hooks fail to start and guard nothing.
 if (Get-Command cargo -ErrorAction SilentlyContinue) {

@@ -44,6 +44,7 @@ const OC_ENV_SH: &str = include_str!("../../../env/opencode-env.sh");
 const OC_LAUNCHER_PS1: &str = include_str!("../bundle/opencode/oc.ps1");
 const OC_LAUNCHER_CMD: &str = include_str!("../bundle/opencode/oc.cmd");
 const OC_ENV_PS1: &str = include_str!("../../../env/opencode-env.ps1");
+const OC_QUESTION_GUARD_JS: &str = include_str!("../../../plugins/opencode/question-guard.js");
 const OC_INSTALL_PS1: &str = include_str!("../bundle/opencode/install.ps1");
 // Settings merged into the user's global opencode.json by the installer.
 const OC_GLOBAL_JSON: &str = include_str!("../../../agents/src/opencode/global.json");
@@ -714,13 +715,15 @@ fn build_opencode_zip(
         .unix_permissions(0o644);
     let exec_opts = file_opts.unix_permissions(0o755);
 
-    for d in ["", "agents/", "bin/"] {
+    for d in ["", "agents/", "bin/", "plugins/"] {
         zip.add_directory(format!("opencode-agents/{d}"), dir_opts)?;
     }
     for (name, text) in &agents {
         zip.start_file(format!("opencode-agents/agents/{name}.md"), file_opts)?;
         zip.write_all(text.as_bytes())?;
     }
+    zip.start_file("opencode-agents/plugins/question-guard.js", file_opts)?;
+    zip.write_all(OC_QUESTION_GUARD_JS.as_bytes())?;
     zip.start_file("opencode-agents/bin/oc", exec_opts)?;
     zip.write_all(OC_LAUNCHER.as_bytes())?;
     zip.start_file("opencode-agents/bin/opencode-env.sh", file_opts)?;

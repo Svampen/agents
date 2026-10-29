@@ -11,6 +11,43 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.29 / OpenCode v3.9 — 2026-10-29 — question guard plugin
+
+**What changed:**
+- New OpenCode plugin `plugins/opencode/question-guard.js`, installed
+  globally into `~/.config/opencode/plugins/` by `install.*` and the
+  `bundle-opencode` installers. Its `tool.execute.before` hook rejects a
+  `question` call when the assistant message making it has no non-blank
+  text part. The error says thinking isn't shown: write the explanation
+  as a message, then ask again with self-contained question text. After 2
+  consecutive blocks per session the call goes through; errors fail open.
+  Tested with `node --test plugins/opencode/`.
+
+**Why:** the v5.28 prompt rule (thinking never shown, questions stand on
+their own) did not stop it. The first director-opus session on v5.28
+(2026-10-29) asked two context-free questions; the user answered "what
+are they about" and "you didn't explain anything". v5.28's stated cause
+("the dialog may hide text") was wrong; its rule stands.
+- opencode.db: since 2026-10-22, 0 of 142 Claude-on-Copilot assistant
+  messages with a tool call and 2+ reasoning parts had a text part (317
+  such Opus 5.5 messages since 2026-09-01, 1 with text). Messages without
+  a tool call kept text 631/634. Only Opus 5.5, never Sonnet 5.5.
+- A raw replay of Copilot's chat/completions stream (5 runs) returned
+  text in `delta.content`, so Copilot does not relabel text. The failing
+  reasoning parts are paraphrases (summarized thinking): the model drafts
+  the message in a second thinking block and never emits it.
+- Live probe on OpenCode 1.19.0: the hook sees the same-step text part and
+  a thrown error reaches the model verbatim. A vague error made the model
+  fabricate the result instead of retrying, hence the explicit wording.
+- "Show thinking" (/thinking) is display-only and does not help; OpenCode
+  v2.2.1 has the same Copilot mapping, so upgrading does not help either.
+
+**Measured:** not measured yet. Check: count of `question` messages
+without a text part after the change (expect ~0, or at most the
+cap-released ones), and how often the guard blocked.
+
+---
+
 ## Roster v5.28 / OpenCode v3.8 — 2026-10-28 — questions stand on their own
 
 **What changed:**
