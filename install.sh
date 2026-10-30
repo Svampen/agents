@@ -4,8 +4,7 @@
 # call it as ~/.claude/agents/bin/agent-guard. Re-running is safe.
 # An existing real directory is moved aside to agents.bak-<timestamp>.
 # Also links ~/.config/opencode/agents -> agents/opencode/agents, same way, and
-# links the single file ~/.config/opencode/plugins/question-guard.js ->
-# plugins/opencode/question-guard.js (the plugins dir itself is left alone).
+# removes a question-guard.js plugin link left by an earlier version (v5.30).
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -34,25 +33,11 @@ link_dir() { # link_dir <link> <target>
 link_dir "$link" "$target"
 link_dir "$HOME/.config/opencode/agents" "$repo/agents/opencode/agents"
 
-link_file() { # link_file <link> <target>: like link_dir, for one file in a shared dir
-    local link="$1" target="$2" bak
-    mkdir -p "$(dirname "$link")"
-    if [ -L "$link" ] && [ "$(readlink "$link")" = "$target" ]; then
-        echo "already linked: $link -> $target"
-        return
-    fi
-    if [ -L "$link" ]; then
-        echo "replacing link $link (was -> $(readlink "$link"))"
-        rm "$link"
-    elif [ -e "$link" ]; then
-        bak="$link.bak-$(date +%Y%m%d-%H%M%S)"
-        echo "moving existing file aside: $link -> $bak"
-        mv "$link" "$bak"
-    fi
-    ln -s "$target" "$link"
-    echo "linked: $link -> $target"
-}
-link_file "$HOME/.config/opencode/plugins/question-guard.js" "$repo/plugins/opencode/question-guard.js"
+old_plugin="$HOME/.config/opencode/plugins/question-guard.js"
+if [ -L "$old_plugin" ] && [ "$(readlink "$old_plugin")" = "$repo/plugins/opencode/question-guard.js" ]; then
+    rm "$old_plugin"
+    echo "removed old question-guard plugin link: $old_plugin"
+fi
 
 # agent-guard: without it the hooks fail to start and guard nothing.
 if command -v cargo >/dev/null 2>&1; then

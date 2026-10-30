@@ -119,16 +119,10 @@ first.
   `OPENCODE_ENABLE_EXA=1` is set; `oc.sh` / `oc.ps1` export it (in Skein,
   use its extra environment setting).
 - Plugins (https://opencode.ai/docs/plugins/) with a `tool.execute.before`
-  hook can block a tool call. We use one: `plugins/opencode/question-guard.js`,
-  installed globally into `~/.config/opencode/plugins/` by `install.*` and
-  the `bundle-opencode` installers. It rejects a `question` call when the
-  assistant message making it has no non-blank text part; the error tells
-  the model its thinking isn't shown, so it should write the explanation
-  as a message and ask again with self-contained text. After 2 consecutive
-  blocks per session it lets the call through, and it fails open on
-  errors. Tests: `node --test plugins/opencode/`. Behaviour confirmed on
-  OpenCode 1.19.0 (2026-10-29): the hook sees the same-step text part and
-  a thrown error reaches the model verbatim.
+  hook can block a tool call. We had one, a `question` guard, and removed it
+  in v5.30: on Opus 5.5 via github-copilot, text written in the same step as
+  the tool call is often stored as a reasoning part, so the retry it demanded
+  was blocked again and the model fell back to prose questions.
 - Built-in agents: primary `build` (default) and `plan`; subagents
   `general`, `explore`, `scout`; hidden `compaction`, `title`,
   `summary`. Our `explore` shadows the built-in one by name on purpose

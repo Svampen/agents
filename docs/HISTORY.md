@@ -11,6 +11,35 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.30 / OpenCode v3.10 — 2026-10-30 — question guard removed
+
+**What changed:**
+- Removed the OpenCode question guard (`plugins/opencode/`, added in
+  v5.29): the plugin and its tests, the `install.*` and `bundle-opencode`
+  installer steps and the bundle zip entry. The installers now delete a
+  previously installed `question-guard.js` (this repo's link in
+  `install.*`, the copy in the bundle installers). The v5.28 prompt rule
+  (thinking never shown, questions stand on their own) stays.
+
+**Why:** on Opus 5.5 via github-copilot, text written in the same step as
+a tool call is often stored as a reasoning part, so the retry the guard
+asked for was blocked again. The model concluded the tool was broken and
+fell back to plain-prose questions that end the turn. Its reasoning after
+a block: "The question tool seems to need visible text already present
+before it's invoked, and my text in this same message doesn't count.
+Since the tool won't work as I hoped, I'll just fall back to ending with
+a short prose question."
+- opencode.db, 2026-10-29 15:20 to 2026-10-30, all Opus 5.5 (8 sessions,
+  352 messages): 24 `question` calls, 11 blocked. Of the 11 follow-ups,
+  9 retried `question` (3 blocked again, 6 passed), 1 ended the turn with
+  prose and 1 called other tools.
+- Questions without context may come back.
+
+**Measured:** this is the v5.29 check. For v5.30 watch the share of
+`question` calls with no text part, and prose questions ending turns.
+
+---
+
 ## Roster v5.29 / OpenCode v3.9 — 2026-10-29 — question guard plugin
 
 **What changed:**

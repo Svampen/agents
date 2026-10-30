@@ -13,9 +13,8 @@
 #    values winning, after a backup (opencode.json.bak.<UTC timestamp>); skipped
 #    with --no-global-config, and never done to an opencode.jsonc. A symlinked
 #    opencode.json is written through, so the link survives.
-#  - plugins/question-guard.js is copied to ${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins
-#    (global, since Skein rooms override OPENCODE_CONFIG); a different existing
-#    file is backed up first, and uninstall removes it only if unmodified.
+#  - a question-guard.js plugin left in ${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins
+#    by an earlier bundle install is removed (the plugin was dropped in v5.30).
 # `./install.sh --uninstall` removes only manifest-tracked, unmodified agent
 # files plus the launcher and its symlink.
 # Bash 3.2 / BSD-tool compatible.
@@ -198,13 +197,6 @@ if [ "$mode" = "uninstall" ]; then
         echo "no agent manifest found at $manifest; no agent files to remove"
     fi
 
-    pf="$pdir/question-guard.js"
-    if [ -f "$pf" ] && [ -f "$here/plugins/question-guard.js" ] && cmp -s "$pf" "$here/plugins/question-guard.js"; then
-        rm -f "$pf"
-        echo "removed: $pf"
-    elif [ -e "$pf" ]; then
-        echo "kept (edited since install): $pf"
-    fi
     if is_ours; then
         rm "$link"
         echo "removed $link"
@@ -457,22 +449,12 @@ else
     echo "global config: skipped (--no-global-config)"
 fi
 
-if [ -f "$here/plugins/question-guard.js" ]; then
-    mkdir -p "$pdir"
-    pf="$pdir/question-guard.js"
-    if [ -f "$pf" ] && cmp -s "$pf" "$here/plugins/question-guard.js"; then
-        echo "plugin already up to date ($pf)"
-    else
-        if [ -e "$pf" ] || [ -L "$pf" ]; then
-            pbak="$(unique_bak "$pf")"
-            mv "$pf" "$pbak"
-            echo "backed up existing question-guard.js to $(basename "$pbak")"
-        fi
-        cp "$here/plugins/question-guard.js" "$pf"
-        echo "installed plugin: $pf"
-    fi
-else
-    echo "warning: plugins/question-guard.js missing from the bundle; plugin not installed" >&2
+pf="$pdir/question-guard.js"
+if { [ -f "$pf" ] && [ ! -L "$pf" ] && grep -q 'export const QuestionGuard' "$pf"; } || { [ -L "$pf" ] && [ ! -e "$pf" ]; }; then
+    rm -f "$pf"
+    echo "removed old question-guard plugin: $pf"
+elif [ -e "$pf" ] || [ -L "$pf" ]; then
+    echo "kept (not ours): $pf"
 fi
 
 echo "installed $installed agent(s), backed up $backed_up, removed $removed ($target)"

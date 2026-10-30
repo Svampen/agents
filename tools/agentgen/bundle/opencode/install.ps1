@@ -12,9 +12,8 @@
 #    after a backup (opencode.json.bak.<UTC timestamp>); skipped with
 #    -NoGlobalConfig, never done to an opencode.jsonc or to a file that is not
 #    plain JSON.
-#  - plugins\question-guard.js is copied to <home>\.config\opencode\plugins (global,
-#    since Skein rooms override OPENCODE_CONFIG); a different existing file is
-#    backed up first, and uninstall removes it only if unmodified.
+#  - a question-guard.js plugin left in <home>\.config\opencode\plugins by an
+#    earlier bundle install is removed (the plugin was dropped in v5.30).
 # `.\install.ps1 -Uninstall` removes only manifest-tracked, unmodified agent
 # files plus the launcher directory.
 # -HomeDir overrides $HOME (every path derives from it; for testing).
@@ -45,7 +44,6 @@ $target = Join-Path $configDir 'agents'
 $manifest = Join-Path $target '.opencode-agents-manifest'
 $pluginDir = Join-Path $configDir 'plugins'
 $pluginFile = Join-Path $pluginDir 'question-guard.js'
-$pluginSrc = Join-Path $here 'plugins\question-guard.js'
 if ($PSBoundParameters.ContainsKey('HomeDir')) {
     $localAppData = Join-Path $HomeDir 'AppData\Local'
 } elseif ($env:LOCALAPPDATA) {
@@ -168,14 +166,6 @@ if ($Uninstall) {
         Write-Host "no agent manifest found at $manifest; no agent files to remove"
     }
 
-    if (Test-Path -LiteralPath $pluginFile -PathType Leaf) {
-        if (Test-SameBytes $pluginFile $pluginSrc) {
-            Remove-Item -LiteralPath $pluginFile -Force
-            Write-Host "removed: $pluginFile"
-        } else {
-            Write-Host "kept (edited since install): $pluginFile"
-        }
-    }
     if (Test-Path -LiteralPath $dest) {
         if (Test-Path -LiteralPath (Join-Path $dest $marker) -PathType Leaf) {
             Remove-Item -LiteralPath $dest -Recurse -Force
@@ -427,21 +417,14 @@ if (-not $NoGlobalConfig) {
     Write-Host 'global config: skipped (-NoGlobalConfig)'
 }
 
-if (Test-Path -LiteralPath $pluginSrc -PathType Leaf) {
-    New-Item -ItemType Directory -Force -Path $pluginDir | Out-Null
-    if (Test-SameBytes $pluginFile $pluginSrc) {
-        Write-Host "plugin already up to date ($pluginFile)"
+if (Test-Exists $pluginFile) {
+    $pluginItem = Get-Item -LiteralPath $pluginFile -Force
+    if (-not $pluginItem.PSIsContainer -and (Select-String -LiteralPath $pluginFile -SimpleMatch 'export const QuestionGuard' -Quiet)) {
+        Remove-Item -LiteralPath $pluginFile -Force
+        Write-Host "removed old question-guard plugin: $pluginFile"
     } else {
-        if (Test-Exists $pluginFile) {
-            $pbak = Get-UniqueBak $pluginFile
-            Move-Item -LiteralPath $pluginFile -Destination $pbak
-            Write-Host "backed up existing question-guard.js to $(Split-Path -Leaf $pbak)"
-        }
-        Copy-Item -LiteralPath $pluginSrc -Destination $pluginFile -Force
-        Write-Host "installed plugin: $pluginFile"
+        Write-Host "kept (not ours): $pluginFile"
     }
-} else {
-    [Console]::Error.WriteLine('warning: plugins\question-guard.js is missing from the bundle; plugin not installed')
 }
 
 Write-Host "installed $installed agent(s), backed up $backedUp, removed $removed ($target)"
