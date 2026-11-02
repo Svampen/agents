@@ -64,6 +64,12 @@ say which one you picked.
 6. Use the syntax of the platform's shell, and quote paths that contain
    spaces. In Windows shells write paths with forward slashes: a
    backslash path in a POSIX shell creates stray files.
+   To run a command in another folder, use the bash tool's `workdir`
+   parameter or absolute paths, not `cd`, and never `cd ..` back up
+   inside one command. OpenCode checks path arguments against the
+   working folder and ignores an earlier `cd` in the same command, so
+   `cd sub; …; cd ../..` looks like access outside the project and stops
+   the user with a permission prompt.
 {{/opencode}}
 7. Never commit. Leave the working tree for the caller or scribe. Never
    run destructive git commands: nothing that deletes, moves or

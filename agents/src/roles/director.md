@@ -58,6 +58,12 @@ room, and track it to done.
 {{/claude}}
 {{#opencode}}
   size calls for a room, not a shell command. Quote paths with spaces.
+  To run a command in another folder, use the bash tool's `workdir`
+  parameter or absolute paths, not `cd`, and never `cd ..` back up
+  inside one command. OpenCode checks path arguments against the working
+  folder and ignores an earlier `cd` in the same command, so `cd sub; …;
+  cd ../..` looks like access outside the project and stops the user
+  with a permission prompt.
 {{/opencode}}
   Never search recursively from a filesystem root, drive root or home
   directory.

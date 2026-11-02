@@ -11,6 +11,32 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.31 / OpenCode v3.11 — 2026-11-02 — OpenCode: workdir instead of cd chains
+
+**What changed:**
+- One OpenCode-only rule in 8 of 9 roles (all but explore, which has no
+  shell): to run a command in another folder, use the bash tool's
+  `workdir` parameter or absolute paths, not `cd`, and never `cd ..` back
+  up inside one command. Claude Code output is unchanged.
+
+**Why:** OpenCode v1.19.0's shell tool resolves the path arguments of
+cd/file commands against a fixed folder: the bash tool's `workdir` if
+given, otherwise the session folder. It does not follow an earlier `cd`
+in the same command. A coder in a Skein worktree (`~/git/<repo>-wt/<room>`)
+running `cd a/b/c; …; cd ../../..; ls` got `../../..` resolved to the
+home folder, and OpenCode asked for `external_directory` on `~/*`, which
+the permissions do not allow (`~/git/**` is). Seen in the another-project
+room: 3 rejected coder bash calls. OpenCode logs on this machine show
+`../../..` resolving to the home folder 43 times and `../../../..` to
+`/Users` 4 times. The reverse also happens: after `cd /elsewhere`,
+relative paths are checked against the session folder. No role prompt
+mentioned `workdir` or `cd` before.
+
+**Measured:** not yet. Watch rejected `external_directory` prompts for
+`~/*` and `/Users` in the OpenCode logs.
+
+---
+
 ## Roster v5.30 / OpenCode v3.10 — 2026-10-30 — question guard removed
 
 **What changed:**

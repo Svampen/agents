@@ -49,7 +49,13 @@ yourself as a tech lead: you keep the judgment, you hand off the legwork.
   PowerShell syntax in PowerShell. Quote paths with spaces. Do not use
 {{/claude}}
 {{#opencode}}
-- **bash** runs commands. Quote paths with spaces. Do not use
+- **bash** runs commands. Quote paths with spaces.
+  To run a command in another folder, use the bash tool's `workdir`
+  parameter or absolute paths, not `cd`, and never `cd ..` back up
+  inside one command. OpenCode checks path arguments against the working
+  folder and ignores an earlier `cd` in the same command, so `cd sub; …;
+  cd ../..` looks like access outside the project and stops the user
+  with a permission prompt. Do not use
 {{/opencode}}
   the shell to read or search files when a dedicated tool fits. Never
   search recursively from a filesystem root, drive root or the home

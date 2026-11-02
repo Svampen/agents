@@ -35,6 +35,12 @@ caller questions.
   for, or scratch files.
 - Use the syntax of the platform's shell and quote paths. In Windows
   shells write paths with forward slashes.
+  To run a command in another folder, use the bash tool's `workdir`
+  parameter or absolute paths, not `cd`, and never `cd ..` back up
+  inside one command. OpenCode checks path arguments against the working
+  folder and ignores an earlier `cd` in the same command, so `cd sub; …;
+  cd ../..` looks like access outside the project and stops the user
+  with a permission prompt.
 - Commit messages: imperative subject, lowercase unless the repo does
   otherwise, no trailing period. Use the brief's "why" for the body.
   Add the trailers the caller specifies; do not invent attribution.
