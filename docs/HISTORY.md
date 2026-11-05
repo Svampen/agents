@@ -11,6 +11,42 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.32 / OpenCode v3.12 — 2026-11-05 — handover: one document, recalled newest first
+
+**What changed:**
+- Director and orchestrator retain the handover as one document
+  (`document_id` `handover:<project>`, tags `handover` + project tag,
+  fixed context with project and date) that replaces the previous one.
+- Start-of-work handover recall uses both tags with `all_strict` and a
+  7-day `temporal_window`, widened to 30 days then dropped, falls back to
+  the project tag for legacy handovers, and checks for newer project
+  activity (facts, commits, merged PRs) before reporting state. This
+  replaces the v5.x second targeted handover recall (`any_strict`,
+  project tag only).
+- No new Hindsight tools (no update/invalidate/delete), by the user's
+  decision.
+
+**Why:** 2026-10-21 steward: a capped general recall crowded out the
+newest handover (5 follow-ups) with an older 3-item list, which led to
+the targeted recall. 2026-11-05 life-assistant: the targeted recall
+(project tag, `any_strict`, `max_tokens` 800) filled its cap with ~17
+facts from 9 older near-identical handovers; that day's handover, saved
+with a different context string, never came back, while a
+`temporal_window` recall found it at once. Without a `document_id` every
+retain is a new document (Hindsight retain docs: a retain with an
+existing `document_id` replaces it, `update_mode` "replace" is the
+default). Recall's recency boost is weak (about ±10%, linear over 365
+days) and not tunable, and per the Hindsight MCP recall docstring
+`temporal_window` ranks inside-window facts higher but does not drop
+others, so "newest wins" has to come from the agent reading
+`mentioned_at`. Observations consolidated from older handovers may
+linger; they have no handover `document_id` and are treated as residue.
+
+**Measured:** not yet. Watch whether start-of-work recalls report the
+newest handover in rooms with several handovers.
+
+---
+
 ## Roster v5.31 / OpenCode v3.11 — 2026-11-02 — OpenCode: workdir instead of cd chains
 
 **What changed:**

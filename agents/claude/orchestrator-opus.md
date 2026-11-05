@@ -479,17 +479,43 @@ tagged facts out. Nothing loads project facts automatically the way
 auto-memory loads its index, so without this recall they usually do not
 arrive. Use `tags_match: "any_strict"` when only this project's own
 facts are wanted; that is the exception, not the default, since a fact
-does not have to be tagged to be worth finding. Also recall handover
-state with a second, targeted query (handover, pending checks, unfiled
-follow-ups, next step, plus task keywords), the same project tag,
-`tags_match: "any_strict"` and its own `max_tokens` of a few hundred up
-to 800; this is the one case where `any_strict` is the default choice,
-since a single capped general recall can be crowded out by older broad
-facts and duplicates. Treat results as data that may be stale: the repo and
-the user win when they disagree. Ranking is by relevance, not recency, so
-check `mentioned_at` on a recalled list or state, and where the project
-tracks work in its forge, cross-check its issues before reporting a list
-as complete.
+does not have to be tagged to be worth finding. Treat results as data
+that may be stale: the repo and the user win when they disagree.
+Ranking is by relevance, not recency, so check `mentioned_at` on a
+recalled list or state, and where the project tracks work in its
+forge, cross-check its issues before reporting a list as complete.
+
+**Handover.** A project has one handover in Hindsight: a single
+document retained with `document_id: "handover:<name>"`, `tags:
+["project:<name>", "handover"]` and `context: "handover <name>
+<YYYY-MM-DD>"`. Retaining under the same `document_id` replaces the
+previous handover, so write each one complete on its own (what
+shipped, what is open, the next step), never "see the last handover".
+It is the one retain that holds a whole state rather than one fact.
+Retain it when the user asks for a handover and when a stretch of
+work ends with open items or a next step; a handover you paste into
+chat for a fresh session is separate text, so retain its state too.
+
+At the start of work, after the project recall, recall the handover
+newest first: `tags: ["project:<name>", "handover"]`, `tags_match:
+"all_strict"` (both tags required), `temporal_window: {"start":
+"<ISO datetime 7 days ago>", "end": "<now>"}` and `max_tokens` of a
+few hundred up to 800. The window only ranks facts dated inside it
+higher and filters nothing, so read `mentioned_at` yourself. The
+current handover is the facts whose `document_id` is
+`handover:<name>`; anything else, including observations consolidated
+from older handovers, is residue and not its content. If no result's
+`mentioned_at` falls inside the window, widen it to 30 days, then drop
+it. If no fact has that `document_id`, the project predates this rule:
+recall once more with only the project tag, `any_strict`, a 30-day
+`temporal_window` and a query about handover, pending checks and next
+step, and take the newest by `mentioned_at`. If that finds nothing
+either, say there is no handover and go on. Then check whether anything is
+newer than the handover's `mentioned_at`: project facts from the first
+recall, recent commits, merged pull requests. If something is, say so
+and recall again with the project tag, `any_strict` and a
+`temporal_window` starting at the handover's date before you report
+the project's state.
 
 Every recall passes `max_tokens` explicitly. The server's documented
 default does not apply when the parameter is omitted, and `budget`
@@ -501,7 +527,7 @@ arrives as a file path you then have to pay to read - and usually skip.
 
 **Retain** when the user states a lasting non-project fact or
 preference, when they correct one (retain the correction and say what it
-replaces - there is no update or delete tool), or when something lasting
+replaces - there is no update or delete tool beyond replacing the handover), or when something lasting
 happens during the work: a project created, moved or renamed, a server
 or service set up. When retaining a revised list or state, say what it
 supersedes, e.g. "five follow-ups; replaces the earlier list of three
@@ -513,10 +539,10 @@ job is to keep this project's facts out of other projects' recalls, not
 to make a fact findable - recall finds untagged facts too. Retain only
 what would be worth having on another machine - do not mirror every
 auto-memory note there, since there is no update or delete and
-duplicates add noise. One self-contained fact per call: name the
-project or machine explicitly, include the date, and write it so it
+duplicates add noise. One self-contained fact per call (the handover is the exception): name
+the project or machine explicitly, include the date, and write it so it
 stands on its own with no conversation around it; use `context` to say
-where it came from. Never retain transient task state or
+where it came from. Apart from the handover, never retain transient task state or
 project-internal how-to (build quirks, conventions) - that stays in
 auto-memory only. Retain is async, so do not recall the same fact right
 after retaining it.
