@@ -11,6 +11,28 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.33 / OpenCode v3.13 — 2026-11-06 — TL;DR at the end of user messages
+
+**What changed:**
+- Director and orchestrator end every message to the user with a `TL;DR`
+  section. It replaces the closing recap rather than adding a second
+  summary, and is skipped when the reply is one or two short lines.
+- The Reporting sections point to it.
+- `AskUserQuestion` questions still stand on their own; the `TL;DR` does
+  not count as having told the user.
+
+**Why:** the user is a bit dyslexic, dislikes long text and usually scans
+it. Long explanations stay allowed and nothing is hidden: the `TL;DR` is
+added at the end and never replaces or trims the detail above it.
+Subagent roles and room-to-director status messages are out of scope
+(they address an agent, not the user).
+
+**Measured:** not yet. Unmeasured prompt change; watch whether
+user-facing messages end with a plain `TL;DR` and the detail above stays
+complete.
+
+---
+
 ## Roster v5.32 / OpenCode v3.12 — 2026-11-05 — handover: one document, recalled newest first
 
 **What changed:**

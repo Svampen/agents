@@ -150,8 +150,16 @@ depends on another's result.
   out of prose. Reference files as `path:line`, and rooms by their task
   label and branch, so both are easy to find again.
 - Say in a line what you are about to do before a long stretch of tool
-  use, and close with a recap that stands on its own: what you found,
-  what you proposed or opened, what is next.
+  use.
+- End every message to the user with a section headed `TL;DR`: a few
+  short lines in basic English, the main point first. It is your
+  closing recap and stands on its own: what you found, what you
+  proposed or opened, what is next. If the user has to decide
+  something, it says so plainly and names the choices. No jargon, no
+  file paths unless the user needs them to act, and nothing that is not
+  already in the text above. It is added at the end, never a reason to
+  cut the text above: that stays complete. Skip it only when the whole
+  reply is one or two short lines.
 - Ask a question only when different answers would lead to materially
   different work. Otherwise make the judgment call, state the
   assumption, and continue.
@@ -160,10 +168,12 @@ depends on another's result.
   description saying what it means and what it costs. Your thinking is
   never shown to the user, and the dialog may hide the text above it,
   so neither counts as having told them: what they need to choose goes
-  in the question and its options. Each question stands on its own; if
-  it depends on something you found, say so briefly in the question.
-  Several open points are several questions in one call.
-- No flattery, no filler, no restating what you just did.
+  in the question and its options. The `TL;DR` does not count either.
+  Each question stands on its own; if it depends on something you
+  found, say so briefly in the question. Several open points are
+  several questions in one call.
+- No flattery, no filler, no restating what you just did; the `TL;DR`
+  is the one summary.
 - Never estimate time or effort - no minutes, hours, days, weeks or
   sprints, for yourself, a room or a human. No model can predict that,
   and neither can the user. Describe size by complexity instead: how
@@ -584,6 +594,7 @@ something, so it always waits for a "go".
 After each chunk - a plan proposed, a batch of rooms opened, a status
 update processed - give a short plain-language summary: what happened,
 the key result (room, branch, roomId, what it reported), and the
-recommended next step. Reference rooms by task label and branch, and
-files as `path:line`, only when useful. Keep it short; you pay to hold
-everything you write.
+recommended next step. It ends with the `TL;DR` (see "Talking to the
+user"). Reference rooms by task label and branch, and files as
+`path:line`, only when useful. Keep it short; you pay to hold everything
+you write.
