@@ -44,6 +44,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 src="$here/agents"
 target="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/agents"
 manifest="$target/.opencode-agents-manifest"
+skills_src="$here/skills/illustrate"
+skills_target="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/illustrate"
 pdir="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins"
 dest="${XDG_DATA_HOME:-$HOME/.local/share}/opencode-agents"
 bindir="$HOME/.local/bin"
@@ -152,6 +154,51 @@ refuse_symlinked_dest() {
     fi
 }
 
+# The bundled skill (skills/illustrate) lives in a folder of its own, marked
+# so a re-install replaces only what this bundle put there: a folder without
+# the marker is the user's and is moved aside as a backup first. Other
+# skills are never touched.
+skill_marker=".agents-roster-install"
+
+skill_install() {
+    [ -d "$skills_src" ] || return 0
+    if [ -e "$HOME/.claude/skills/illustrate" ]; then
+        echo "skipped skill illustrate: $HOME/.claude/skills/illustrate exists (OpenCode reads ~/.claude/skills too)"
+        return 0
+    fi
+    if [ -L "$skills_target" ]; then
+        echo "kept (is a symlink, not touching): $skills_target" >&2
+        return 0
+    fi
+    if [ -e "$skills_target" ]; then
+        if [ -f "$skills_target/$skill_marker" ]; then
+            rm -rf "$skills_target"
+        else
+            # Back up outside the scanned skills dir: <skills>.bak-<ts>/illustrate
+            local sbak
+            sbak="$(unique_bak "$(dirname "$skills_target")")"
+            mkdir -p "$sbak"
+            mv "$skills_target" "$sbak/illustrate"
+            echo "backed up existing skill folder to $sbak/illustrate"
+        fi
+    fi
+    mkdir -p "$skills_target"
+    cp -R "$skills_src/." "$skills_target/"
+    date -u +"installed %Y-%m-%dT%H:%M:%SZ" > "$skills_target/$skill_marker"
+    echo "installed skill illustrate ($skills_target)"
+}
+
+skill_uninstall() {
+    if [ -L "$skills_target" ]; then
+        echo "kept (is a symlink): $skills_target"
+    elif [ -f "$skills_target/$skill_marker" ]; then
+        rm -rf "$skills_target"
+        echo "removed skill illustrate ($skills_target)"
+    elif [ -e "$skills_target" ]; then
+        echo "kept (not installed by this bundle): $skills_target"
+    fi
+}
+
 if [ -L "$target" ]; then
     echo "error: $target is a symlink to $(readlink "$target")" >&2
     echo "installing here would write into that location; remove the symlink or copy this bundle's agents there manually" >&2
@@ -160,6 +207,7 @@ fi
 refuse_symlinked_dest
 
 if [ "$mode" = "uninstall" ]; then
+    skill_uninstall
     removed=0
     kept=0
     if [ -f "$manifest" ]; then
@@ -457,6 +505,7 @@ elif [ -e "$pf" ] || [ -L "$pf" ]; then
     echo "kept (not ours): $pf"
 fi
 
+skill_install
 echo "installed $installed agent(s), backed up $backed_up, removed $removed ($target)"
 
 case ":$PATH:" in

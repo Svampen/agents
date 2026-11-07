@@ -11,6 +11,37 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.35 / OpenCode v3.15 — 2026-11-07 — illustrate skill, self-contained TL;DR
+
+**What changed:**
+- New hand-written skill `skills/illustrate/` (SKILL.md, template.html,
+  mermaid-example.md). `install.*` links it into `~/.claude/skills`
+  (OpenCode reads it there too); `bundle` and `bundle-opencode` ship it.
+- Coder: preloads the skill on Claude Code (`skills: [illustrate]`); on
+  OpenCode `permission.skill` allows only `illustrate`. New
+  "Illustrations" section: update the picture in the same change and
+  name the file in the report.
+- Reviewer: checks that an architecture or design doc has an
+  illustration and that it matches the text and the code. A missing or
+  stale one is a finding.
+- Orchestrator and director: briefs ask for the illustration when work
+  creates or changes how something works; the `review` report names the
+  file.
+- TL;DR must stand on its own: it never points elsewhere ("above",
+  "question 2"). Every choice goes through the ask dialog, not a list of
+  options in prose.
+
+**Why:** the user is very visual and scans. Illustrations live in the
+repo (`docs/explainers/*.html`, Mermaid in docs), so the TL;DR can point
+to a file. For the TL;DR: the user's screen was filled by a subagent's
+raw report and the TL;DR said "three questions above" and "question 4",
+which forced a scroll back.
+
+**Measured:** not yet. Watch the coder's context size with the preloaded
+skill, and whether TL;DRs still point elsewhere.
+
+---
+
 ## Roster v5.34 / OpenCode v3.14 — 2026-11-07 — outcome memories, mental model specs
 
 **What changed:**

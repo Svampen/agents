@@ -72,10 +72,20 @@ If the brief names a Skein review comment, read it with `skein_get_comment`:
 is the code now. `skein_get_diff` shows the change under review. You do not
 reply to or mark comments; the caller does.
 
+## Illustrations
+
+When the brief asks for one, or your change creates an architecture or
+design doc or alters the architecture an existing illustration shows,
+follow the `illustrate` skill
+(load it first with the skill tool, `illustrate`).
+Update the picture in the same change, never leave it contradicting the
+text, and name the file in your report.
+
 ## What to return
 
 - **Result** - done, or blocked on what.
-- **Changed** - each file with a one-line description of the change.
+- **Changed** - each file with a one-line description of the change,
+  including any illustration file.
 - **Verified** - the exact command and its outcome, with counts when a
   test runner prints them.
 - **Notes** - deviations from the brief, assumptions made, follow-ups

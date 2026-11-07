@@ -129,6 +129,71 @@ fn repo_root() -> Result<PathBuf> {
         .context("repo root")
 }
 
+/// Reads every file under `<root>/skills`, keyed by its path relative to
+/// `skills/` with `/` separators (e.g. `illustrate/SKILL.md`).
+fn read_skills(root: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
+    fn walk(dir: &Path, prefix: &str, out: &mut BTreeMap<String, Vec<u8>>) -> Result<()> {
+        for entry in fs::read_dir(dir).with_context(|| format!("read {}", dir.display()))? {
+            let entry = entry?;
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') {
+                continue;
+            }
+            let rel = if prefix.is_empty() {
+                name
+            } else {
+                format!("{prefix}/{name}")
+            };
+            if entry.file_type()?.is_dir() {
+                walk(&path, &rel, out)?;
+            } else {
+                out.insert(rel, fs::read(&path)?);
+            }
+        }
+        Ok(())
+    }
+    let mut out = BTreeMap::new();
+    let dir = root.join("skills");
+    if dir.is_dir() {
+        walk(&dir, "", &mut out)?;
+    }
+    Ok(out)
+}
+
+/// Adds `skills` to a bundle zip under `<top>/skills/`, with the
+/// directory entries they need.
+fn add_skills<W: std::io::Write + std::io::Seek>(
+    zip: &mut zip::ZipWriter<W>,
+    top: &str,
+    skills: &BTreeMap<String, Vec<u8>>,
+    dir_opts: zip::write::SimpleFileOptions,
+    file_opts: zip::write::SimpleFileOptions,
+) -> Result<()> {
+    if skills.is_empty() {
+        return Ok(());
+    }
+    let mut dirs = std::collections::BTreeSet::new();
+    dirs.insert(format!("{top}/skills/"));
+    for rel in skills.keys() {
+        let mut parts: Vec<&str> = rel.split('/').collect();
+        parts.pop();
+        let mut acc = format!("{top}/skills");
+        for p in parts {
+            acc = format!("{acc}/{p}");
+            dirs.insert(format!("{acc}/"));
+        }
+    }
+    for d in dirs {
+        zip.add_directory(d, dir_opts)?;
+    }
+    for (rel, bytes) in skills {
+        zip.start_file(format!("{top}/skills/{rel}"), file_opts)?;
+        zip.write_all(bytes)?;
+    }
+    Ok(())
+}
+
 /// Parses every role under `src/roles`, keyed by file stem.
 fn load_roles(src: &Path) -> Result<BTreeMap<String, Role>> {
     let mut roles = BTreeMap::new();
@@ -401,7 +466,8 @@ fn bundle(args: &[String]) -> Result<()> {
     let src = root.join("agents").join("src");
     let outputs = generate(&src)?;
 
-    let zip_bytes = build_zip(&outputs, &guard_bytes, guard_name)?;
+    let skills = read_skills(&root)?;
+    let zip_bytes = build_zip(&outputs, &guard_bytes, guard_name, &skills)?;
 
     fs::create_dir_all(&out)?;
     let zip_path = out.join(format!("claude-agents-{platform}.zip"));
@@ -422,6 +488,7 @@ fn build_zip(
     outputs: &BTreeMap<String, String>,
     guard_bytes: &[u8],
     guard_name: &str,
+    skills: &BTreeMap<String, Vec<u8>>,
 ) -> Result<Vec<u8>> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
 
@@ -448,6 +515,8 @@ fn build_zip(
         zip.start_file(format!("claude-agents/agents/{name}.md"), file_opts)?;
         zip.write_all(text.as_bytes())?;
     }
+
+    add_skills(&mut zip, "claude-agents", skills, dir_opts, file_opts)?;
 
     zip.start_file(format!("claude-agents/agents/bin/{guard_name}"), exec_opts)?;
     zip.write_all(guard_bytes)?;
@@ -678,7 +747,8 @@ fn bundle_opencode(args: &[String]) -> Result<()> {
         prompts.insert(name, fs::read_to_string(&path)?);
     }
 
-    let (zip_bytes, dropped) = build_opencode_zip(&profile, &prompts, copilot_only)?;
+    let skills = read_skills(&repo_root()?)?;
+    let (zip_bytes, dropped) = build_opencode_zip(&profile, &prompts, &skills, copilot_only)?;
     fs::create_dir_all(&out)?;
     let zip_path = out.join("opencode-agents-copilot.zip");
     fs::write(&zip_path, &zip_bytes)?;
@@ -694,6 +764,7 @@ fn bundle_opencode(args: &[String]) -> Result<()> {
 fn build_opencode_zip(
     profile: &str,
     prompts: &BTreeMap<String, String>,
+    skills: &BTreeMap<String, Vec<u8>>,
     copilot_only: bool,
 ) -> Result<(Vec<u8>, Vec<String>)> {
     let (agents, dropped) = render_opencode_agents(profile, prompts)?;
@@ -721,6 +792,7 @@ fn build_opencode_zip(
         zip.start_file(format!("opencode-agents/agents/{name}.md"), file_opts)?;
         zip.write_all(text.as_bytes())?;
     }
+    add_skills(&mut zip, "opencode-agents", skills, dir_opts, file_opts)?;
     zip.start_file("opencode-agents/bin/oc", exec_opts)?;
     zip.write_all(OC_LAUNCHER.as_bytes())?;
     zip.start_file("opencode-agents/bin/opencode-env.sh", file_opts)?;
@@ -768,7 +840,7 @@ mod tests {
         );
         let guard_bytes = b"fake-binary";
 
-        let bytes = build_zip(&outputs, guard_bytes, "agent-guard.exe").expect("build_zip");
+        let bytes = build_zip(&outputs, guard_bytes, "agent-guard.exe", &test_skills()).expect("build_zip");
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("read back the zip");
 
         let names: Vec<String> = (0..zip.len())
@@ -778,6 +850,8 @@ mod tests {
         assert!(names.contains(&"claude-agents/agents/bin/agent-guard.exe".to_string()));
         assert!(names.contains(&"claude-agents/install.sh".to_string()));
         assert!(names.contains(&"claude-agents/README.md".to_string()));
+        assert!(names.contains(&"claude-agents/skills/illustrate/SKILL.md".to_string()));
+        assert!(names.contains(&"claude-agents/skills/illustrate/".to_string()));
 
         let mut coder = zip.by_name("claude-agents/agents/coder.md").unwrap();
         assert_eq!(coder.unix_mode(), Some(0o100_644));
@@ -828,6 +902,12 @@ mod tests {
       }
     }"#;
 
+    fn test_skills() -> BTreeMap<String, Vec<u8>> {
+        let mut skills = BTreeMap::new();
+        skills.insert("illustrate/SKILL.md".to_string(), b"skill".to_vec());
+        skills
+    }
+
     fn test_prompts() -> BTreeMap<String, String> {
         let mut prompts = BTreeMap::new();
         prompts.insert("coder.md".to_string(), "coder body\n".to_string());
@@ -838,13 +918,15 @@ mod tests {
     #[test]
     fn opencode_bundle_has_expected_entries_and_modes() {
         let (bytes, dropped) =
-            build_opencode_zip(TEST_PROFILE, &test_prompts(), false).expect("build");
+            build_opencode_zip(TEST_PROFILE, &test_prompts(), &test_skills(), false).expect("build");
         assert_eq!(dropped, vec!["$schema", "small_model"]);
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
         for (name, mode) in [
             ("opencode-agents/agents/a.md", 0o100_644),
             ("opencode-agents/agents/b.md", 0o100_644),
             ("opencode-agents/README.md", 0o100_644),
+            ("opencode-agents/skills/illustrate/SKILL.md", 0o100_644),
+            ("opencode-agents/skills/illustrate/", 0o40_755),
             ("opencode-agents/bin/oc", 0o100_755),
             ("opencode-agents/install.sh", 0o100_755),
             ("opencode-agents/bin/oc.ps1", 0o100_644),
@@ -871,7 +953,7 @@ mod tests {
         use std::io::Read;
         let read = |copilot_only| {
             let (bytes, _) =
-                build_opencode_zip(TEST_PROFILE, &test_prompts(), copilot_only).unwrap();
+                build_opencode_zip(TEST_PROFILE, &test_prompts(), &test_skills(), copilot_only).unwrap();
             let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
             let mut text = String::new();
             zip.by_name("opencode-agents/global.json")
@@ -1097,7 +1179,7 @@ mod tests {
     fn opencode_bundle_fails_on_missing_prompt() {
         let mut prompts = test_prompts();
         prompts.remove("scribe.md");
-        let err = build_opencode_zip(TEST_PROFILE, &prompts, false)
+        let err = build_opencode_zip(TEST_PROFILE, &prompts, &test_skills(), false)
             .unwrap_err()
             .to_string();
         assert!(

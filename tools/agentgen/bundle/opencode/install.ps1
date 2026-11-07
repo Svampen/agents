@@ -54,6 +54,9 @@ if ($PSBoundParameters.ContainsKey('HomeDir')) {
 $dest = Join-Path $localAppData 'opencode-agents'
 $bindir = Join-Path $dest 'bin'
 $marker = '.opencode-agents-install'
+$skillsSrc = Join-Path $here 'skills\illustrate'
+$skillsTarget = Join-Path $configDir 'skills\illustrate'
+$skillMarker = '.agents-roster-install'
 $ts = Get-Date -Format 'yyyyMMdd-HHmmss'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
@@ -127,6 +130,50 @@ function Test-Edited([string]$f, [string]$sha) {
     return ((Get-Sha $f) -ne $sha)
 }
 
+# The bundled skill (skills\illustrate) lives in a folder of its own, marked so
+# a re-install replaces only what this bundle put there: a folder without the
+# marker is the user's and is renamed to a backup first. Other skills are never
+# touched.
+function Install-Skill {
+    if (-not (Test-Path -LiteralPath $skillsSrc -PathType Container)) { return }
+    $claudeSkill = Join-Path $HOME '.claude\skills\illustrate'
+    if (Test-Path -LiteralPath $claudeSkill) {
+        Write-Host "skipped skill illustrate: $claudeSkill exists (OpenCode reads ~/.claude/skills too)"
+        return
+    }
+    if (Test-Reparse $skillsTarget) {
+        [Console]::Error.WriteLine("kept (is a link, not touching): $skillsTarget")
+        return
+    }
+    if (Test-Path -LiteralPath $skillsTarget) {
+        if (Test-Path -LiteralPath (Join-Path $skillsTarget $skillMarker) -PathType Leaf) {
+            Remove-Item -LiteralPath $skillsTarget -Recurse -Force
+        } else {
+            # Back up outside the scanned skills dir: <skills>.bak-<ts>\illustrate
+            $sbakDir = Get-UniqueBak (Split-Path -Parent $skillsTarget)
+            New-Item -ItemType Directory -Force -Path $sbakDir | Out-Null
+            $sbak = Join-Path $sbakDir 'illustrate'
+            Move-Item -LiteralPath $skillsTarget -Destination $sbak
+            Write-Host "backed up existing skill folder to $sbak"
+        }
+    }
+    New-Item -ItemType Directory -Force -Path $skillsTarget | Out-Null
+    Copy-Item -Path (Join-Path $skillsSrc '*') -Destination $skillsTarget -Recurse -Force
+    Write-Text (Join-Path $skillsTarget $skillMarker) ("installed " + (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') + "`n")
+    Write-Host "installed skill illustrate ($skillsTarget)"
+}
+
+function Uninstall-Skill {
+    if (Test-Reparse $skillsTarget) {
+        Write-Host "kept (is a link): $skillsTarget"
+    } elseif (Test-Path -LiteralPath (Join-Path $skillsTarget $skillMarker) -PathType Leaf) {
+        Remove-Item -LiteralPath $skillsTarget -Recurse -Force
+        Write-Host "removed skill illustrate ($skillsTarget)"
+    } elseif (Test-Path -LiteralPath $skillsTarget) {
+        Write-Host "kept (not installed by this bundle): $skillsTarget"
+    }
+}
+
 if (Test-Reparse $target) {
     [Console]::Error.WriteLine("error: $target is a link; installing here would write into that location")
     [Console]::Error.WriteLine('remove the link or copy this bundle''s agents there manually')
@@ -140,6 +187,7 @@ if (Test-Reparse $dest) {
 # --- uninstall ---
 
 if ($Uninstall) {
+    Uninstall-Skill
     $removed = 0
     $kept = 0
     if (Test-Path -LiteralPath $manifest -PathType Leaf) {
@@ -319,6 +367,8 @@ try {
 } finally {
     Complete-Manifest
 }
+
+Install-Skill
 
 # --- global config ---
 

@@ -16,7 +16,8 @@ measured.
 
 ## Install (Claude Code)
 
-Links `~/.claude/agents` to `agents/claude` so edits here are live:
+Links `~/.claude/agents` to `agents/claude` so edits here are live. It also links `~/.claude/skills/illustrate` to
+`skills/illustrate` (OpenCode reads `~/.claude/skills` too):
 
     # Windows (junction, no admin needed)
     .\install.ps1
@@ -97,6 +98,7 @@ source URL and date in the file).
     docs/claude-agents.md  the frontmatter contract per the docs, and the roster
     agents/opencode/     prompts/ shared by every profile, profiles/{copilot,local,5090,openrouter}.jsonc
     docs/opencode-agents.md  the OpenCode facts (fields, merge order, providers) and the profile table
+    skills/illustrate/   agent skill (SKILL.md + template.html), linked to ~/.claude/skills by install.*; OpenCode reads it there too
     tools/harness-cost/  the cost CLI
     docs/HISTORY.md      roster versions and measured results
     install.ps1, install.sh, oc.ps1, oc.sh

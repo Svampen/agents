@@ -40,6 +40,8 @@ src="$here/agents"
 claude_dir="$HOME/.claude"
 target="$claude_dir/agents"
 manifest="$target/.claude-agents-manifest"
+skills_src="$here/skills/illustrate"
+skills_target="$claude_dir/skills/illustrate"
 ts="$(date +%Y%m%d-%H%M%S)"
 TAB="$(printf '\t')"
 
@@ -161,6 +163,47 @@ is_valid_rel() {
     esac
 }
 
+# The bundled skill (skills/illustrate) lives in a folder of its own, marked
+# so a re-install replaces only what this bundle put there: a folder without
+# the marker is the user's and is moved aside as a backup first. Other
+# skills are never touched.
+skill_marker=".agents-roster-install"
+
+skill_install() {
+    [ -d "$skills_src" ] || return 0
+    if [ -L "$skills_target" ]; then
+        echo "kept (is a symlink, not touching): $skills_target" >&2
+        return 0
+    fi
+    if [ -e "$skills_target" ]; then
+        if [ -f "$skills_target/$skill_marker" ]; then
+            rm -rf "$skills_target"
+        else
+            # Back up outside the scanned skills dir: <skills>.bak-<ts>/illustrate
+            local sbak
+            sbak="$(unique_bak "$(dirname "$skills_target")")"
+            mkdir -p "$sbak"
+            mv "$skills_target" "$sbak/illustrate"
+            echo "backed up existing skill folder to $sbak/illustrate"
+        fi
+    fi
+    mkdir -p "$skills_target"
+    cp -R "$skills_src/." "$skills_target/"
+    date -u +"installed %Y-%m-%dT%H:%M:%SZ" > "$skills_target/$skill_marker"
+    echo "installed skill illustrate ($skills_target)"
+}
+
+skill_uninstall() {
+    if [ -L "$skills_target" ]; then
+        echo "kept (is a symlink): $skills_target"
+    elif [ -f "$skills_target/$skill_marker" ]; then
+        rm -rf "$skills_target"
+        echo "removed skill illustrate ($skills_target)"
+    elif [ -e "$skills_target" ]; then
+        echo "kept (not installed by this bundle): $skills_target"
+    fi
+}
+
 if [ -L "$target" ]; then
     link_target="$(readlink "$target")"
     echo "error: $target is a symlink to $link_target" >&2
@@ -169,6 +212,7 @@ if [ -L "$target" ]; then
 fi
 
 if [ "$mode" = "uninstall" ]; then
+    skill_uninstall
     if [ ! -f "$manifest" ]; then
         echo "no install manifest found at $manifest; nothing to uninstall"
         exit 0
@@ -385,5 +429,6 @@ for existing in "$target"/*.md; do
     fi
 done
 
+skill_install
 echo "installed $installed, backed up $backed_up, removed $removed ($target)"
 echo "start with:  claude --agent orchestrator"

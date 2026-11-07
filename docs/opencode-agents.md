@@ -292,6 +292,23 @@ Verified 2026-10-14.
   for `opencode.json` agent entries); whether Copilot's backend honours effort; whether
   OpenRouter exposes `high` for its opus model.
 
+## Skills (verified 2026-11-07 from https://opencode.ai/docs/skills)
+
+- Global skills are read from `~/.config/opencode/skills`, with
+  compatibility paths `~/.claude/skills` and `~/.agents/skills`. The
+  skill ID comes from the path. Skills load through the `skill` tool, and
+  relative paths in a skill resolve against the `SKILL.md` directory.
+- `bundle-opencode` installs `illustrate` into
+  `~/.config/opencode/skills/illustrate`.
+
+## Config V2 (open item, seen 2026-11-07)
+
+The opencode.ai docs now show a "V2" config with an ordered
+`permissions` rule list (`{action, resource, effect}`, under
+`agents.<id>.permissions`) and call the top-level `permission` map
+legacy. This repo still generates the v1 `permission` map, which the
+installed opencode accepts. Migration is out of scope for now.
+
 ## Remaining differences from the Claude roster (forced by the harness)
 
 - No `TaskStop`, `SendMessage`, `Monitor`, `PushNotification`
@@ -309,6 +326,9 @@ Verified 2026-10-14.
   the temp-dir exceptions, redirects (`>`), `cd` tracking, short-flag
   combinations (`rm -fr` vs `rm -rf`), and nested shells (`bash -c`,
   `eval`). It is a guard against accidents in both harnesses.
+- The coder preloads `illustrate` on Claude Code (`skills:`). OpenCode
+  has no preload: it gets `permission.skill = {"*": deny, "illustrate":
+  allow}` and loads the skill on demand with the `skill` tool.
 - Project instructions come from `AGENTS.md` in OpenCode, `CLAUDE.md` in
   Claude Code; the prompts name whichever the harness loads.
 - `AskUserQuestion` is the `question` tool in OpenCode.

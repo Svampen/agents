@@ -96,6 +96,25 @@ background task by ID (also teammates and named background agents) and
 is not deprecated; `TaskOutput` is deprecated in favour of `Read` on the
 output file.
 
+## Skills (verified 2026-11-07 from https://code.claude.com/docs/en/skills and /sub-agents)
+
+- Personal skills live at `~/.claude/skills/<name>/SKILL.md`; the skill
+  directory may be a symlink. All frontmatter is optional; `name`
+  defaults to the directory name. `description` plus `when_to_use` are
+  truncated at 1,536 characters in the skill listing. Keep `SKILL.md`
+  under 500 lines and put detail in supporting files linked by relative
+  path.
+- A subagent's `skills:` field is a YAML list. The full skill content is
+  injected at startup, and `Skill` does not need to be in `tools`.
+
+**The `illustrate` skill** lives at `skills/illustrate/`: top-level
+because it is harness-neutral and hand-written, not generated (like
+`plugins/`). `install.*` links it into `~/.claude/skills`. The coder
+preloads it (`skills = "[illustrate]"` under `[claude]`); the reviewer,
+orchestrator and director reference it in their prompts. The reference
+style is a project's `docs/design/architecture.md` (Mermaid) and
+`docs/journey/` (HTML/SVG scenes).
+
 ## Precedence and limits (per the docs)
 
 - Managed settings > `--agents` CLI JSON > `.claude/agents/` (project) >

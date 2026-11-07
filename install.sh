@@ -5,14 +5,17 @@
 # An existing real directory is moved aside to agents.bak-<timestamp>.
 # Also links ~/.config/opencode/agents -> agents/opencode/agents, same way, and
 # removes a question-guard.js plugin link left by an earlier version (v5.30).
+# Also links ~/.claude/skills/illustrate -> skills/illustrate. One link serves
+# both Claude Code and OpenCode: OpenCode also reads ~/.claude/skills
+# (opencode.ai/docs/skills, "Global compatibility").
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 target="$repo/agents/claude"
 link="$HOME/.claude/agents"
 
-link_dir() { # link_dir <link> <target>
-    local link="$1" target="$2" bak
+link_dir() { # link_dir <link> <target> [bak]
+    local link="$1" target="$2" bak="${3:-}"
     mkdir -p "$(dirname "$link")"
     if [ -L "$link" ] && [ "$(readlink "$link")" = "$target" ]; then
         echo "already linked: $link -> $target"
@@ -21,7 +24,8 @@ link_dir() { # link_dir <link> <target>
             echo "replacing link $link (was -> $(readlink "$link"))"
             rm "$link"
         elif [ -d "$link" ]; then
-            bak="$link.bak-$(date +%Y%m%d-%H%M%S)"
+            [ -n "$bak" ] || bak="$link.bak-$(date +%Y%m%d-%H%M%S)"
+            mkdir -p "$(dirname "$bak")"
             echo "moving existing directory aside: $link -> $bak"
             mv "$link" "$bak"
         fi
@@ -32,6 +36,8 @@ link_dir() { # link_dir <link> <target>
 
 link_dir "$link" "$target"
 link_dir "$HOME/.config/opencode/agents" "$repo/agents/opencode/agents"
+# A backup inside ~/.claude/skills would load as a duplicate skill, so it goes outside.
+link_dir "$HOME/.claude/skills/illustrate" "$repo/skills/illustrate" "$HOME/.claude/skills.bak-$(date +%Y%m%d-%H%M%S)/illustrate"
 
 old_plugin="$HOME/.config/opencode/plugins/question-guard.js"
 if [ -L "$old_plugin" ] && [ "$(readlink "$old_plugin")" = "$repo/plugins/opencode/question-guard.js" ]; then

@@ -41,6 +41,10 @@ before ours is written in as a regular file, and the same rule applies
 when uninstalling or when a file this bundle used to ship is dropped
 from it.
 
+The `illustrate` skill is installed to `~/.claude/skills/illustrate/`, replacing
+only that folder (a folder not installed by this bundle is moved to
+`~/.claude/skills.bak-<timestamp>/illustrate`, outside the scanned skills folder).
+
 ## Start
 
     claude --agent orchestrator

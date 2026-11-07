@@ -36,6 +36,7 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
       .claude-plugin/  # local marketplace "agents-roster"; install.* adds it
       roster/          # Claude Code mod (in-process hooks): recall max_tokens default,
                        #   spawn-rule checks, delegation note. Advisory; agent-guard stays the hard guard
+    skills/illustrate/   # agent skill (SKILL.md + template.html), linked to ~/.claude/skills by install.*; OpenCode reads it there too
     tools/harness-cost/  # Rust CLI: period usage reports + per-run post-mortems
                          #   for Claude Code and opencode, built on skein-harness
     tools/agentgen/      # Rust CLI: agents/src -> agents/claude + agents/opencode

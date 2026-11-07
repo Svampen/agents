@@ -5,6 +5,9 @@
 # directory is moved aside to agents.bak-<timestamp>, never deleted.
 # Also links ~/.config/opencode/agents -> agents/opencode/agents, same way, and
 # removes a question-guard.js plugin link left by an earlier version (v5.30).
+# Also links ~/.claude/skills/illustrate -> skills/illustrate. One link serves
+# both Claude Code and OpenCode: OpenCode also reads ~/.claude/skills
+# (opencode.ai/docs/skills, "Global compatibility").
 $ErrorActionPreference = "Stop"
 
 $repo = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -12,7 +15,7 @@ $target = Join-Path $repo "agents\claude"
 $claudeDir = Join-Path $HOME ".claude"
 $link = Join-Path $claudeDir "agents"
 
-function Link-Dir($link, $target) {
+function Link-Dir($link, $target, $Bak = "") {
     $parent = Split-Path -Parent $link
     if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
     $linked = $false
@@ -27,7 +30,10 @@ function Link-Dir($link, $target) {
                 (Get-Item $link -Force).Delete()   # removes the link only, not its target
             }
         } else {
-            $bak = "$link.bak-" + (Get-Date -Format "yyyyMMdd-HHmmss")
+            $bak = $Bak
+            if (-not $bak) { $bak = "$link.bak-" + (Get-Date -Format "yyyyMMdd-HHmmss") }
+            $bakParent = Split-Path -Parent $bak
+            if (-not (Test-Path $bakParent)) { New-Item -ItemType Directory -Path $bakParent -Force | Out-Null }
             Write-Host "moving existing directory aside: $link -> $bak"
             Move-Item $link $bak
         }
@@ -40,6 +46,9 @@ function Link-Dir($link, $target) {
 
 Link-Dir $link $target
 Link-Dir (Join-Path $HOME ".config\opencode\agents") (Join-Path $repo "agents\opencode\agents")
+# A backup inside ~\.claude\skills would load as a duplicate skill, so it goes outside.
+$skillBak = Join-Path $claudeDir ("skills.bak-" + (Get-Date -Format "yyyyMMdd-HHmmss") + "\illustrate")
+Link-Dir (Join-Path $claudeDir "skills\illustrate") (Join-Path $repo "skills\illustrate") $skillBak
 
 $oldPlugin = Get-Item -LiteralPath (Join-Path $HOME ".config\opencode\plugins\question-guard.js") -Force -ErrorAction SilentlyContinue
 if ($oldPlugin -and $oldPlugin.LinkType -and @($oldPlugin.Target) -contains (Join-Path $repo "plugins\opencode\question-guard.js")) {

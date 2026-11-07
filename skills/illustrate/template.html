@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- REPLACE: page title -->
+<title>How this works</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #fbfaf7;
+    --fg: #1f2328;
+    --muted: #57606a;
+    --accent: #0b5fc4;
+    --accent-2: #b35900;
+    --surface: #ffffff;
+    --border: #c9ced6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c;
+      --fg: #e6e8eb;
+      --muted: #a3acb8;
+      --accent: #6cb0ff;
+      --accent-2: #ffb454;
+      --surface: #1d2229;
+      --border: #3a424d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 2rem 1rem 4rem;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 1.125rem;
+    line-height: 1.6;
+    text-align: left;
+  }
+  main { max-width: 64rem; margin: 0 auto; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 .25rem; }
+  h2 { font-size: 1.4rem; margin: 2.5rem 0 1rem; }
+  .lede { color: var(--muted); margin: 0 0 1rem; }
+  .scene {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    align-items: start;
+  }
+  @media (min-width: 52rem) {
+    .scene { grid-template-columns: 3fr 2fr; }
+  }
+  figure {
+    margin: 0;
+    padding: 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: .75rem;
+  }
+  figure svg { width: 100%; height: auto; display: block; color: var(--fg); }
+  figcaption { margin-top: .75rem; font-weight: 600; }
+  .source { margin: .5rem 0 0; font-size: .9rem; color: var(--muted); }
+  ol.steps { margin: 0; padding-left: 1.5rem; }
+  ol.steps li { margin-bottom: .9rem; padding-left: .25rem; }
+  ol.steps li::marker { color: var(--accent); font-weight: 700; }
+
+  /* Box, badge and arrow styling: variables and currentColor only. */
+  .box { fill: var(--surface); stroke: var(--accent); stroke-width: 2.5; }
+  .badge { fill: var(--accent); }
+  .badge-n { fill: var(--bg); font: 700 16px system-ui, sans-serif; text-anchor: middle; }
+  .label { fill: currentColor; font: 600 16px system-ui, sans-serif; text-anchor: middle; }
+  .arrow { stroke: var(--accent-2); color: var(--accent-2); stroke-width: 3; fill: none; }
+
+  /* Optional animation. The static state is the complete picture. */
+  @media (prefers-reduced-motion: no-preference) {
+    .arrow { animation: fade-in .8s ease-out both; }
+    .arrow.a2 { animation-delay: .5s; }
+  }
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+</style>
+</head>
+<body>
+<main>
+  <!-- REPLACE: page title and one-line lede -->
+  <h1>How this works</h1>
+  <p class="lede">One sentence saying what the reader will understand.</p>
+
+  <!-- To add another scene, copy this whole <section class="scene"> block (with its h2). -->
+  <h2>Scene title</h2>
+  <section class="scene">
+    <div>
+      <figure>
+        <!-- REPLACE: aria-label states the idea in one sentence; edit boxes and labels -->
+        <svg viewBox="0 0 560 150" role="img" aria-label="A request moves from the first step to the second, then to the third.">
+          <defs>
+            <marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
+            </marker>
+          </defs>
+          <rect class="box" x="10" y="35" width="140" height="80" rx="14"/>
+          <rect class="box" x="210" y="35" width="140" height="80" rx="14"/>
+          <rect class="box" x="410" y="35" width="140" height="80" rx="14"/>
+          <line class="arrow a1" x1="152" y1="75" x2="206" y2="75" marker-end="url(#head)"/>
+          <line class="arrow a2" x1="352" y1="75" x2="406" y2="75" marker-end="url(#head)"/>
+          <text class="label" x="80" y="81">First</text>
+          <text class="label" x="280" y="81">Second</text>
+          <text class="label" x="480" y="81">Third</text>
+          <circle class="badge" cx="24" cy="35" r="15"/><text class="badge-n" x="24" y="41">1</text>
+          <circle class="badge" cx="224" cy="35" r="15"/><text class="badge-n" x="224" y="41">2</text>
+          <circle class="badge" cx="424" cy="35" r="15"/><text class="badge-n" x="424" y="41">3</text>
+        </svg>
+        <!-- REPLACE: visible caption, one idea -->
+        <figcaption>Three steps from start to result.</figcaption>
+      </figure>
+      <!-- REPLACE: the doc section or source files this scene renders -->
+      <p class="source">Source. Renders: docs/example.md, section "Example". Non-normative: the text is authoritative.</p>
+    </div>
+    <!-- REPLACE: steps in prose; numbers must match the badges -->
+    <ol class="steps">
+      <li>First thing happens, in plain words.</li>
+      <li>Then the second thing happens.</li>
+      <li>Finally the third thing happens and the result is ready.</li>
+    </ol>
+  </section>
+</main>
+</body>
+</html>

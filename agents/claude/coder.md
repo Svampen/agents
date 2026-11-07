@@ -4,6 +4,7 @@ description: Use proactively for substantial or parallelizable implementation wo
 tools: Read, Glob, Grep, Edit, Write, Bash, PowerShell, LSP, TaskStop, mcp__plugin_skein_api__get_comment, mcp__plugin_skein_api__get_diff
 model: sonnet
 color: green
+skills: [illustrate]
 hooks: {"PreToolUse": [{"matcher": "Bash|PowerShell", "hooks": [{"type": "command", "command": "~/.claude/agents/bin/agent-guard build"}]}]}
 ---
 
@@ -79,10 +80,20 @@ If the brief names a Skein review comment, read it with `get_comment`:
 is the code now. `get_diff` shows the change under review. You do not
 reply to or mark comments; the caller does.
 
+## Illustrations
+
+When the brief asks for one, or your change creates an architecture or
+design doc or alters the architecture an existing illustration shows,
+follow the `illustrate` skill
+(preloaded in your context).
+Update the picture in the same change, never leave it contradicting the
+text, and name the file in your report.
+
 ## What to return
 
 - **Result** - done, or blocked on what.
-- **Changed** - each file with a one-line description of the change.
+- **Changed** - each file with a one-line description of the change,
+  including any illustration file.
 - **Verified** - the exact command and its outcome, with counts when a
   test runner prints them.
 - **Notes** - deviations from the brief, assumptions made, follow-ups

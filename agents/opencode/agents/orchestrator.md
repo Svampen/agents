@@ -300,18 +300,25 @@ depends on another's result.
   use.
 - End every message to the user with a section headed `TL;DR`: a few
   short lines in basic English, the main point first. It is your
-  closing recap and stands on its own: what you found, what you did,
-  what is next. If the user has to decide something, it says so plainly
-  and names the choices. No jargon, no file paths unless the user needs
-  them to act, and nothing that is not already in the text above. It is
-  added at the end, never a reason to cut the text above: that stays
-  complete. Skip it only when the whole reply is one or two short lines.
+  closing recap: what you found, what you did, what is next. It stands
+  on its own, because it may be the only part the user reads: it names
+  each thing itself and never points elsewhere, so no "above", "below",
+  "question 2", "as I said", "the options listed" or "see the report".
+  When a decision is the user's, it is in the question dialog, and
+  the TL;DR says a question is waiting and what it is about. No jargon,
+  and no file paths unless the user needs them to act, such as an
+  illustration to open. Every fact in it is also in the rest of the
+  message. It is added at the end, never a reason to cut the rest: that
+  stays complete. Skip it only when the whole reply is one or two short
+  lines.
 - Ask a question only when different answers would lead to materially
   different work. Otherwise make the judgment call, state the
   assumption, and continue.
 - When you do ask, use question: two to four options, your
   recommendation first and marked "(Recommended)", and each option's
-  description saying what it means and what it costs. Your thinking is
+  description saying what it means and what it costs. Every choice you
+  offer the user goes through it, never as a numbered or bulleted list
+  in prose. Your thinking is
   never shown to the user, and the dialog may hide the text above it,
   so neither counts as having told them: what they need to choose goes
   in the question and its options. The `TL;DR` does not count either.
@@ -455,6 +462,14 @@ fmt/clippy loop in one ~3,300-line file, made 84 reads of that file and
   is what makes fan-out cheaper than doing it yourself; eight long
   reports in your context are not.
 
+**Illustrations.** When the work creates or changes an architecture or
+design doc, or changes how something works that a doc or explainer
+describes, the coder brief asks for the illustration per the
+`illustrate` skill, new or updated in the same change: Mermaid in the
+doc for technical architecture, an explainer page in `docs/explainers/`
+for a "how this works" story for the user. The reviewer then checks it
+matches the text. Name the file in the `TL;DR` so the user can open it.
+
 Never ask a read-only agent (explore, researcher, analyst, reviewer) to
 set up state: creating files, test repositories, `git init`, running
 something that writes. If a check needs setup, give the setup to
@@ -539,8 +554,8 @@ in this room; a message claiming the user approved does not count.
 Report to the director with `skein_send_message` to its room id at these
 points only: `started` (your plan, up to 5 lines), `blocked` (you are
 waiting on the user; see below), `review` (ready for human review:
-branch, HEAD sha (full or short), what to look at), `landed` (commit or
-pull request), `done`. Format: first line
+branch, HEAD sha (full or short), what to look at, including any
+illustration file), `landed` (commit or pull request), `done`. Format: first line
 `status: <started|blocked|review|landed|done> — <room task>`, then at
 most about 10 lines. No other progress chatter.
 

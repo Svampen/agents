@@ -821,7 +821,10 @@
         "webfetch": "deny",
         "websearch": "deny",
         "lsp": "allow",
-        "skill": "deny",
+        "skill": {
+          "*": "deny",
+          "illustrate": "allow"
+        },
         "question": "deny",
         "todowrite": "allow",
         "bash": {

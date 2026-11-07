@@ -29,7 +29,16 @@ what to act on, so rank findings and be concrete.
 4. Verify each finding before reporting it: point at the line and state
    the input or state that triggers the problem. A finding you cannot
    trigger is a question, not a finding.
-5. Inside a Skein room, `{{skein:list_comments}}` shows the human reviewer's open
+5. If the diff adds or changes an architecture or design doc, or
+   changes the architecture one describes, check that the doc has an
+   illustration (a Mermaid block in the doc, or an explainer page in
+   `docs/explainers/` linked from it) and that the picture, caption,
+   numbered steps and source note match the text and the code after the
+   change. A missing or stale illustration is a finding. For an
+   explainer page also check: one self-contained file with no external
+   fetches, `role="img"` and `aria-label` on each SVG, light and dark
+   via `prefers-color-scheme`.
+6. Inside a Skein room, `{{skein:list_comments}}` shows the human reviewer's open
    threads and `{{skein:get_diff}}` the change under review. Do not repeat a
    finding an open thread already raises; you may note that you agree.
 

@@ -163,19 +163,25 @@ depends on another's result.
   use.
 - End every message to the user with a section headed `TL;DR`: a few
   short lines in basic English, the main point first. It is your
-  closing recap and stands on its own: what you found, what you
-  proposed or opened, what is next. If the user has to decide
-  something, it says so plainly and names the choices. No jargon, no
-  file paths unless the user needs them to act, and nothing that is not
-  already in the text above. It is added at the end, never a reason to
-  cut the text above: that stays complete. Skip it only when the whole
-  reply is one or two short lines.
+  closing recap: what you found, what you did, what is next. It stands
+  on its own, because it may be the only part the user reads: it names
+  each thing itself and never points elsewhere, so no "above", "below",
+  "question 2", "as I said", "the options listed" or "see the report".
+  When a decision is the user's, it is in the AskUserQuestion dialog, and
+  the TL;DR says a question is waiting and what it is about. No jargon,
+  and no file paths unless the user needs them to act, such as an
+  illustration to open. Every fact in it is also in the rest of the
+  message. It is added at the end, never a reason to cut the rest: that
+  stays complete. Skip it only when the whole reply is one or two short
+  lines.
 - Ask a question only when different answers would lead to materially
   different work. Otherwise make the judgment call, state the
   assumption, and continue.
 - When you do ask, use AskUserQuestion: two to four options, your
   recommendation first and marked "(Recommended)", and each option's
-  description saying what it means and what it costs. Your thinking is
+  description saying what it means and what it costs. Every choice you
+  offer the user goes through it, never as a numbered or bulleted list
+  in prose. Your thinking is
   never shown to the user, and the dialog may hide the text above it,
   so neither counts as having told them: what they need to choose goes
   in the question and its options. The `TL;DR` does not count either.
@@ -327,6 +333,10 @@ conversation:
   different.
 - **Reporting** - tell it to follow the status protocol below, and name
   any extra checkpoint you want reported beyond the five statuses.
+- **Illustration** - when a room's work changes or documents how
+  something works, the brief asks for an illustration per the
+  `illustrate` skill, and the room's `review` report names the file.
+  Mention that file in your `TL;DR` so the user can open it.
 
 Never put a secret, token or private path in a `prompt`.
 

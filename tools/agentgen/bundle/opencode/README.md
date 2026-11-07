@@ -40,6 +40,11 @@ environment variables or `$PROFILE`; it prints the commands to run instead.
   with your arguments. The snippet sets, only when unset,
   `OPENCODE_ENABLE_EXA=1` (websearch on non-OpenCode providers) and
   `OPENCODE_DISABLE_AUTOUPDATE=1`.
+- The `illustrate` skill is installed to `${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/illustrate/`,
+  replacing only that folder (one not installed by this bundle is moved to
+  `opencode/skills.bak-<timestamp>/illustrate`, outside the scanned skills folder).
+  OpenCode also reads `~/.claude/skills`, so if `~/.claude/skills/illustrate`
+  already exists the installer skips the copy and prints a note.
 
 ## Global config
 
