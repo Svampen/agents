@@ -11,6 +11,36 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.34 / OpenCode v3.14 — 2026-11-07 — outcome memories, mental model specs
+
+**What changed:**
+- The orchestrator retains a first-person outcome when work lands or is
+  reverted or abandoned: context `outcome <project> <date>. The assistant
+  is speaking.`, a `project:<name>` tag, no `document_id`. Later sessions
+  find them by recalling with `types: ["experience"]`.
+- The director does not retain a second copy of a room's outcome, only
+  the cross-room decision or the change in the project's shape.
+- New `docs/hindsight-mental-models.md` specifies four `project:agents`
+  mental models (conventions, architecture, failure-modes, workflow) for
+  the workspace-repo room to create later. Not yet created.
+
+**Why:** Hindsight v1.2.0 classifies first-person statements as
+`experience` only when the retain `context` names the assistant as the
+speaker (retain docs, `fact_extraction.py`). Outcomes give mental models
+and later sessions a record of what was tried and why, which the code and
+git history do not hold. The server prefers observations at recall, which
+drops a raw fact when an observation built from it ranks, hence `types`.
+
+**Measured:** baseline before the change, `harness-cost claude report`,
+month 2026-11 to 2026-11-07: 92 sessions, 11,145 calls, API-equivalent
+$455.88 (opus-5-5 5,711 calls $366.56; sonnet-5-5 4,066 calls $82.55;
+haiku-5-5 1,329 calls $1.66; fable-5-1 39 calls $5.11); cache reads 96%
+of input. After: not yet measured; watch that outcome retains appear once
+per landing, short, with the fixed context, and that the extra retain
+call does not move orchestrator cost noticeably.
+
+---
+
 ## Roster v5.33 / OpenCode v3.13 — 2026-11-06 — TL;DR at the end of user messages
 
 **What changed:**

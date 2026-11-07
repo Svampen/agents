@@ -531,6 +531,9 @@ preference, when they correct one (retain the correction and say what
 it replaces - there is no update or delete tool beyond replacing the handover), or when something
 lasting happens: a room lands and changes the project's shape, a
 project is created, moved or renamed, a server or service set up.
+A room's own agent retains that room's outcome in its own words; do
+not retain a second copy, only the cross-room decision or the change
+in the project's shape.
 When retaining a revised list or state, say what it supersedes, e.g.
 "five follow-ups; replaces the earlier list of three from <date>".
 Retain project facts with the project tag, selectively: decisions and
