@@ -11,6 +11,27 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.36 / OpenCode v3.16 — 2026-11-09 — director picks the orchestrator per room
+
+**What changed:** the Claude Code director no longer defaults every room
+to `orchestrator-opus`. It picks `orchestrator-fable` for thinking-heavy
+rooms (design, unclear faults, cross-cutting changes, ambiguous specs,
+security-sensitive work) and `orchestrator-opus` for doing-heavy rooms
+(well-specified, mechanical, build or release chores). Borderline rooms
+default to opus and are flagged as borderline. The proposal shows each
+room's agent with a one-line reason. The OpenCode director is unchanged
+(one orchestrator; `orchestrator-fable` is Claude-only).
+
+**Why:** user decision 2026-11-09: fable is the stronger thinking model,
+so fable vs opus should depend on the room's work, not on which director
+runs. In practice director-fable almost always opened orchestrator-opus
+rooms because of the hardcoded default. Relevant earlier evidence: the
+delegation savings by model in "Measurement — 2026-09-29 — v4.1 to v5.12
+against the v4.0 baseline" (13–27% on opus vs 47–72% on fable).
+
+**Measured:** not yet. Watch the share of rooms opened as fable, and
+cost per room by orchestrator variant via `harness-cost`.
+
 ## Roster v5.35 / OpenCode v3.15 — 2026-11-07 — illustrate skill, self-contained TL;DR
 
 **What changed:**
