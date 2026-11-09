@@ -29,8 +29,44 @@ rooms because of the hardcoded default. Relevant earlier evidence: the
 delegation savings by model in "Measurement — 2026-09-29 — v4.1 to v5.12
 against the v4.0 baseline" (13–27% on opus vs 47–72% on fable).
 
-**Measured:** not yet. Watch the share of rooms opened as fable, and
-cost per room by orchestrator variant via `harness-cost`.
+**Measured:** baseline before the change,
+`harness-cost claude report --by ran-as` with `--days 20` (since
+2026-10-21, roster v5.26, the last measurement entry) and `--days 9`
+(since 2026-11-01); session counts from `--by ran-as,session`. The tool
+has no end flag; both runs ended about 18:41 on 2026-11-09, ~10 min after
+the v5.36 commit, so a little post-change activity is included (a re-run
+moved the 2026-11-01 window by $3.29 / 41 calls, under 0.4%).
+API-equivalent USD at list prices.
+
+Since 2026-10-21:
+
+| group | sessions | calls | USD | USD/session | calls/session |
+|---|---|---|---|---|---|
+| orchestrator-opus | 283 | 34,208 | 1,148.58 | 4.06 | 121 |
+| orchestrator-fable | 25 | 3,894 | 248.98 | 9.96 | 156 |
+| director-opus | 65 | 6,269 | 383.72 | 5.90 | 96 |
+| director-fable | 8 | 1,253 | 148.65 | 18.58 | 157 |
+| total | 381 | 45,624 | 1,929.93 | 5.07 | 120 |
+
+Since 2026-11-01:
+
+| group | sessions | calls | USD | USD/session | calls/session |
+|---|---|---|---|---|---|
+| orchestrator-opus | 135 | 17,380 | 597.38 | 4.43 | 129 |
+| orchestrator-fable | 2 | 181 | 13.03 | 6.52 | 91 |
+| director-opus | 26 | 2,997 | 222.34 | 8.55 | 115 |
+| director-fable | 4 | 533 | 47.58 | 11.90 | 133 |
+| total | 167 | 21,091 | 880.32 | 5.27 | 126 |
+
+Orchestrator rooms were 92% opus by session since 2026-10-21 (283 of
+308) and 99% since 2026-11-01 (135 of 137), consistent with the hardcoded
+default; fable rooms cost about 2.5x per session. Fable samples since
+2026-11-01 are too thin to use.
+
+**After:** compare next time with the same command, window starting
+2026-11-09: the share of rooms the director sends to orchestrator-fable;
+cost and calls per room per variant; and a quality proxy, review rounds
+and rework commits per room, since cost alone always favours opus.
 
 ## Roster v5.35 / OpenCode v3.15 — 2026-11-07 — illustrate skill, self-contained TL;DR
 
