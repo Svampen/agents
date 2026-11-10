@@ -55,7 +55,10 @@ By model:
 | total | 24,870 | 2,179,182,110 | 16,074,831 | 1,015.61* |
 
 197 sessions; cache reads 96% of input tokens; Claude-reported cost-state
-$58.82.
+$58.82. (Restated 2026-11-10: that cost-state sum is a partial snapshot
+(only some of the 197 sessions have a row, and a row misses later calls)
+and a lower bound, not the month's cost. The list-price total in the
+table, $1,015.61*, is the figure to use; see `docs/director-api-cost.md`.)
 
 By ran-as:
 
