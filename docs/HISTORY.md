@@ -45,33 +45,45 @@ fresh sample later; the prompt length change is small.
 
 By model:
 
-| model | calls | cache_r | output | USD |
-|---|---|---|---|---|
-| claude-opus-5-5 | 11,383 | 1,630,242,963 | 6,143,634 | 753.59 |
-| claude-sonnet-5-5 | 9,361 | 375,412,384 | 7,269,887 | 201.86 |
-| claude-fable-5-1 | 301 | 45,414,023 | 237,208 | 55.80 |
-| claude-haiku-5-5 | 3,594 | 95,779,319 | 2,208,490 | 4.37 |
-| claude-fable-5-2 | 231 | 32,333,421 | 215,612 | 0.00* |
-| total | 24,870 | 2,179,182,110 | 16,074,831 | 1,015.61* |
+| model | calls | cache_r | output | USD | USD repriced (†) |
+|---|---|---|---|---|---|
+| claude-opus-5-5 | 11,383 | 1,630,242,963 | 6,143,634 | 753.59 | 753.59 |
+| claude-sonnet-5-5 | 9,361 | 375,412,384 | 7,269,887 | 201.86 | 201.86 |
+| claude-fable-5-1 | 301 | 45,414,023 | 237,208 | 55.80 | 55.80 |
+| claude-haiku-5-5 | 3,594 | 95,779,319 | 2,208,490 | 4.37 | 4.37 |
+| claude-fable-5-2 | 231 | 32,333,421 | 215,612 | 0.00* | 29.48 |
+| total | 24,870 | 2,179,182,110 | 16,074,831 | 1,015.61* | 1,045.09 |
 
 197 sessions; cache reads 96% of input tokens; Claude-reported cost-state
 $58.82. (Restated 2026-11-10: that cost-state sum is a partial snapshot
 (only some of the 197 sessions have a row, and a row misses later calls)
-and a lower bound, not the month's cost. The list-price total in the
-table, $1,015.61*, is the figure to use; see `docs/director-api-cost.md`.)
+and a lower bound, not the month's cost. The list-price total, repriced
+to $1,045.09 (†), is the figure to use; see `docs/director-api-cost.md`.
+The cost-state sum came from 13 of the 197 sessions.)
 
 By ran-as:
 
-| group | calls | USD |
-|---|---|---|
-| orchestrator-opus | 19,847 | 673.27 |
-| director-opus | 3,420 | 264.57 |
-| director-fable | 537 | 47.58* |
-| orchestrator-fable | 1,073 | 30.32* |
-| total | 24,877 | 1,015.74* |
+| group | calls | USD | USD repriced (†) |
+|---|---|---|---|
+| orchestrator-opus | 19,847 | 673.27 | 673.14 |
+| director-opus | 3,420 | 264.57 | 264.57 |
+| director-fable | 537 | 47.58* | 48.96 |
+| orchestrator-fable | 1,073 | 30.32* | 58.42 |
+| total | 24,877 | 1,015.74* | 1,045.09 |
 
 The by-model and ran-as runs were a few seconds apart, so the 7-call gap
 (24,870 vs 24,877) is activity between them.
+
+(†) Restated 2026-11-10 with the current price table, in which
+claude-fable-5-2 has a price (since commit 7a40f94). The window was rebuilt
+by cutting the session stores at 2026-11-10 12:41:15 UTC, which reproduces
+the by-model calls, tokens and USD above exactly, with fable-5-2 at 231
+calls. The repriced ran-as column uses that same cut, so its groups add up
+to 24,870 calls (orchestrator-opus 19,841, orchestrator-fable 1,072), not
+the later run's 24,877. Only fable-5-2 changed: $29.48, of which $28.10 was
+in orchestrator-fable and $1.38 in director-fable. The conclusion that
+changes: orchestrator-fable was the cheapest group at $30.32, but at
+$58.42 it costs more than director-fable ($48.96).
 
 **After:** re-rate a fresh random sample of new facts retained after this
 change with the same rater and compare against 29% stale or junk; re-run
