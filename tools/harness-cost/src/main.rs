@@ -76,7 +76,7 @@ enum ClaudeCmd {
     Report {
         #[command(flatten)]
         period: Period,
-        /// Grouping: model | day | project | session | agent | ran-as, comma-separated for nesting.
+        /// Grouping: model | day | month | project | session | agent | ran-as, comma-separated for nesting.
         #[arg(long, default_value = "model")]
         by: String,
         /// Only sessions that ran as this agent definition (e.g. `orchestrator`); `plain` for none.
@@ -110,7 +110,7 @@ enum OpencodeCmd {
     Report {
         #[command(flatten)]
         period: Period,
-        /// Grouping: model | day | project | agent | session, comma-separated for nesting.
+        /// Grouping: model | day | month | project | agent | session, comma-separated for nesting.
         #[arg(long, default_value = "model")]
         by: String,
     },

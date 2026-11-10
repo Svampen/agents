@@ -126,9 +126,9 @@ fn ran_as_matches(filter: Option<&str>, agent_setting: Option<&str>) -> bool {
 pub fn report(home: &Path, args: &ReportArgs) -> Result<()> {
     let by: Vec<&str> = args.by.split(',').map(str::trim).collect();
     for k in &by {
-        if !["model", "day", "project", "session", "agent", "ran-as"].contains(k) {
+        if !["model", "day", "month", "project", "session", "agent", "ran-as"].contains(k) {
             bail!(
-                "--by must be a comma list of model|day|project|session|agent|ran-as (got '{k}')"
+                "--by must be a comma list of model|day|month|project|session|agent|ran-as (got '{k}')"
             );
         }
     }
@@ -189,6 +189,7 @@ pub fn report(home: &Path, args: &ReportArgs) -> Result<()> {
                 .map(|k| match *k {
                     "model" => c.model.clone(),
                     "day" => c.ts.map(fmt::local_day).unwrap_or_else(|| "?".into()),
+                    "month" => c.ts.map(fmt::local_month).unwrap_or_else(|| "?".into()),
                     "project" => project.clone(),
                     "session" => c.session_id[..8.min(c.session_id.len())].to_owned(),
                     "ran-as" => ran_as.clone(),

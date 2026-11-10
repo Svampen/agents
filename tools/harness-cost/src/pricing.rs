@@ -237,6 +237,18 @@ mod tests {
     }
 
     #[test]
+    fn fable_5_2_is_priced_with_cheap_cache_read() {
+        let p = Pricing::load(None).unwrap();
+        assert!(p.rate("claude-fable-5-2").is_some());
+        assert_eq!(p.resolve("fable").as_deref(), Some("claude-fable-5-2"));
+        let u = Usage {
+            cache_read: 1_000_000,
+            ..Default::default()
+        };
+        assert!((p.usd_claude("claude-fable-5-2", &u).unwrap() - 0.20).abs() < 1e-9);
+    }
+
+    #[test]
     fn ttl_split_is_used_when_present() {
         let r = Rate {
             input: 10.0,

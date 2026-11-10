@@ -37,6 +37,17 @@ pub fn local_day(ms: i64) -> String {
         .unwrap_or_else(|_| "?".to_owned())
 }
 
+/// Epoch ms → local calendar month `YYYY-MM`.
+pub fn local_month(ms: i64) -> String {
+    Timestamp::from_millisecond(ms)
+        .map(|t| {
+            t.to_zoned(jiff::tz::TimeZone::system())
+                .strftime("%Y-%m")
+                .to_string()
+        })
+        .unwrap_or_else(|_| "?".to_owned())
+}
+
 pub fn local_datetime(ms: i64) -> String {
     Timestamp::from_millisecond(ms)
         .map(|t| {
@@ -170,5 +181,20 @@ impl Table {
         for r in &self.rows {
             println!("{}", line(r));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_month_is_yyyy_mm() {
+        // 2026-06-15 12:00 UTC: mid-month, same month in any timezone.
+        let ms = 1_781_524_800_000;
+        let m = local_month(ms);
+        assert_eq!(m.len(), 7);
+        assert_eq!(m, "2026-06");
+        assert!(local_day(ms).starts_with(&m));
     }
 }

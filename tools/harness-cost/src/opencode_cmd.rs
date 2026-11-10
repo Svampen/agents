@@ -124,8 +124,8 @@ fn project_of(cwd: Option<&str>) -> String {
 pub fn report(home: &Path, args: &ReportArgs) -> Result<()> {
     let by: Vec<&str> = args.by.split(',').map(str::trim).collect();
     for k in &by {
-        if !["model", "day", "project", "agent", "session"].contains(k) {
-            bail!("--by must be a comma list of model|day|project|agent|session (got '{k}')");
+        if !["model", "day", "month", "project", "agent", "session"].contains(k) {
+            bail!("--by must be a comma list of model|day|month|project|agent|session (got '{k}')");
         }
     }
     let conn = open(home)?;
@@ -151,6 +151,7 @@ pub fn report(home: &Path, args: &ReportArgs) -> Result<()> {
                     _ => "?".into(),
                 },
                 "day" => fmt::local_day(m.time_created),
+                "month" => fmt::local_month(m.time_created),
                 "project" => project.clone(),
                 "session" => m.session_id[..12.min(m.session_id.len())].to_owned(),
                 _ => m.agent.clone().unwrap_or_else(|| "?".into()),
