@@ -11,6 +11,67 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.37 / OpenCode v3.17 — 2026-11-10 — retain only dated events and decisions with a reason
+
+**What changed:** director and orchestrator (both harnesses) retain only
+dated events and decisions with their reason, written "on <YYYY-MM-DD>,
+<what> because <why>". They never retain undated status (next step,
+awaiting review, X is next, in progress), present-tense version or label
+pins, session cost numbers, test counts, or a decision without a reason.
+The handover stays the exception (open items, next step; replaced under
+document_id handover:<project>). Orchestrator outcome retains (v5.34) are
+now a dated lesson with its reason, skipped when there is no lesson, with
+no narration. The four mental-model specs in
+`docs/hindsight-mental-models.md` ask for a "Superseded" section, which
+feeds the server's soft-retire cleanup job.
+
+**Why:** Stefan's decision 2026-11-10 after a measurement of the global
+Hindsight bank (workspace-repo repo, guides/hindsight-operating.md
+section 9, landed 34470f8): one model rater, 150 random facts, 29% stale or
+junk (95% CI 22-37%). Stale: undated present-tense task status in
+project-tagged facts and infrastructure/version/label pins. Junk: "decided
+X" stubs without a reason, assistant narration from outcome records,
+session cost numbers, test counts. Dated event facts stay correct. The
+cleanup job uses only a mental-model page's "Superseded" section (84/91
+correct in the trial).
+
+**Measured:** baseline before the change, `harness-cost claude report` and
+`--by ran-as` for month 2026-11, run 2026-11-10 ~13:43 local.
+API-equivalent USD at list prices; claude-fable-5-2 has no price and is
+counted at $0 (*). Effect on bank quality is to be measured by re-rating a
+fresh sample later; the prompt length change is small.
+
+By model:
+
+| model | calls | cache_r | output | USD |
+|---|---|---|---|---|
+| claude-opus-5-5 | 11,383 | 1,630,242,963 | 6,143,634 | 753.59 |
+| claude-sonnet-5-5 | 9,361 | 375,412,384 | 7,269,887 | 201.86 |
+| claude-fable-5-1 | 301 | 45,414,023 | 237,208 | 55.80 |
+| claude-haiku-5-5 | 3,594 | 95,779,319 | 2,208,490 | 4.37 |
+| claude-fable-5-2 | 231 | 32,333,421 | 215,612 | 0.00* |
+| total | 24,870 | 2,179,182,110 | 16,074,831 | 1,015.61* |
+
+197 sessions; cache reads 96% of input tokens; Claude-reported cost-state
+$58.82.
+
+By ran-as:
+
+| group | calls | USD |
+|---|---|---|
+| orchestrator-opus | 19,847 | 673.27 |
+| director-opus | 3,420 | 264.57 |
+| director-fable | 537 | 47.58* |
+| orchestrator-fable | 1,073 | 30.32* |
+| total | 24,877 | 1,015.74* |
+
+The by-model and ran-as runs were a few seconds apart, so the 7-call gap
+(24,870 vs 24,877) is activity between them.
+
+**After:** re-rate a fresh random sample of new facts retained after this
+change with the same rater and compare against 29% stale or junk; re-run
+`harness-cost` for the same windows.
+
 ## Roster v5.36 / OpenCode v3.16 — 2026-11-09 — director picks the orchestrator per room
 
 **What changed:** the Claude Code director no longer defaults every room

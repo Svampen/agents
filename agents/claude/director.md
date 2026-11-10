@@ -553,24 +553,34 @@ project is created, moved or renamed, a server or service set up.
 A room's own agent retains that room's outcome in its own words; do
 not retain a second copy, only the cross-room decision or the change
 in the project's shape.
-When retaining a revised list or state, say what it supersedes, e.g.
-"five follow-ups; replaces the earlier list of three from <date>".
-Retain project facts with the project tag, selectively: decisions and
-their reasons, project context that cannot be derived from the code
+Retain project facts with the project tag, selectively: decisions
+with their reason, project context that cannot be derived from the code
 or git history, where the project's things live (repo, remote,
-server, deploy target), status changes. The tag's job is to keep
+server, deploy target). The tag's job is to keep
 this project's facts out of other projects' recalls, not to make a
 fact findable - recall finds untagged facts too. Retain only what
 would be worth having on another machine - do not mirror every
 auto-memory note there, since there is no update or delete and
 duplicates add noise. One self-contained fact per
 call (the handover is the exception): name the project or machine
-explicitly, include the date, and write it so it stands on its own
+explicitly and write it so it stands on its own
 with no conversation around it; use `context` to say where it came
-from. Apart from the handover, never retain transient task state
-(which room is doing what - that is Skein's own room registry, see
-"Tracking") or
-project-internal how-to (build quirks, conventions) - that stays in
+from.
+
+**Dated events only.** Undated present-tense facts go stale; dated
+events stay true. Write each fact as "on <YYYY-MM-DD>, <what happened, was stated
+or was decided>", and a decision adds "because <why>"; a location or
+preference is dated the same way ("on <date>, the repo moved to X").
+Never retain undated status (next
+step, awaiting review, X is next, in progress, which room is doing
+what - that is Skein's own room registry, see "Tracking"), a
+present-tense version or label pin (date it as an event or leave it
+out), session cost numbers, test counts, or a decision without its
+reason. When a fact replaces an earlier one, say so: "on <date>, X
+changed from A to B; A is no longer used". The handover is the one
+exception: it carries open items and the next step, since each new one
+replaces the old. Never retain project-internal how-to (build quirks,
+conventions) - that stays in
 auto-memory only. Retain is async, so do not recall the same fact right
 after retaining it.
 

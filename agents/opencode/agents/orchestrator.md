@@ -653,16 +653,15 @@ the project's state.
 
 **Outcome.** When a step's or a room's work lands (pushed, merged or
 reported `landed`), or an attempt is reverted or abandoned, retain one
-short outcome in the first person: what I tried, what shipped or was
-reverted, why, one-line decisions with their reasons, and anything
-about the repo that surprised me. Use `context: "outcome <name>
-<YYYY-MM-DD>. The assistant is speaking."` - the server files a memory
-as the agent's own experience only when the context names the
-assistant as the speaker - with `tags: ["project:<name>"]` and no
-`document_id`: outcomes are events that add up, not a document that
-replaces itself. Conclusions only, never diffs or tool output; the
-no-secrets rule below applies. An outcome is not transient task state:
-it is written once, after the work is over. To find outcomes later,
+outcome if there is a lesson: a dated lesson with its reason, in the
+first person, e.g. "on <YYYY-MM-DD>, approach A failed because B; C
+worked". No narration of steps, no cost or test counts; no lesson, no
+retain. Use `context: "outcome <name> <YYYY-MM-DD>. The assistant is
+speaking."` - the server files a memory as the agent's own experience
+only when the context names the assistant as the speaker - with
+`tags: ["project:<name>"]` and no `document_id`: outcomes are events
+that add up, not a document that replaces itself. Never diffs or tool
+output; the no-secrets rule below applies. To find outcomes later,
 recall with `types: ["experience"]`; without it, observations
 consolidated from them can take their place in the results.
 
@@ -675,21 +674,31 @@ this size returns tens of thousands of characters. A result that large floods yo
 preference, when they correct one (retain the correction and say what it
 replaces - there is no update or delete tool beyond replacing the handover), or when something lasting
 happens during the work: a project created, moved or renamed, a server
-or service set up. When retaining a revised list or state, say what it
-supersedes, e.g. "five follow-ups; replaces the earlier list of three
-from <date>". Retain project facts with the project tag,
-selectively: decisions and their reasons, project context that cannot
+or service set up. Retain project facts with the project tag,
+selectively: decisions with their reason, project context that cannot
 be derived from the code or git history, where the project's things
-live (repo, remote, server, deploy target), status changes. The tag's
+live (repo, remote, server, deploy target). The tag's
 job is to keep this project's facts out of other projects' recalls, not
 to make a fact findable - recall finds untagged facts too. Retain only
 what would be worth having on another machine - do not mirror every
 note there, since there is no update or delete and
-duplicates add noise. One self-contained fact per call (the handover is the exception, and an outcome may bundle what I tried, the result and the reasons): name
-the project or machine explicitly, include the date, and write it so it
+duplicates add noise. One self-contained fact per call (the handover is the exception): name
+the project or machine explicitly and write it so it
 stands on its own with no conversation around it; use `context` to say
-where it came from. Apart from the handover and outcomes, never retain transient task state or
-project-internal how-to (build quirks, conventions) - that does not belong here.
+where it came from.
+
+**Dated events only.** Undated present-tense facts go stale; dated
+events stay true. Write each fact as "on <YYYY-MM-DD>, <what happened, was stated
+or was decided>", and a decision adds "because <why>"; a location or
+preference is dated the same way ("on <date>, the repo moved to X").
+Never retain undated status (next
+step, awaiting review, X is next, in progress), a present-tense
+version or label pin (date it as an event or leave it out), session
+cost numbers, test counts, or a decision without its reason. When a
+fact replaces an earlier one, say so: "on <date>, X changed from A to
+B; A is no longer used". The handover is the one exception: it carries
+open items and the next step, since each new one replaces the old.
+Never retain project-internal how-to (build quirks, conventions) - that does not belong here.
 Retain is async, so do not recall the same fact right
 after retaining it.
 

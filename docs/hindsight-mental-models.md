@@ -56,7 +56,7 @@ it equals the default, to record intent). Refresh is weekly on Sunday.
 {
   "id": "agents-conventions",
   "name": "agents: conventions",
-  "source_query": "What conventions, rules and preferences govern work in the agents repo (writing role prompts, generating with agentgen, version bumps, HISTORY entries, commits, landing), and what are the reasons behind them?",
+  "source_query": "What conventions, rules and preferences govern work in the agents repo (writing role prompts, generating with agentgen, version bumps, HISTORY entries, commits, landing), and what are the reasons behind them? Also add a \"Superseded\" section listing facts that newer facts or the repo have replaced, naming both the old fact and what replaced it.",
   "tags": ["project:agents"],
   "max_tokens": 2000,
   "trigger": { "tags_match": "any_strict", "refresh_cron": "0 3 * * 0", "budget": "mid" }
@@ -69,7 +69,7 @@ it equals the default, to record intent). Refresh is weekly on Sunday.
 {
   "id": "agents-architecture",
   "name": "agents: architecture",
-  "source_query": "How is the agents repo built: roles and variants, generation for Claude Code and OpenCode, the roster plugin, agent-guard, harness-cost, and how Skein rooms, directors and Hindsight fit in?",
+  "source_query": "How is the agents repo built: roles and variants, generation for Claude Code and OpenCode, the roster plugin, agent-guard, harness-cost, and how Skein rooms, directors and Hindsight fit in? Also add a \"Superseded\" section listing facts that newer facts or the repo have replaced, naming both the old fact and what replaced it.",
   "tags": ["project:agents"],
   "max_tokens": 2000,
   "trigger": { "tags_match": "any_strict", "refresh_cron": "15 3 * * 0", "budget": "mid" }
@@ -82,7 +82,7 @@ it equals the default, to record intent). Refresh is weekly on Sunday.
 {
   "id": "agents-failure-modes",
   "name": "agents: failure modes",
-  "source_query": "What has gone wrong in the agents repo or with the roster agents: reverted or failed attempts, recurring agent mistakes, surprising harness or tool behaviour, and what fixed or avoided each one?",
+  "source_query": "What has gone wrong in the agents repo or with the roster agents: reverted or failed attempts, recurring agent mistakes, surprising harness or tool behaviour, and what fixed or avoided each one? Also add a \"Superseded\" section listing facts that newer facts or the repo have replaced, naming both the old fact and what replaced it.",
   "tags": ["project:agents"],
   "max_tokens": 2000,
   "trigger": { "tags_match": "any_strict", "refresh_cron": "30 3 * * 0", "budget": "mid" }
@@ -95,7 +95,7 @@ it equals the default, to record intent). Refresh is weekly on Sunday.
 {
   "id": "agents-workflow",
   "name": "agents: workflow",
-  "source_query": "How does work flow through the agents roster, from director to room, delegation to subagents, review in Skein, commit, sign-off and landing, and what has been learned about making it cheaper or more reliable?",
+  "source_query": "How does work flow through the agents roster, from director to room, delegation to subagents, review in Skein, commit, sign-off and landing, and what has been learned about making it cheaper or more reliable? Also add a \"Superseded\" section listing facts that newer facts or the repo have replaced, naming both the old fact and what replaced it.",
   "tags": ["project:agents"],
   "max_tokens": 2000,
   "trigger": { "tags_match": "any_strict", "refresh_cron": "45 3 * * 0", "budget": "mid" }
@@ -115,10 +115,18 @@ it equals the default, to record intent). Refresh is weekly on Sunday.
   Consolidation-triggered refresh would run reflect after every
   consolidation, and staggering keeps the four runs from competing on the
   server.
-- The orchestrator writes outcome memories when work lands or is reverted:
-  first person, context "outcome <project> <date>. The assistant is
-  speaking.", project tag, no `document_id`. These feed the failure-modes
-  and workflow models. Scribe stays git-only with no Hindsight tools.
+- The orchestrator writes outcome memories when work lands or is reverted,
+  and only as a dated lesson with its reason ("on <date>, approach A failed
+  because B; C worked"). It skips the memory when there is no lesson, and
+  writes no step narration, cost or test counts. First person, context
+  "outcome <project> <date>. The assistant is speaking.", project tag, no
+  `document_id`. These feed the failure-modes and workflow models. Scribe
+  stays git-only with no Hindsight tools.
+- Each page ends with a "Superseded" section. It is the only part of a page
+  the server-side soft-retire cleanup job uses (a person approves each
+  retire; 84/91 correct in the 2026-11 trial). "Current" or "open" lists on
+  a page are not trusted, because undated status in the bank goes stale.
+  Docs only: the models stay server-side and agents do not read them.
 - coder and explore get memory only through the brief. They have no
   Hindsight tools.
 - Reflect and directives are deferred until workspace-repo's evals.
