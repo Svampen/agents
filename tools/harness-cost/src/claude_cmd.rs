@@ -43,26 +43,81 @@ struct Call {
     agent: String,
 }
 
-/// Read a transcript (main or subagent) into deduped calls.
-fn calls_from(path: &Path, session_id: &str, agent: &str, out: &mut Vec<Call>) {
+/// Read a transcript (main or subagent) into deduped calls. Returns how
+/// many of the kept calls come after the last `cost-state` row, or `None`
+/// when the transcript has no such row.
+fn calls_from(path: &Path, session_id: &str, agent: &str, out: &mut Vec<Call>) -> Option<usize> {
     let Ok(rows) = claude::rows(path) else {
-        return;
+        return None;
     };
+    calls_from_rows(rows, session_id, agent, out)
+}
+
+fn calls_from_rows(
+    rows: impl IntoIterator<Item = Row>,
+    session_id: &str,
+    agent: &str,
+    out: &mut Vec<Call>,
+) -> Option<usize> {
     let mut seen = HashSet::new();
+    let mut after_last_cost_state = None;
     for row in rows {
-        if let Row::Assistant(a) = row {
-            if !keep(&a, &mut seen) {
-                continue;
+        match row {
+            Row::CostState(_) => after_last_cost_state = Some(0),
+            Row::Assistant(a) => {
+                if !keep(&a, &mut seen) {
+                    continue;
+                }
+                if let Some(n) = after_last_cost_state.as_mut() {
+                    *n += 1;
+                }
+                out.push(Call {
+                    model: a.model.unwrap_or_else(|| "unknown".into()),
+                    usage: a.usage,
+                    ts: a.timestamp_ms,
+                    cwd: a.cwd,
+                    session_id: session_id.to_owned(),
+                    agent: agent.to_owned(),
+                });
             }
-            out.push(Call {
-                model: a.model.unwrap_or_else(|| "unknown".into()),
-                usage: a.usage,
-                ts: a.timestamp_ms,
-                cwd: a.cwd,
-                session_id: session_id.to_owned(),
-                agent: agent.to_owned(),
-            });
+            _ => {}
         }
+    }
+    after_last_cost_state
+}
+
+/// The last cost-state snapshot per session, summed, with how many of the
+/// sessions had one. Claude Code writes the row only at a few moments, so
+/// this is a lower bound over a subset, never a session total.
+#[derive(Default)]
+struct Snapshots {
+    usd: f64,
+    with_row: usize,
+    sessions: usize,
+}
+
+impl Snapshots {
+    fn add(&mut self, cost_state: Option<&claude::CostState>) {
+        self.sessions += 1;
+        if let Some(cs) = cost_state {
+            self.with_row += 1;
+            self.usd += cs.total_cost_usd;
+        }
+    }
+
+    fn line(&self) -> String {
+        if self.with_row == 0 {
+            return format!(
+                "Claude cost-state snapshot: none of the {} sessions has one",
+                self.sessions
+            );
+        }
+        format!(
+            "Claude cost-state snapshot (last per session): {}, {} of {} sessions have one; a lower bound, not comparable with the API-equivalent total",
+            fmt::usd(self.usd),
+            self.with_row,
+            self.sessions
+        )
     }
 }
 
@@ -126,7 +181,11 @@ fn ran_as_matches(filter: Option<&str>, agent_setting: Option<&str>) -> bool {
 pub fn report(home: &Path, args: &ReportArgs) -> Result<()> {
     let by: Vec<&str> = args.by.split(',').map(str::trim).collect();
     for k in &by {
-        if !["model", "day", "month", "project", "session", "agent", "ran-as"].contains(k) {
+        if ![
+            "model", "day", "month", "project", "session", "agent", "ran-as",
+        ]
+        .contains(k)
+        {
             bail!(
                 "--by must be a comma list of model|day|month|project|session|agent|ran-as (got '{k}')"
             );
@@ -135,7 +194,7 @@ pub fn report(home: &Path, args: &ReportArgs) -> Result<()> {
 
     let mut groups: BTreeMap<String, Bucket> = BTreeMap::new();
     let mut total = Bucket::default();
-    let mut claude_reported = 0.0;
+    let mut snapshots = Snapshots::default();
     let mut unknown_models = HashSet::new();
     let mut sessions_seen = 0;
 
@@ -176,9 +235,7 @@ pub fn report(home: &Path, args: &ReportArgs) -> Result<()> {
         }
         let ran_as = ran_as_label(summary.agent_setting.as_deref()).to_owned();
         sessions_seen += 1;
-        if let Some(cs) = &summary.cost_state {
-            claude_reported += cs.total_cost_usd;
-        }
+        snapshots.add(summary.cost_state.as_ref());
         for c in in_window {
             let usd = args.pricing.usd_claude(&c.model, &c.usage);
             if usd.is_none() {
@@ -239,10 +296,10 @@ pub fn report(home: &Path, args: &ReportArgs) -> Result<()> {
     t.print();
     println!();
     println!(
-        "sessions in window: {sessions_seen}   API-equivalent: {}   Claude-reported (cost-state, whole sessions): {}",
-        fmt::usd(total.usd),
-        fmt::usd(claude_reported)
+        "sessions in window: {sessions_seen}   API-equivalent: {}",
+        fmt::usd(total.usd)
     );
+    println!("{}", snapshots.line());
     let cache_share = if total.usage.total_input() > 0 {
         total.usage.cache_read as f64 / total.usage.total_input() as f64 * 100.0
     } else {
@@ -297,12 +354,18 @@ struct Node {
     unknown: bool,
     first: Option<i64>,
     last: Option<i64>,
+    /// Deduped calls after the last `cost-state` row (None: no such row).
+    after_cost_state: Option<usize>,
+    /// Deduped calls in total.
+    call_count: usize,
 }
 
 fn node_from(path: &Path, label: &str, detail: &str, pricing: &Pricing) -> Node {
     let mut calls = Vec::new();
-    calls_from(path, "", "", &mut calls);
+    let after_cost_state = calls_from(path, "", "", &mut calls);
     let mut n = Node {
+        after_cost_state,
+        call_count: calls.len(),
         label: label.to_owned(),
         detail: detail.to_owned(),
         model_usage: BTreeMap::new(),
@@ -424,12 +487,15 @@ pub fn run(home: &Path, args: &RunArgs) -> Result<()> {
     }
     if let Some(cs) = &summary.cost_state {
         println!(
-            "Claude-reported: {}  (whole session incl. subagents; lines +{} −{}, api time {})",
+            "Claude cost-state snapshot: {}  (last cost-state row, not a session total; lines +{} −{}, api time {})",
             fmt::usd(cs.total_cost_usd),
             cs.total_lines_added,
             cs.total_lines_removed,
             fmt::duration(cs.total_api_duration_ms as i64)
         );
+        if let Some(k) = main.after_cost_state {
+            println!("  {k} of {} main calls came after it", main.call_count);
+        }
     }
     println!();
 
@@ -555,4 +621,90 @@ pub fn run(home: &Path, args: &RunArgs) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assistant(msg: &str) -> String {
+        format!(
+            r#"{{"type":"assistant","uuid":"u-{msg}","timestamp":"2026-09-08T11:16:21.559Z","sessionId":"s","requestId":"req-{msg}","message":{{"id":"{msg}","model":"claude-fable-5-1","usage":{{"input_tokens":1,"output_tokens":1}}}}}}"#
+        )
+    }
+
+    fn cost_state(usd: f64) -> String {
+        format!(r#"{{"type":"cost-state","sessionId":"s","totalCostUSD":{usd}}}"#)
+    }
+
+    fn parse(lines: &[String]) -> Vec<Row> {
+        lines.iter().filter_map(|l| claude::parse_row(l)).collect()
+    }
+
+    #[test]
+    fn calls_after_last_cost_state_are_counted_after_dedupe() {
+        let rows = parse(&[
+            assistant("m1"),
+            cost_state(1.0),
+            assistant("m2"),
+            cost_state(2.0),
+            assistant("m3"),
+            assistant("m3"), // streamed duplicate, not a new call
+            assistant("m4"),
+        ]);
+        let mut out = Vec::new();
+        let after = calls_from_rows(rows, "s", "main", &mut out);
+        assert_eq!(out.len(), 4);
+        assert_eq!(after, Some(2));
+    }
+
+    #[test]
+    fn response_straddling_the_cost_state_row_counts_once_before_it() {
+        let rows = parse(&[
+            assistant("m1"),
+            cost_state(1.0),
+            assistant("m1"), // same response written again after the row
+            assistant("m2"),
+        ]);
+        let mut out = Vec::new();
+        let after = calls_from_rows(rows, "s", "main", &mut out);
+        assert_eq!(out.len(), 2);
+        assert_eq!(after, Some(1));
+    }
+
+    #[test]
+    fn no_cost_state_row_means_no_count() {
+        let rows = parse(&[assistant("m1"), assistant("m2")]);
+        let mut out = Vec::new();
+        assert_eq!(calls_from_rows(rows, "s", "main", &mut out), None);
+        assert_eq!(out.len(), 2);
+    }
+
+    #[test]
+    fn snapshot_coverage_counts_sessions_with_and_without_a_row() {
+        let with = |usd| match claude::parse_row(&cost_state(usd)) {
+            Some(Row::CostState(c)) => c,
+            _ => panic!("expected cost-state"),
+        };
+        let mut s = Snapshots::default();
+        s.add(Some(&with(1.5)));
+        s.add(None);
+        s.add(Some(&with(2.0)));
+        s.add(None);
+        assert_eq!((s.with_row, s.sessions), (2, 4));
+        let line = s.line();
+        assert!(line.contains("2 of 4 sessions have one"), "{line}");
+        assert!(line.contains("lower bound"), "{line}");
+        assert!(line.contains("not comparable"), "{line}");
+    }
+
+    #[test]
+    fn snapshot_line_says_so_when_no_session_has_a_row() {
+        let mut s = Snapshots::default();
+        s.add(None);
+        s.add(None);
+        let line = s.line();
+        assert!(line.contains("none of the 2 sessions has one"), "{line}");
+        assert!(!line.contains('$'), "{line}");
+    }
 }

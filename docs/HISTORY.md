@@ -3,9 +3,11 @@
 How the agent rosters evolved and what each version measured. Newest
 first. Every entry answers: what changed, why, and what the numbers said.
 
-Measured with `tools/harness-cost`. Claude Code numbers use Claude's own
-`cost-state` totals where present (authoritative) and Anthropic API list
-prices for per-model and per-agent breakdowns. On a subscription the
+Measured with `tools/harness-cost`. Claude Code's own `cost-state` rows
+are a partial snapshot (most sessions have none, and the last is often
+written mid-session), so use Anthropic API list prices; "Claude-reported
+cost-state" numbers in older entries below understate cost (see
+`docs/director-api-cost.md`). On a subscription the
 dollars are an *equivalent*, not a bill; the orchestrator-vs-subagent
 share and the cache-read token counts are the numbers that matter.
 

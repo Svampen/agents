@@ -77,10 +77,78 @@ Uncached input is under 0.2% of cost in every row.
 - **Fable 5.2 is 20% cheaper than Fable 5.1** on every column, so the
   October Fable figures overstate what the same work costs today.
 
-## Claude Code's own figure is much lower
+## Why Claude Code's own figure is much lower
 
-Claude Code's cost-state rows (whole sessions) report $134.19 for the
-director-opus sessions and $84.23 for director-fable, against $597.79 and
-$248.95 at list prices. This was not investigated; do not use the
-Claude-reported figure as an API estimate without finding out why it
-differs.
+Investigated 2026-11-10. Summing Claude Code's last cost-state row per
+session gives $134.19 for director-opus and $84.23 for director-fable,
+against $597.79 and $248.95 at list prices. The list-price figures above
+stand; the cost-state figure is a partial snapshot, not a session cost.
+
+**What cost-state is.** A snapshot row Claude Code writes into the main
+session transcript at a few moments, holding its running total for that
+process. It is not written at the end of a session. From the data it
+appears to be written when a session is picked up again after a long idle
+gap (median gap before a row about 23 hours); that trigger is an
+inference, not confirmed.
+
+- **Coverage.** 33 of 112 director-opus sessions and 5 of 14 director-fable
+  sessions have any row. Sessions without one counted as $0.
+- **Staleness.** Where a row exists, the last one is often written long
+  before the session's last call. In the opus sessions with a row, 1,378
+  of 3,491 main-transcript calls came after it.
+
+| | director-opus | director-fable |
+|---|---:|---:|
+| List price, all sessions | $597.79 | $248.95 |
+| Last cost-state row, summed | $134.19 | $84.23 |
+| Gap | about $464 | about $165 |
+| Sessions with no row (list price) | $355 | $154 |
+| Calls after the last row (list price) | $110 | $14 |
+| Less: cost-state above list price on the calls before the row | -$2 | -$3 |
+
+Sessions with no row are about three quarters of the gap for opus and over
+nine tenths for fable; calls after the last row are nearly all the rest.
+
+**The check that matters.** Comparing each last row with the list price of
+only the calls made before it, the two agree: $134.19 against $132.56 for
+opus (1.2% apart) and $84.23 against $81.44 for fable (3.4% apart). Claude
+Code's own accounting confirms the list-price method; it does not
+contradict it.
+
+Three reconciled sessions (ids left out):
+
+| Session | Variant | Main calls | Last row after call | Row | List price up to that call | Whole session at list |
+|---|---|---:|---:|---:|---:|---:|
+| A | director-opus | 291 | 69 | $3.86 | $3.30 | $31.14 |
+| B | director-fable | 35 | 14 | $2.46 | $2.24 | $4.93 |
+| C | director-fable | 375 | 370 | $70.42 | $63.02 | $72.91 |
+
+For a single session the row and the list price of the calls before it can
+be 10 to 17% apart (as in all three examples), while summed over all
+sessions with a row they are 1.2% and 3.4% apart; the per-session spread is
+not explained. In C the row is close to the whole-session figure because it
+was written near the end.
+
+**Ruled out.**
+
+- Double counting: no call id appears in more than one transcript file;
+  per-file de-duplication is needed and is done.
+- Different cache prices: cost-state's per-model cost matches list rates
+  for cache reads and output.
+- Subagents: cost-state includes subagent models.
+- Wrong session selection: every cost-state row's session id matches the
+  transcript file it sits in, no subagent transcript holds a row, and an
+  independent recomputation from the raw transcripts reproduced the
+  list-price totals ($248.95 for director-fable exactly, director-opus
+  within $1).
+
+**Small leftovers, a few percent, unexplained.** Cost-state carries about
+5% more cache-read tokens than the transcripts hold, and in 17 opus
+sessions it lists small haiku use ($0.18 in total) with no transcript, so
+Claude Code makes a few calls it does not write to transcripts. A
+cost-state row also restarts from zero when a session is continued in a new
+process (seen once).
+
+**For the estimate.** The list-price figures in this document stand as the
+API estimate for these sessions, with a few percent of possible undercount.
+Do not use the cost-state figure as a session cost.
