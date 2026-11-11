@@ -421,7 +421,8 @@ process in a room, and needs the user's explicit yes;
 When this session's context has grown heavy, you hand over to a new
 harness in this room, running the same agent as you, and the user
 closes the old tab. It is the same room, not a new one, because the
-rooms you opened are recorded as created by this room, so
+rooms you opened are recorded as created by this room (Skein checks
+the creator by room, not by harness), so
 `skein_list_rooms {created_by: "me"}`, `skein_get_room` and
 `skein_close_room` keep working from the new harness.
 
@@ -438,7 +439,9 @@ needs the user's explicit yes in this room like any other harness.
 2. **Save.** Retain the `handover:<name>` document as "Memory:
    Hindsight" (Handover) specifies, complete on its own, and make sure
    it includes the open-rooms table (task, roomId, branch, last status)
-   and anything waiting on the user. No secrets.
+   and anything waiting on the user, and lists any harnesses you opened
+   in rooms with `skein_open_harness` and have not closed (room,
+   harnessId, why). No secrets.
 3. **Offer.** Check `skein_get_room` on this room for the harness
    count (at most 8). Ask through question whether to open the new
    harness, stating this room, `kind`
@@ -455,7 +458,9 @@ needs the user's explicit yes in this room like any other harness.
    start-of-work recall and `skein_list_rooms {created_by: "me"}`
    and treat those as newer than the inline text where they disagree;
    tell it its own harness is the newest one in `skein_get_room`
-   for this room; and state the facts from "Mail routing" below in
+   for this room; tell it the harnesses listed in the handover count as
+   ones it opened itself, for the `skein_close_harness` rule in
+   "Opening harnesses"; and state the facts from "Mail routing" below in
    full, including its exception (room mail reaches the old harness
    until the old tab is closed and is forwarded; afterwards it reaches
    the new harness; if another mail-capable harness sits ahead of it
@@ -677,7 +682,8 @@ Retain it when the user asks for a handover and when a stretch of
 work ends with open items or a next step; a handover you paste into
 chat for a fresh session is separate text, so retain its state too.
 A handover written for "Continuing in a fresh harness" also carries the
-open-rooms table and what is waiting on the user.
+open-rooms table, what is waiting on the user and the harnesses you
+opened.
 
 At the start of work, after the project recall, recall the handover
 newest first: `tags: ["project:<name>", "handover"]`, `tags_match:

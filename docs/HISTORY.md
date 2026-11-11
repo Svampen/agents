@@ -42,6 +42,20 @@ stored per recipient harness and do not move when it closes.
 Consequence: no re-addressing is needed once the old tab is closed; the
 old director forwards in the gap.
 
+**Skein creator scope, verified 2026-11-11 against the same commit:** a
+room's `created_by` stores both a room id and a harness id, but every
+creator check compares only the room id with the caller's room id:
+`list_rooms {created_by: "me"}` (`verbs/list_rooms.rs`), `close_room`
+(`not_creator`, `verbs/room_close.rs`), `open_harness` and
+`close_harness` (`not_in_scope`, `verbs/harness_control.rs`).
+`get_room` has no creator restriction. `created_by` is written once at
+`create_room` and never rewritten. Consequence: the premise of the flow
+holds, a new harness in the same room keeps `list_rooms`, `close_room`,
+`open_harness` and `close_harness` working on every room the old one
+opened. Skein does not record which harness opened a harness, so the
+handover lists the extra harnesses the old director opened, for the new
+one to close.
+
 **Illustration:** `docs/explainers/director-fresh-harness.html` shows the
 flow and where room mail goes before and after the old tab is closed.
 
