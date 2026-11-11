@@ -279,7 +279,7 @@ pub fn generate(
     let mut prompts = BTreeMap::new();
     for (name, role) in agents {
         let body = role
-            .render_body(Harness::OpenCode)
+            .render_body(Harness::OpenCode, name)
             .with_context(|| format!("render {name} for OpenCode"))?;
         let mut body = body.trim_start_matches('\n').to_owned();
         if !body.ends_with('\n') {

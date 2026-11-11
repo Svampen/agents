@@ -13,6 +13,42 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.38 / OpenCode v3.18 — 2026-11-11 — director continues in a fresh harness
+
+**What changed:** the director has a new section, "Continuing in a fresh
+harness". When the user asks for a handover (or accepts the days-long-
+session offer in "Context hygiene"), the director drains its mail,
+retains the handover with the open-rooms table, asks, and on an explicit
+yes opens a new harness in the same room running the same agent, with
+the handover inline in the prompt. The user then closes the old tab. The
+old director forwards room mail to the new harness in the gap. The
+agentgen tag `{{agent}}` renders the output agent's own name, so Claude
+variant bodies (director-opus, director-fable) are now rendered per
+variant rather than copied from the base role.
+
+**Why:** a director session's context grows over days, and the user had
+no way to continue in a fresh context without losing the room's creator
+identity: rooms opened by the old session are recorded as created by
+this room, so a new room could not list, inspect or close them.
+
+**Skein routing, verified 2026-11-11 against Skein source and docs at
+commit 147bd95 (four commits after the 0.5.5 build, 4e54bae, that was
+running):** a room id is resolved at send time to the
+first harness in room order that can read mail (Skein
+`docs/agent-api.md`, `send_message`; source `mail_lead_harness` in
+`app/src-tauri/src/agent_api/verbs/mail_routing.rs`). The lead is
+computed, not stored; new harnesses are appended last; messages are
+stored per recipient harness and do not move when it closes.
+Consequence: no re-addressing is needed once the old tab is closed; the
+old director forwards in the gap.
+
+**Illustration:** `docs/explainers/director-fresh-harness.html` shows the
+flow and where room mail goes before and after the old tab is closed.
+
+**Measured:** not yet measured.
+
+---
+
 ## Roster v5.37 / OpenCode v3.17 — 2026-11-10 — retain only dated events and decisions with a reason
 
 **What changed:** director and orchestrator (both harnesses) retain only

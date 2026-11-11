@@ -135,7 +135,7 @@ style is a project's `docs/design/architecture.md` (Mermaid) and
 Source: `agents/src/roles/<role>.md`, one per role (9), shared with
 OpenCode, and `agents/src/variants.toml` for model/effort variants. A
 role is TOML frontmatter (`+++`) plus a body written with tags
-(`{{tool:read}}`, `{{skein:x}}`, `{{harness}}`, `{{#claude}}...{{/claude}}`)
+(`{{tool:read}}`, `{{skein:x}}`, `{{harness}}`, `{{agent}}` (the output agent's own name), `{{#claude}}...{{/claude}}`)
 that render per harness; a harness-only tool in shared text is an error.
 The frontmatter fields: `name`, `description`, `color`, `mode`,
 `tools` (tool ids), `shell` (`none|readonly|build|git|full`),

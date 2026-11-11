@@ -1,7 +1,8 @@
 //! Body templating: one role body renders for Claude Code or OpenCode.
 //!
 //! Tags: `{{tool:<id>}}`, `{{skein:<x>}}`, `{{hindsight:<x>}}`, `{{harness}}`,
-//! `{{instructions}}`, inline `{{claude:text}}` / `{{opencode:text}}`, and
+//! `{{instructions}}`, `{{agent}}` (the output agent's own name, a variant's
+//! included), inline `{{claude:text}}` / `{{opencode:text}}`, and
 //! block markers `{{#claude}}`..`{{/claude}}`, `{{#opencode}}`..`{{/opencode}}`
 //! alone on their line (the marker lines are dropped).
 
@@ -76,7 +77,9 @@ fn block_marker(line: &str) -> Option<(bool, Harness)> {
     }
 }
 
-pub fn render(body: &str, h: Harness) -> Result<String> {
+/// `agent` is the name of the agent file being written (a variant's own name
+/// for variants); it is what `{{agent}}` renders to.
+pub fn render(body: &str, h: Harness, agent: &str) -> Result<String> {
     let mut out = String::new();
     let mut open: Option<Harness> = None;
     for (n, line) in body.split_inclusive('\n').enumerate() {
@@ -93,7 +96,7 @@ pub fn render(body: &str, h: Harness) -> Result<String> {
         if open.is_some_and(|o| o != h) {
             continue;
         }
-        out.push_str(&inline(line, h).map_err(|e| anyhow::anyhow!("line {lineno}: {e}"))?);
+        out.push_str(&inline(line, h, agent).map_err(|e| anyhow::anyhow!("line {lineno}: {e}"))?);
     }
     if open.is_some() {
         bail!("unclosed block");
@@ -101,7 +104,7 @@ pub fn render(body: &str, h: Harness) -> Result<String> {
     Ok(out)
 }
 
-fn inline(line: &str, h: Harness) -> Result<String> {
+fn inline(line: &str, h: Harness, agent: &str) -> Result<String> {
     let mut out = String::new();
     let mut rest = line;
     while let Some(i) = rest.find("{{") {
@@ -110,20 +113,21 @@ fn inline(line: &str, h: Harness) -> Result<String> {
         let Some(j) = after.find("}}") else {
             bail!("unterminated tag");
         };
-        out.push_str(&tag(&after[..j], h)?);
+        out.push_str(&tag(&after[..j], h, agent)?);
         rest = &after[j + 2..];
     }
     out.push_str(rest);
     Ok(out)
 }
 
-fn tag(t: &str, h: Harness) -> Result<String> {
+fn tag(t: &str, h: Harness, agent: &str) -> Result<String> {
     let (kind, arg) = match t.split_once(':') {
         Some((k, a)) => (k, Some(a)),
         None => (t, None),
     };
     Ok(match (kind, arg) {
         ("harness", None) => harness_name(h).to_owned(),
+        ("agent", None) => agent.to_owned(),
         ("instructions", None) => match h {
             Harness::Claude => "CLAUDE.md",
             Harness::OpenCode => "AGENTS.md",
@@ -160,6 +164,20 @@ fn tag(t: &str, h: Harness) -> Result<String> {
 mod tests {
     use super::*;
     use Harness::{Claude, OpenCode};
+
+    fn render(body: &str, h: Harness) -> Result<String> {
+        super::render(body, h, "coder")
+    }
+
+    #[test]
+    fn agent_renders_the_passed_name() {
+        for h in [Claude, OpenCode] {
+            assert_eq!(
+                super::render("I am {{agent}}.", h, "director-opus").unwrap(),
+                "I am director-opus."
+            );
+        }
+    }
 
     #[test]
     fn tool_names_per_harness() {
@@ -227,6 +245,7 @@ mod tests {
     fn errors() {
         assert!(render("{{bogus}}", Claude).is_err());
         assert!(render("{{harness:x}}", Claude).is_err());
+        assert!(render("{{agent:x}}", Claude).is_err());
         assert!(render("{{#claude}}\nx\n", Claude).is_err());
         assert!(render("x\n{{/claude}}\n", Claude).is_err());
         assert!(

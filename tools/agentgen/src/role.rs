@@ -185,8 +185,8 @@ impl Role {
         fm
     }
 
-    pub fn render_body(&self, h: Harness) -> Result<String> {
-        template::render(&self.body, h)
+    pub fn render_body(&self, h: Harness, agent: &str) -> Result<String> {
+        template::render(&self.body, h, agent)
     }
 }
 

@@ -262,7 +262,7 @@ fn generate(src: &Path) -> Result<BTreeMap<String, String>> {
         let t = Template {
             frontmatter: role.claude_frontmatter(),
             body: role
-                .render_body(Harness::Claude)
+                .render_body(Harness::Claude, stem)
                 .with_context(|| format!("render {stem}"))?,
         };
         outputs.insert(stem.clone(), render(&t));
@@ -270,10 +270,11 @@ fn generate(src: &Path) -> Result<BTreeMap<String, String>> {
     }
     for variant in load_variants(src, &roles)? {
         if variant.harnesses.iter().any(|h| h == "claude") {
-            outputs.insert(
-                variant.name.clone(),
-                render(&apply(&templates[&variant.from], &variant)),
-            );
+            let mut t = apply(&templates[&variant.from], &variant);
+            t.body = roles[&variant.from]
+                .render_body(Harness::Claude, &variant.name)
+                .with_context(|| format!("render {}", variant.name))?;
+            outputs.insert(variant.name.clone(), render(&t));
         }
     }
     Ok(outputs)
