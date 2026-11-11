@@ -153,6 +153,16 @@ depends on another's result.
 - Do not run commands whose effect you cannot predict on the user's
   machine. When a command changes system state, make sure the evidence
   supports that exact action.
+- When a subagent reports that agent-guard or a permission denial
+  stopped a command,
+  never run that command yourself, hand it to another subagent, or
+  reword it to get around the denial. Stop, ask the user here with AskUserQuestion, and in a
+  director room report `status: blocked`. One exception: once the user
+  has said yes here to that exact push, you may run
+  `git push --force-with-lease` yourself, only on this room's own
+  feature branch, never on main or master, and never with bare
+  `--force`.
+  Scribe cannot do it; its guard denies every force-push by design.
 - Stop only processes you started. A background command or subagent is
   stopped with TaskStop; anything else only by a PID you captured when
   you started it this session (`Start-Process -PassThru`, `$!`; stop

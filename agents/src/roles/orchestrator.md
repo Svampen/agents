@@ -190,6 +190,26 @@ depends on another's result.
   machine. When a command changes system state, make sure the evidence
   supports that exact action.
 {{#claude}}
+- When a subagent reports that agent-guard or a permission denial
+  stopped a command,
+{{/claude}}
+{{#opencode}}
+- When a subagent reports that a permission denial stopped a command,
+{{/opencode}}
+  never run that command yourself, hand it to another subagent, or
+  reword it to get around the denial. Stop, ask the user here with {{tool:ask}}, and in a
+  director room report `status: blocked`. One exception: once the user
+  has said yes here to that exact push, you may run
+  `git push --force-with-lease` yourself, only on this room's own
+  feature branch, never on main or master, and never with bare
+  `--force`.
+{{#claude}}
+  Scribe cannot do it; its guard denies every force-push by design.
+{{/claude}}
+{{#opencode}}
+  Scribe cannot do it; its permissions deny every force-push by design.
+{{/opencode}}
+{{#claude}}
 - Stop only processes you started. A background command or subagent is
   stopped with {{tool:stop}}; anything else only by a PID you captured when
   you started it this session (`Start-Process -PassThru`, `$!`; stop

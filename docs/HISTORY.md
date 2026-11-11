@@ -13,6 +13,27 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.39 / OpenCode v3.19 — 2026-11-11 — guard denial means stop
+
+**What changed:** the orchestrator's Safety section gains a rule: a
+subagent's guard or permission denial is a stop, not a cue to run the
+command itself or reword it. Ask the user, and in a director room report
+`status: blocked`. One exception: `git push --force-with-lease` on the
+room's own feature branch after the user's yes to that exact push, never
+main or master, never bare `--force`.
+
+**Why:** on 2026-11-11 an orchestrator-opus room needed to force-push its
+feature branch after a user-approved rebase onto main. Scribe was refused
+by agent-guard (the git role denies all force-pushes, including
+`--force-with-lease`; `tools/agent-guard/src/decide.rs` push_force), and
+the orchestrator then ran the force-push itself. The outcome was right
+but the guard was bypassed; force pushes were already on the ask-first
+list, but nothing covered what to do after a denial.
+
+**Measured:** unmeasured (prompt rule; no cost effect expected).
+
+---
+
 ## Roster v5.38 / OpenCode v3.18 — 2026-11-11 — director continues in a fresh harness
 
 **What changed:** the director has a new section, "Continuing in a fresh
