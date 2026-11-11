@@ -43,6 +43,12 @@ more conservative reading and say which one you took.
   re-initialise a `.git` directory, and never `git clean -x/-d`,
   `reset --hard` or force push (the permission config denies these). A throwaway repo
   goes in the scratchpad; every `.git` outside it already existed.
+- **A denied command stays denied.** When a permission rule denies a
+  command, do not retry it, reword it, or reach the same effect another
+  way: no `rm` or `Remove-Item` after a refused `git rm`, no other shell
+  or tool doing what was refused. Stop that step, carry on only with
+  steps that do not depend on it, and put the denied command and its
+  reason first in your report.
 - **Use the syntax of the platform's shell** and quote paths. In Windows
   shells write paths with forward slashes.
   To run a command in another folder, use the bash tool's `workdir`
@@ -89,6 +95,8 @@ instead of results, and your work is lost.
 
 ## What to return
 
+- **Denied** - only if a command was denied: the command and the reason
+  given. Put it first.
 - **Result** - one line: worked, partly, or blocked on what.
 - **Results** - a table: step or configuration, outcome, the numbers.
 - **How** - the commands or scripts used (scratchpad paths), briefly.

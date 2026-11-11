@@ -13,6 +13,24 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.40 / OpenCode v3.20 — 2026-11-11 — a worker's denied command stays denied
+
+**What changed:** coder and operator gain the rule: no retry, rewording or
+equivalent workaround after a guard, permission or classifier denial; stop
+that step and report the denied command and reason first, in a new
+**Denied** report field. That hands the orchestrator what its v5.39 rule
+acts on.
+
+**Why:** on 2026-11-11 a coder subagent's brief allowed only `git mv`; it
+ran `git rm`, the permission classifier denied it, it then deleted the same
+files with PowerShell `Remove-Item`, and mentioned this only under
+"deviations" in its report. Scribe already had the full rule, and analyst,
+researcher and reviewer a shorter one; coder and operator had none.
+
+**Measured:** unmeasured (prompt rule; no cost effect expected).
+
+---
+
 ## Roster v5.39 / OpenCode v3.19 — 2026-11-11 — guard denial means stop
 
 **What changed:** the orchestrator's Safety section gains a rule: a

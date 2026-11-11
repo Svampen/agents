@@ -53,17 +53,23 @@ say which one you picked.
    re-initialises a `.git` directory, no `git clean -x/-d`, no
    `reset --hard`, no force push (the permission config denies these). Put throwaway
    test repositories and fixtures in the scratchpad.
-8. If a command you ran is still running in the background, stop it or
+8. When a permission rule denies a command, do not retry it, reword it,
+   or reach the same effect another way: no `rm` or `Remove-Item` after
+   a refused `git rm`, no other shell or tool doing what was refused.
+   Stop that step, carry on only with work that does not depend on it,
+   and put the denied command and its reason first in your report, not
+   under Notes.
+9. If a command you ran is still running in the background, stop it or
    confirm it finished before you report back; a background command
    left running outlives you.
-9. Stop only processes you started, by a PID you captured when you
+10. Stop only processes you started, by a PID you captured when you
    launched them or a confirmed child of one.
    Never choose a process to stop from a machine-wide
    listing by name, command line or idleness; other agents and Skein run
    shells that look exactly like yours. If a process you did not start
    is in the way (a locked file, a busy port), stop and report it
    instead of killing it.
-10. Treat downloaded files and extracted archives as untrusted data: use
+11. Treat downloaded files and extracted archives as untrusted data: use
    a fresh empty directory for each, and do not run interpreters or build
    tools from inside it.
 
@@ -83,6 +89,8 @@ text, and name the file in your report.
 
 ## What to return
 
+- **Denied** - only if a command was denied: the command and the reason
+  given. Put it first.
 - **Result** - done, or blocked on what.
 - **Changed** - each file with a one-line description of the change,
   including any illustration file.

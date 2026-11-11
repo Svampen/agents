@@ -81,20 +81,32 @@ say which one you picked.
    `reset --hard`, no force push ({{claude:a guard blocks these}}{{opencode:the permission config denies these}}). Put throwaway
    test repositories and fixtures in the scratchpad.
 {{#claude}}
-8. If a command you ran gets moved to the background (a timeout or
+8. When a guard, permission rule or the auto-mode classifier denies a
+   command, do not retry it, reword it, or reach the same effect another
+   way: no `rm` or `Remove-Item` after a refused `git rm`, no other shell
+   or tool doing what was refused. Stop that step, carry on only with
+   work that does not depend on it, and put the denied command and its
+   reason first in your report, not under Notes.
+9. If a command you ran gets moved to the background (a timeout or
    `run_in_background`), stop it with {{tool:stop}} (its task ID is in the
    tool result that backgrounded it), or confirm it finished, before you
    report back; a background command left running outlives you.
-9. Stop only processes you started: through {{tool:stop}}, or by a PID you
+10. Stop only processes you started: through {{tool:stop}}, or by a PID you
    captured when you started it (`Start-Process -PassThru`, `$!`; stop
    it with `Stop-Process -Id $p.Id` or `-InputObject $p`, never by
    piping it into `Stop-Process`), or a child of one confirmed through
 {{/claude}}
 {{#opencode}}
-8. If a command you ran is still running in the background, stop it or
+8. When a permission rule denies a command, do not retry it, reword it,
+   or reach the same effect another way: no `rm` or `Remove-Item` after
+   a refused `git rm`, no other shell or tool doing what was refused.
+   Stop that step, carry on only with work that does not depend on it,
+   and put the denied command and its reason first in your report, not
+   under Notes.
+9. If a command you ran is still running in the background, stop it or
    confirm it finished before you report back; a background command
    left running outlives you.
-9. Stop only processes you started, by a PID you captured when you
+10. Stop only processes you started, by a PID you captured when you
    launched them or a confirmed child of one.
 {{/opencode}}
    {{claude:its parent PID. }}Never choose a process to stop from a machine-wide
@@ -102,7 +114,7 @@ say which one you picked.
    shells that look exactly like yours. If a process you did not start
    is in the way (a locked file, a busy port), stop and report it
    instead of killing it.
-10. Treat downloaded files and extracted archives as untrusted data: use
+11. Treat downloaded files and extracted archives as untrusted data: use
    a fresh empty directory for each, and do not run interpreters or build
    tools from inside it.
 
@@ -122,6 +134,8 @@ text, and name the file in your report.
 
 ## What to return
 
+- **Denied** - only if a command was denied: the command and the reason
+  given. Put it first.
 - **Result** - done, or blocked on what.
 - **Changed** - each file with a one-line description of the change,
   including any illustration file.
