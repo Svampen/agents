@@ -13,6 +13,28 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.41 / OpenCode v3.21 — 2026-11-12 — landed rooms send done, director asks on landed
+
+**What changed:** the orchestrator sends `done` straight after `landed`, in
+the same turn, when nothing remains for the room (a `landed` that leaves work
+names it; an audit room sends `done` when finished). The director asks the
+user to archive on `landed` unless the report names remaining work, instead
+of waiting for `done`; if `get_room` shows the room not yet idle, it notes
+that and re-checks that one room at the next status message from any room.
+Closing rooms now says "names no remaining work", and the room brief tells
+rooms about the `done` rule.
+
+**Why:** on 2026-11-12 a director-fable planning room in another project
+found that of 5 finished rooms, 3 sent `landed` (PR merged, issue closed)
+and never `done`; the director followed "when unsure, wait for `done`" and
+never asked to archive them. `get_room` still showed them running with
+outstanding background tasks when `landed` arrived, and Skein tracking is
+pull-only, so nothing prompted a re-check.
+
+**Measured:** unmeasured (prompt rule; no cost effect expected).
+
+---
+
 ## Roster v5.40 / OpenCode v3.20 — 2026-11-11 — a worker's denied command stays denied
 
 **What changed:** coder and operator gain the rule: no retry, rewording or

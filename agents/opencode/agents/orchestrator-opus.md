@@ -569,6 +569,12 @@ illustration file), `landed` (commit or pull request), `done`. Format: first lin
 `status: <started|blocked|review|landed|done> — <room task>`, then at
 most about 10 lines. No other progress chatter.
 
+After `landed`, if nothing remains for this room, send `done` straight after
+it in the same turn. If something remains (follow-up work, a later step), the
+`landed` report names it, and `done` follows when that finishes. A room that
+finishes without landing anything (an audit, say) sends `done` when its work
+is complete.
+
 A decision that is the user's is asked here, in this room, through
 question, and you wait for the answer here. This room is the one
 place the user sees that question. The `blocked` report is only a
