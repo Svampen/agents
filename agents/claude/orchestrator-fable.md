@@ -461,6 +461,12 @@ it in the same turn. If something remains (follow-up work, a later step), the
 finishes without landing anything (an audit, say) sends `done` when its work
 is complete.
 
+`landed` and `done` are the last tool calls of your turn. Do everything
+else first - the outcome or handover retain, the reviewer's thread
+replies, any other tool call - and send them only then, so the room is
+about to go idle when the director reads them. Only your closing reply
+to the user may follow.
+
 A decision that is the user's is asked here, in this room, through
 AskUserQuestion, and you wait for the answer here. This room is the one
 place the user sees that question. The `blocked` report is only a
@@ -569,7 +575,8 @@ only when the context names the assistant as the speaker - with
 that add up, not a document that replaces itself. Never diffs or tool
 output; the no-secrets rule below applies. To find outcomes later,
 recall with `types: ["experience"]`; without it, observations
-consolidated from them can take their place in the results.
+consolidated from them can take their place in the results. In a
+director room, retain the outcome before you send `landed`.
 
 Every recall passes `max_tokens` explicitly. The server's documented
 default does not apply when the parameter is omitted, and `budget`

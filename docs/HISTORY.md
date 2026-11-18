@@ -13,6 +13,26 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.43 / OpenCode v3.23 — 2026-11-19 — landed/done are a room's last act; director asks to archive without waiting for idle
+
+**What changed:** the orchestrator sends `landed` and `done` as its last tool
+calls, after the outcome retain and any other tool call, and retains the
+outcome before `landed`. The director asks the archive question on `done`, or
+on a `landed` naming no remaining work, once `get_room` shows a sign-off that
+is approved and not stale. It no longer needs the room to be idle, and it
+names a running room or outstanding work in the question. The deferred
+"re-check at the next status message" is removed.
+
+**Why:** a room sent `landed` and `done` mid-turn and then kept working
+(retain, summary). The director saw `running`, deferred the question, and
+sometimes forgot it. Later checks always showed `waiting`, so the problem was
+only timing. `close_room` checks only the sign-off, and archiving is
+reversible and still needs the user's yes.
+
+**Measured:** unmeasured (prompt rule; no cost effect expected).
+
+---
+
 ## Roster v5.42 / OpenCode v3.22 — 2026-11-18 — liaison role: one user contact for all directors
 
 **What changed:** new role `liaison` (variants `liaison-fable`, Claude only,
