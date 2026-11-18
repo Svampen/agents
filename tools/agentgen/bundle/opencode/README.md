@@ -1,7 +1,7 @@
 # OpenCode agents (GitHub Copilot)
 
-An OpenCode agent roster installed as global agent files: two primary agents
-(orchestrator, director) that delegate to explore, researcher, analyst, coder,
+An OpenCode agent roster installed as global agent files: three primary agents
+(orchestrator, director, liaison) that delegate to explore, researcher, analyst, coder,
 operator, scribe and reviewer subagents, all on GitHub Copilot models. It needs
 `opencode` on your PATH and nothing else.
 
@@ -104,11 +104,11 @@ approach.
     oc
 
 Then, once, type `/connect` and choose GitHub Copilot. Tab switches between the
-two primary agents, orchestrator and director.
+three primary agents, orchestrator, director and liaison.
 
 ## Models
 
-orchestrator and director: `github-copilot/claude-opus-5.5`. coder, reviewer,
+orchestrator, director and liaison: `github-copilot/claude-opus-5.5`. coder, reviewer,
 analyst, researcher and operator: `claude-sonnet-5.5`. explore and scribe:
 `claude-haiku-4.5`. If a model is missing from the picker, an organization
 admin may need to enable it in the Copilot policy settings.
@@ -116,7 +116,8 @@ admin may need to enable it in the Copilot policy settings.
 ## In Skein
 
 - Pick agent `director` for a main-branch room and `orchestrator` for worktree
-  rooms.
+  rooms. Pick `liaison` in a room of its own as the single contact for all
+  directors (it has no shell and cannot notify; it tells you in chat).
 - Skein's own agent API (the `skein_*` tools) is injected automatically.
 - Add `OPENCODE_ENABLE_EXA=1` to Skein's extra environment settings so the
   researcher's websearch works.

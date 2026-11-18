@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liaison: who talks to whom in Skein</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #fbfaf7;
+    --fg: #1f2328;
+    --muted: #57606a;
+    --accent: #0b5fc4;
+    --accent-2: #b35900;
+    --surface: #ffffff;
+    --border: #c9ced6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c;
+      --fg: #e6e8eb;
+      --muted: #a3acb8;
+      --accent: #6cb0ff;
+      --accent-2: #ffb454;
+      --surface: #1d2229;
+      --border: #3a424d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 2rem 1rem 4rem;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 1.125rem;
+    line-height: 1.6;
+    text-align: left;
+  }
+  main { max-width: 64rem; margin: 0 auto; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 .25rem; }
+  h2 { font-size: 1.4rem; margin: 2.5rem 0 1rem; }
+  .lede { color: var(--muted); margin: 0 0 1rem; }
+  .scene {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    align-items: start;
+  }
+  @media (min-width: 52rem) {
+    .scene { grid-template-columns: 3fr 2fr; }
+  }
+  figure {
+    margin: 0;
+    padding: 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: .75rem;
+  }
+  figure svg { width: 100%; height: auto; display: block; color: var(--fg); }
+  figcaption { margin-top: .75rem; font-weight: 600; }
+  .source { margin: .5rem 0 0; font-size: .9rem; color: var(--muted); }
+  ol.steps { margin: 0; padding-left: 1.5rem; }
+  ol.steps li { margin-bottom: .9rem; padding-left: .25rem; }
+  ol.steps li::marker { color: var(--accent); font-weight: 700; }
+  .prose p { margin: 0 0 .9rem; }
+  code { font: .92em ui-monospace, Consolas, monospace; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); }
+  th, td { text-align: left; padding: .55rem .75rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-size: .95rem; }
+  .risk {
+    margin-top: 1.5rem;
+    padding: 1rem 1.25rem;
+    background: var(--surface);
+    border: 2px solid var(--accent-2);
+    border-radius: .75rem;
+  }
+  .risk h3 { margin: 0 0 .4rem; font-size: 1.1rem; color: var(--accent-2); }
+  .risk p { margin: 0; }
+
+  /* Box, badge and arrow styling: variables and currentColor only. */
+  .box { fill: var(--surface); stroke: var(--accent); stroke-width: 2.5; }
+  .box-l { fill: var(--surface); stroke: var(--accent-2); stroke-width: 2.5; }
+  .zone { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 7 5; }
+  .badge { fill: var(--accent); }
+  .badge-n { fill: var(--bg); font: 700 14px system-ui, sans-serif; text-anchor: middle; }
+  .label { fill: currentColor; font: 600 16px system-ui, sans-serif; text-anchor: middle; }
+  .sub { fill: var(--muted); font: 13px system-ui, sans-serif; text-anchor: middle; }
+  .sub-l { fill: var(--muted); font: 13px system-ui, sans-serif; text-anchor: start; }
+  .msg { fill: currentColor; font: 12px ui-monospace, Consolas, monospace; text-anchor: start; }
+  .arrow { stroke: var(--accent-2); stroke-width: 3; fill: none; }
+  .read { stroke: var(--accent); stroke-width: 3; fill: none; stroke-dasharray: 8 5; }
+  .plain { stroke: var(--muted); stroke-width: 2; fill: none; }
+  .life { stroke: var(--border); stroke-width: 2; stroke-dasharray: 4 4; }
+  .mk { fill: var(--accent-2); }
+  .mk2 { fill: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Liaison: who talks to whom in Skein</h1>
+  <p class="lede">One liaison sits beside the directors, not above them. It reads everything, carries news to you, and relays your yes for three actions only.</p>
+
+  <h2>The cast and the three kinds of arrow</h2>
+  <section class="scene">
+    <div>
+      <figure>
+        <svg viewBox="0 0 800 520" role="img" aria-label="The liaison reads every room, mails the directors, and the user gives every gated yes inside the room concerned.">
+          <defs>
+            <marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path class="mk" d="M0 0 L10 5 L0 10 z"/>
+            </marker>
+            <marker id="headr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path class="mk2" d="M0 0 L10 5 L0 10 z"/>
+            </marker>
+          </defs>
+
+          <!-- user -->
+          <rect class="box" x="20" y="10" width="140" height="44" rx="12"/>
+          <text class="label" x="90" y="38">User</text>
+
+          <!-- liaison -->
+          <rect class="box-l" x="20" y="150" width="190" height="100" rx="14"/>
+          <text class="label" x="115" y="180">Liaison</text>
+          <text class="sub" x="115" y="202">own room, read only</text>
+          <text class="sub" x="115" y="222">no shell, files, subagents</text>
+
+          <!-- repo A -->
+          <rect class="zone" x="290" y="95" width="230" height="305" rx="14"/>
+          <text class="sub-l" x="302" y="115">Repo A</text>
+          <rect class="box" x="305" y="130" width="200" height="70" rx="14"/>
+          <text class="label" x="405" y="159">Director A</text>
+          <text class="sub" x="405" y="181">main-branch room</text>
+          <rect class="box" x="300" y="290" width="100" height="70" rx="12"/>
+          <text class="label" x="350" y="320">fix-login</text>
+          <text class="sub" x="350" y="342">worktree room</text>
+          <rect class="box" x="410" y="290" width="100" height="70" rx="12"/>
+          <text class="label" x="460" y="320">add-export</text>
+          <text class="sub" x="460" y="342">worktree room</text>
+          <line class="plain" x1="350" y1="290" x2="380" y2="202"/>
+          <line class="plain" x1="460" y1="290" x2="430" y2="202"/>
+          <text class="sub-l" x="462" y="250">reports</text>
+
+          <!-- repo B -->
+          <rect class="zone" x="545" y="95" width="230" height="305" rx="14"/>
+          <text class="sub-l" x="557" y="115">Repo B</text>
+          <rect class="box" x="560" y="130" width="200" height="70" rx="14"/>
+          <text class="label" x="660" y="159">Director B</text>
+          <text class="sub" x="660" y="181">main-branch room</text>
+          <rect class="box" x="555" y="290" width="100" height="70" rx="12"/>
+          <text class="label" x="605" y="320">room 1</text>
+          <text class="sub" x="605" y="342">worktree room</text>
+          <rect class="box" x="665" y="290" width="100" height="70" rx="12"/>
+          <text class="label" x="715" y="320">room 2</text>
+          <text class="sub" x="715" y="342">worktree room</text>
+          <line class="plain" x1="605" y1="290" x2="635" y2="202"/>
+          <line class="plain" x1="715" y1="290" x2="685" y2="202"/>
+
+          <!-- 2: mail from liaison to directors -->
+          <line class="arrow" x1="212" y1="190" x2="301" y2="170" marker-end="url(#head)"/>
+          <path class="arrow" d="M150 148 L170 78 L660 78 L660 126" marker-end="url(#head)"/>
+          <text class="sub-l" x="360" y="70">mail: requests out, events in (peer to peer)</text>
+
+          <!-- 1: read -->
+          <rect class="zone" x="20" y="430" width="755" height="70" rx="14"/>
+          <text class="label" x="397" y="458">Skein: every room on the install</text>
+          <text class="sub" x="397" y="480">list_rooms, get_room, list_harnesses, find_rooms_for_path</text>
+          <path class="read" d="M115 252 L115 426" marker-end="url(#headr)"/>
+          <text class="sub-l" x="125" y="330">read</text>
+
+          <!-- 4: yes in the room -->
+          <path class="arrow" d="M162 32 L268 32 L268 325 L296 325" marker-end="url(#head)"/>
+          <text class="sub-l" x="176" y="24">yes in the room concerned</text>
+
+          <!-- badges -->
+          <circle class="badge" cx="115" cy="300" r="13"/><text class="badge-n" x="115" y="305">1</text>
+          <circle class="badge" cx="250" cy="176" r="13"/><text class="badge-n" x="250" y="181">2</text>
+          <circle class="badge" cx="330" cy="78" r="13"/><text class="badge-n" x="330" y="83">3</text>
+          <circle class="badge" cx="268" cy="260" r="13"/><text class="badge-n" x="268" y="265">4</text>
+        </svg>
+        <figcaption>Read, mail and yes-in-the-room are three separate paths. There is no layer above the directors.</figcaption>
+      </figure>
+      <p class="source">Source. Renders: the liaison, director and orchestrator role files in agents/src/roles. Non-normative: the role text is authoritative.</p>
+    </div>
+    <ol class="steps">
+      <li><strong>Read.</strong> The liaison reads every room on the install with the Skein read verbs <code>list_rooms</code>, <code>get_room</code>, <code>list_harnesses</code> and <code>find_rooms_for_path</code>. It finds directors by the <code>agent</code> field in <code>list_harnesses</code> (<code>director</code> or <code>director-*</code>). It has no shell, no file tools and no subagents.</li>
+      <li><strong>Open and archive.</strong> Only the director that owns a repository opens its rooms (<code>create_room</code>), archives them (<code>close_room</code>) and opens harnesses (<code>open_harness</code>). The liaison has none of these verbs. It asks the owning director by Skein mail: <code>liaison: request — ...</code>. A director never opens rooms in another repository.</li>
+      <li><strong>Events.</strong> When a room reports <code>blocked</code>, <code>review</code>, <code>landed</code> or <code>done</code> to its director, or something waits on you in the director's own room, the director sends one line to each liaison harness: <code>liaison: &lt;event&gt; — &lt;task&gt; — room &lt;id&gt;</code>. The liaison tells you where to act and pulls detail from Skein itself. It announces itself once with <code>liaison: online</code>.</li>
+      <li><strong>Where a yes is given.</strong> Merge, push, pull request, sign-off and every other gated action: you say yes in the room concerned (its own pane or review pane). The liaison never carries those. A room's question is answered by you in that room, never by the liaison or a director.</li>
+    </ol>
+  </section>
+
+  <h2>The relayed yes, step by step</h2>
+  <p class="prose">Exactly three actions can be relayed through the liaison: open rooms, archive rooms, open a harness. Everything else stays step 4 above.</p>
+  <section class="scene">
+    <div>
+      <figure>
+        <svg viewBox="0 0 800 560" role="img" aria-label="The user asks the liaison, the liaison requests the director, the director proposes exact items, the user says yes in the liaison room, the liaison relays the yes, the director checks the sender and acts.">
+          <defs>
+            <marker id="head2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path class="mk" d="M0 0 L10 5 L0 10 z"/>
+            </marker>
+          </defs>
+          <rect class="box" x="30" y="10" width="140" height="40" rx="10"/>
+          <text class="label" x="100" y="36">User</text>
+          <rect class="box-l" x="330" y="10" width="140" height="40" rx="10"/>
+          <text class="label" x="400" y="36">Liaison</text>
+          <rect class="box" x="620" y="10" width="160" height="40" rx="10"/>
+          <text class="label" x="700" y="36">Owning director</text>
+          <line class="life" x1="100" y1="52" x2="100" y2="550"/>
+          <line class="life" x1="400" y1="52" x2="400" y2="550"/>
+          <line class="life" x1="700" y1="52" x2="700" y2="550"/>
+
+          <!-- 1 -->
+          <line class="arrow" x1="102" y1="90" x2="396" y2="90" marker-end="url(#head2)"/>
+          <text class="sub-l" x="130" y="80">asks for the work</text>
+          <!-- 2 -->
+          <line class="arrow" x1="402" y1="150" x2="696" y2="150" marker-end="url(#head2)"/>
+          <text class="msg" x="420" y="140">liaison: request — ...</text>
+          <!-- 3 -->
+          <line class="arrow" x1="698" y1="215" x2="404" y2="215" marker-end="url(#head2)"/>
+          <text class="msg" x="420" y="205">liaison: proposal — ...</text>
+          <text class="sub-l" x="420" y="232">exact items</text>
+          <!-- 4 -->
+          <line class="arrow" x1="398" y1="290" x2="104" y2="290" marker-end="url(#head2)"/>
+          <text class="sub-l" x="130" y="280">question dialog</text>
+          <!-- 5 -->
+          <line class="arrow" x1="102" y1="350" x2="396" y2="350" marker-end="url(#head2)"/>
+          <text class="sub-l" x="130" y="340">yes, in the liaison's room</text>
+          <!-- 6 -->
+          <line class="arrow" x1="402" y1="415" x2="696" y2="415" marker-end="url(#head2)"/>
+          <text class="msg" x="420" y="405">liaison: relayed yes — ...</text>
+          <text class="sub-l" x="420" y="432">your exact words + covered items</text>
+          <!-- 7 -->
+          <rect class="box" x="520" y="455" width="260" height="38" rx="10"/>
+          <text class="sub" x="650" y="479">checks sender in list_harnesses</text>
+          <!-- 8 -->
+          <line class="arrow" x1="698" y1="535" x2="404" y2="535" marker-end="url(#head2)"/>
+          <text class="msg" x="420" y="525">liaison: done — ... / refused — ...</text>
+
+          <circle class="badge" cx="100" cy="90" r="13"/><text class="badge-n" x="100" y="95">1</text>
+          <circle class="badge" cx="400" cy="150" r="13"/><text class="badge-n" x="400" y="155">2</text>
+          <circle class="badge" cx="700" cy="215" r="13"/><text class="badge-n" x="700" y="220">3</text>
+          <circle class="badge" cx="400" cy="290" r="13"/><text class="badge-n" x="400" y="295">4</text>
+          <circle class="badge" cx="100" cy="350" r="13"/><text class="badge-n" x="100" y="355">5</text>
+          <circle class="badge" cx="400" cy="415" r="13"/><text class="badge-n" x="400" y="420">6</text>
+          <circle class="badge" cx="520" cy="474" r="13"/><text class="badge-n" x="520" y="479">7</text>
+          <circle class="badge" cx="700" cy="535" r="13"/><text class="badge-n" x="700" y="540">8</text>
+        </svg>
+        <figcaption>The yes is given once, to the liaison, and covers only the listed items.</figcaption>
+      </figure>
+      <p class="source">Source. Renders: the liaison and director role files in agents/src/roles. Non-normative: the role text is authoritative.</p>
+    </div>
+    <ol class="steps">
+      <li>You ask the liaison for the work.</li>
+      <li>The liaison sends a request to the owning director: <code>liaison: request — ...</code></li>
+      <li>The director replies <code>liaison: proposal — ...</code> with the exact items it would open, archive or start.</li>
+      <li>The liaison asks you with a question dialog.</li>
+      <li>You say yes in the liaison's room.</li>
+      <li>The liaison sends <code>liaison: relayed yes — ...</code>. It quotes your exact words and lists exactly the covered items.</li>
+      <li>The director checks the sender. The sending harness must show a <code>liaison</code> or <code>liaison-*</code> agent in <code>list_harnesses</code> for the sending room.</li>
+      <li>The director acts on exactly the listed items and replies <code>liaison: done — ...</code> (roomId, branch) or <code>liaison: refused — &lt;reason&gt;</code>.</li>
+    </ol>
+  </section>
+
+  <h2>Where each yes is given</h2>
+  <table>
+    <thead><tr><th>Action</th><th>Where the yes is given</th><th>Who acts</th></tr></thead>
+    <tbody>
+      <tr><td>Open a room</td><td>The liaison's room (relayed yes)</td><td>The owning director</td></tr>
+      <tr><td>Archive a room</td><td>The liaison's room (relayed yes)</td><td>The owning director</td></tr>
+      <tr><td>Open a harness</td><td>The liaison's room (relayed yes)</td><td>The owning director</td></tr>
+      <tr><td>Merge, push, pull request, sign-off, any other gated action</td><td>The room concerned (its own pane or review pane)</td><td>That room's agent</td></tr>
+      <tr><td>A room's question</td><td>That room</td><td>That room's agent</td></tr>
+    </tbody>
+  </table>
+
+  <div class="risk">
+    <h3>Known risk</h3>
+    <p>The sender check rests on the agent name Skein reports. Anything able to start a harness with a <code>liaison-*</code> agent on the machine could relay a yes. This is accepted for a single-user trial.</p>
+  </div>
+</main>
+</body>
+</html>

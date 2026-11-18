@@ -1,6 +1,6 @@
 # Claude Code agent roster
 
-A self-contained bundle of a Claude Code agent roster: two main-session
+A self-contained bundle of a Claude Code agent roster: three main-session
 agents and a set of subagents they delegate to, plus the hook binary
 that enforces per-role command limits.
 
@@ -10,6 +10,10 @@ that enforces per-role command limits.
 - **director** — a main-session agent for running inside a Skein
   main-branch room. Plans work across worktree rooms rather than
   editing files itself.
+- **liaison** — a main-session agent for its own Skein room: the user's
+  single contact for all directors. Reads Skein, passes requests to the
+  owning director, has no shell or file tools and never creates or
+  archives rooms itself.
 - **explore, researcher, analyst, coder, operator, scribe, reviewer** —
   subagents the main agents delegate to: read-only research, live
   tests/benchmarks/deploys, risk and design judgment, implementation,
@@ -53,10 +57,14 @@ Or, inside a Skein main-branch room:
 
     claude --agent director
 
+And in a room of its own, for the one contact across all directors:
+
+    claude --agent liaison
+
 ## Requirements
 
 - [Skein](https://github.com/timeloop-vault/skein) is needed for the
-  `director` agent and for the review tools (`get_comment`, `get_diff`,
+  `director` and `liaison` agents and for the review tools (`get_comment`, `get_diff`,
   review status) the other agents use. Without it, those tools are
   simply unavailable; the rest of the roster still works.
 - A memory MCP server (for example Hindsight) is optional. The prompts

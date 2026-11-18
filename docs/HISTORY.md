@@ -13,6 +13,67 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.42 / OpenCode v3.22 — 2026-11-18 — liaison role: one user contact for all directors
+
+**What changed:** new role `liaison` (variants `liaison-fable`, Claude only,
+fable/xhigh; `liaison-opus`, both harnesses, opus/high; plain `liaison` in
+both): the user's single contact for all directors running in Skein, a peer
+beside them and not above them, the main session of its own Skein room.
+Tools: AskUserQuestion, PushNotification (Claude only), Skein `list_rooms`,
+`get_room`, `list_harnesses`, `find_rooms_for_path`, `message_history`,
+`read_messages`, `send_message`, `skein_info`, Hindsight recall/retain. No
+shell (so no agent-guard hook, and `bash: deny` in OpenCode), no file tools,
+no web, no subagents, and none of `create_room`, `close_room`,
+`open_harness`, `close_harness`, `review_status`. It finds directors by the
+`agent` field in `list_harnesses` (`director` or `director-*`), answers
+"where do things stand" from Skein's read verbs first and asks a director
+only what Skein cannot answer, passes user requests to the owning repo's
+director (`liaison: request — ...`), never creates or archives rooms or
+harnesses, and never answers a room's or director's question for the user.
+Color pink, shared with researcher (Claude Code's color set is exhausted).
+
+The director changes in two ways. Push: when it tells the user about a
+room's `blocked`, `review`, `landed` or `done`, or asks the user something
+in its own room, it sends one line (`liaison: <blocked|review|landed|done|waiting> — <task label> — room <roomId>`) to each known liaison harness. Trust: a yes relayed by a liaison
+counts as the user's yes for exactly three actions: opening rooms, archiving
+rooms, opening a harness. The director first checks that the message's
+sending room shows a harness with a `liaison`/`liaison-*` agent in
+`list_harnesses`, acts only on items it proposed itself (`liaison: proposal — <open rooms|archive rooms|open harness>`) that the
+relayed yes lists (`liaison: relayed yes — ...`), and replies
+`liaison: done — ...` or `liaison: refused — <reason>`. A proposal is used
+once. Merge, push, pull request, sign-off and everything
+else still need the user's yes in the room concerned; "continuing in a fresh
+harness" is not covered. The fast-forward of main that belongs to an
+open-rooms proposal is covered when the proposal named it.
+
+**Why:** a trial for how long-lived per-repo directors that talk to each
+other should work with one user contact and no top layer. Rooms keep one
+owner, the repo's director, so the liaison asks instead of creating.
+
+**Cost rule:** a director looks liaisons up with one `list_harnesses` call
+at the start of work and after a compaction only; a liaison that starts
+later announces itself with one `liaison: online` line. No per-turn
+`list_harnesses`: that result covers every room on the machine and would
+stay in the director's long-lived context, while one hello per liaison
+session costs each director a single turn.
+
+**OpenCode:** it has no notification tool, so the OpenCode liaison only
+tells the user in chat. Everything else in the tool set is expressed exactly
+(undeclared tools denied, `skein_*`/`hindsight_*` denied globally, the
+granted verbs allowed per agent).
+
+**Known risk:** the trust check rests on the agent name Skein reports.
+Anything able to start a harness with a `liaison-*` agent name on the
+machine could relay a yes for those three actions. Accepted for a
+single-user trial; it is why the exception is that narrow.
+
+**Illustration:** `docs/explainers/liaison.html` shows the push and relayed
+yes flow.
+
+**Measured:** unmeasured.
+
+---
+
 ## Roster v5.41 / OpenCode v3.21 — 2026-11-12 — landed rooms send done, director asks on landed
 
 **What changed:** the orchestrator sends `done` straight after `landed`, in

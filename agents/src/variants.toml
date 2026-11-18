@@ -47,6 +47,23 @@ harnesses = ["claude", "opencode"]
 model = "opus"
 effort = "high"
 
+# Liaison runs as the main session (claude --agent liaison), so the same
+# model/effort logic applies as the director variants above.
+[[variant]]
+name = "liaison-fable"
+from = "liaison"
+[variant.set]
+model = "fable"
+effort = "xhigh"
+
+[[variant]]
+name = "liaison-opus"
+from = "liaison"
+harnesses = ["claude", "opencode"]
+[variant.set]
+model = "opus"
+effort = "high"
+
 # Analyst on Opus for the security / design questions where sonnet's
 # judgment is not enough. The orchestrator can launch it; ask for it by
 # name when the question warrants the stronger model.

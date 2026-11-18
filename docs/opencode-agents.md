@@ -1,8 +1,8 @@
 # OpenCode agents
 
 Same roster as Claude Code (director, orchestrator, explore, researcher,
-analyst, coder, operator, scribe, reviewer: 9 roles, plus the variants `analyst-opus`,
-`orchestrator-opus` and `director-opus`),
+analyst, coder, operator, scribe, reviewer, liaison: 10 roles, plus the variants `analyst-opus`,
+`orchestrator-opus`, `director-opus` and `liaison-opus`),
 generated from the same sources and switchable between providers.
 
 Verified against https://opencode.ai/docs/agents/, /docs/permissions/,
@@ -42,7 +42,7 @@ sources, not the output.
 | Source | Becomes |
 |---|---|
 | `agents/src/roles/<role>.md` (shared with Claude Code) | `agents/opencode/prompts/<agent>.md` (body rendered for OpenCode) and each agent's permission map |
-| `agents/src/variants.toml` | variant agents; only those listing `opencode` in `harnesses` (today `analyst-opus`, `orchestrator-opus`, `director-opus`); `effort` becomes `"variant"` on that agent |
+| `agents/src/variants.toml` | variant agents; only those listing `opencode` in `harnesses` (today `analyst-opus`, `orchestrator-opus`, `director-opus`, `liaison-opus`); `effort` becomes `"variant"` on that agent |
 | `agents/src/opencode/permissions.toml` | the named bash policies (`full`, `readonly`, `build`, `git`) and the global `external_directory` |
 | `agents/src/opencode/profiles/<p>.jsonc` | the hand-set base of a profile: header comments, `$schema`, `default_agent`, `small_model`, `provider`, and `agent.<role>.model` only (`variant` comes from `variants.toml` effort) |
 | all of the above | `agents/opencode/profiles/<p>.jsonc`, the complete generated profile run by `oc` |
@@ -143,7 +143,7 @@ first.
 
 ## Profiles
 
-| Profile | director / orchestrator | coder / reviewer / analyst / researcher / operator | explore / scribe / small_model |
+| Profile | director / orchestrator / liaison | coder / reviewer / analyst / researcher / operator | explore / scribe / small_model |
 |---|---|---|---|
 | copilot | github-copilot/claude-opus-5.5 | github-copilot/claude-sonnet-5.5 | github-copilot/claude-haiku-4.5 |
 | openrouter | openrouter/anthropic/claude-opus-5 | openrouter/anthropic/claude-sonnet-5 | openrouter/anthropic/claude-haiku-4.5 |
@@ -185,7 +185,8 @@ speculative decoding and acceptance collapses on prose (~1.5–2.2 tokens per
 step against 3.3–5.6 on code); only the 5090 has the bandwidth to absorb it.
 Numbers measured 2026-09-10, greedy, batch 1; see the `llm-server` repo.
 
-The `director` runs on the orchestrator's model in every profile.
+The `director` and the `liaison` run on the orchestrator's model in every
+profile.
 
 ## Config layers
 
@@ -231,6 +232,19 @@ Skein's agent API reaches opencode as MCP tools named `skein_<verb>`
   rooms with `create_room` using kind `opencode` and agent
   `orchestrator`. Orchestrator, coder, reviewer and scribe prompts carry
   the matching sections: review loop, harnesses, working for a director.
+- The `liaison` is a third primary agent (orchestrator, director,
+  liaison): the user's single contact for all directors, a main session
+  of its own Skein room, a peer beside the directors. It has no shell
+  (`bash: deny`), no file, web or subagent tools; `skein_*` and
+  `hindsight_*` are denied globally and only the granted verbs
+  (`list_rooms`, `get_room`, `list_harnesses`, `find_rooms_for_path`,
+  `message_history`, `read_messages`, `send_message`, `skein_info`,
+  `hindsight_recall`, `hindsight_retain`) are allowed on it. A relayed
+  yes from a liaison counts as the user's yes for a director's opening
+  rooms, archiving rooms and opening a harness, and nothing else; the
+  director checks the sender's agent name in `list_harnesses`, which is
+  the known risk (see docs/claude-agents.md, "Liaison and the relayed
+  yes"). Picture: [liaison.html](explainers/liaison.html).
 - Skein's `copilot` harness kind gets no MCP injection, so the
   director/Skein flow cannot run there until Skein supports it.
 - Rosters stay 1:1 across harnesses, the director to orchestrator flow
@@ -239,7 +253,7 @@ Skein's agent API reaches opencode as MCP tools named `skein_<verb>`
 ## Hindsight
 
 Roles that carry `hindsight = ["recall", "retain"]` (orchestrator,
-director) get `hindsight_recall` / `hindsight_retain` (tools are named
+director, liaison) get `hindsight_recall` / `hindsight_retain` (tools are named
 `<server>_<tool>`). Every other agent is denied by the global
 `hindsight_*` deny: the server exposes about 38 tools, including
 `delete_bank` and `clear_memories`.
@@ -274,16 +288,16 @@ Verified 2026-10-14.
   `reasoningEffort`; Claude on the Messages route with adaptive thinking
   gets `{thinking: adaptive, effort}`; otherwise `thinking.budgetTokens`
   (high = max/2, max = max-1).
-- Roster choice: `variant: "high"` on orchestrator and director in the
-  copilot and openrouter profiles, mirroring Claude
-  orchestrator-opus/director-opus effort high. Not xhigh, because the
+- Roster choice: `variant: "high"` on `orchestrator-opus`, `director-opus` and
+  `liaison-opus` in the copilot and openrouter profiles, mirroring
+  Claude orchestrator-opus/director-opus/liaison-opus effort high. Not xhigh, because the
   variant list is per model.
 - `variants.toml` is the single source: agentgen maps a variant's `effort`
   to `"variant": "<effort>"` on that agent in generated profiles and in
   `bundle-opencode` agent `.md` frontmatter. Src profiles carry only
-  `model`; each has `orchestrator-opus`/`director-opus` entries (copilot/
+  `model`; each has `orchestrator-opus`/`director-opus`/`liaison-opus` entries (copilot/
   openrouter: opus model; local/5090: same Qwen as orchestrator). Plain
-  orchestrator/director carry no variant, as in Claude where they follow
+  orchestrator/director/liaison carry no variant, as in Claude where they follow
   the session. `-fable` stays Claude-only (Copilot fable availability unknown).
 - Skein rooms override `OPENCODE_CONFIG`, so OpenCode there runs on the
   global agent files; the change reaches the user only after rebuilding and
@@ -317,8 +331,13 @@ installed opencode accepts. Migration is out of scope for now.
 - No PowerShell tool; shell is `bash` only.
 - `todowrite` exists only in OpenCode (Claude's task tools are not
   granted anyway).
-- `orchestrator-fable` and `director-fable` are Claude-only; the profile
+- `orchestrator-fable`, `director-fable` and `liaison-fable` are Claude-only; the profile
   chooses models in OpenCode. The `-opus` variants and `analyst-opus` exist in both.
+- OpenCode has no notification tool, so the OpenCode liaison only tells
+  the user in chat (Claude's has `PushNotification`). Every other part of
+  its tool set is expressed exactly: undeclared tools are denied, and
+  `skein_*` / `hindsight_*` are denied globally with the granted verbs
+  allowed per agent.
 - Shell enforcement. Claude uses agent-guard, which parses commands and
   checks paths; OpenCode has ordered glob patterns in `bash`. The
   readonly/build/git/full policies mirror agent-guard as far as globs can
@@ -340,6 +359,7 @@ installed opencode accepts. Migration is out of scope for now.
   your context).
 - The OpenCode policies mirror agent-guard per decision: scribe (`git`),
   coder and operator (`build`) and director and orchestrator (`full`)
+  (the liaison has no shell: `bash: deny`)
   run unlisted commands without prompting. Deliberate divergences
   (2026-10-11), because a prompt costs more here than a block does there:
   `build` asks on recursive rm (agent-guard denies it), on `chmod -R`,
