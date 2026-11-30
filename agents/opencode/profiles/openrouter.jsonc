@@ -103,7 +103,7 @@
     "godot_*": "deny",
     "miro_*": "deny",
     "pixellab_*": "deny",
-    "retro-diffusion_*": "deny"
+    "retrodiffusion_*": "deny"
   },
   "agent": {
     "director": {
@@ -503,7 +503,7 @@
         "hindsight_recall": "allow",
         "hindsight_retain": "allow",
         "pixellab_*": "allow",
-        "retro-diffusion_*": "allow",
+        "retrodiffusion_*": "allow",
         "godot_*": "allow",
         "miro_*": "allow"
       }
@@ -630,7 +630,7 @@
         "hindsight_recall": "allow",
         "hindsight_retain": "allow",
         "pixellab_*": "allow",
-        "retro-diffusion_*": "allow",
+        "retrodiffusion_*": "allow",
         "godot_*": "allow",
         "miro_*": "allow"
       }
@@ -986,7 +986,7 @@
         "skein_get_comment": "allow",
         "skein_get_diff": "allow",
         "pixellab_*": "allow",
-        "retro-diffusion_*": "allow",
+        "retrodiffusion_*": "allow",
         "godot_*": "allow",
         "miro_*": "allow"
       }

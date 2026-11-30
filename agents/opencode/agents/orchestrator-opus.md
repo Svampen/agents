@@ -135,7 +135,7 @@
   "hindsight_recall": "allow"
   "hindsight_retain": "allow"
   "pixellab_*": "allow"
-  "retro-diffusion_*": "allow"
+  "retrodiffusion_*": "allow"
   "godot_*": "allow"
   "miro_*": "allow"
 ---

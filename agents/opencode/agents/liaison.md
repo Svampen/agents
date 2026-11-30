@@ -24,7 +24,7 @@
   "godot_*": "deny"
   "miro_*": "deny"
   "pixellab_*": "deny"
-  "retro-diffusion_*": "deny"
+  "retrodiffusion_*": "deny"
   "read": "deny"
   "glob": "deny"
   "grep": "deny"

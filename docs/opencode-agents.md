@@ -109,10 +109,10 @@ first.
   but do not make the path part of the workspace.
 - MCP tools are registered as `<server>_<tool>` (server name as prefix).
   Characters outside `[A-Za-z0-9_-]` become `_`; hyphens are kept, so
-  `retro-diffusion_*` matches that server's tools.
+  `my-server_*` matches that server's tools.
 - MCP servers from `mcp` (verified 2026-11-30 against /docs/mcp-servers/
   and /docs/permissions/): the role field `mcp = ["pixellab",
-  "retro-diffusion"]` lists whole servers by their config key. Before,
+  "retrodiffusion"]` lists whole servers by their config key. Before,
   unnamed MCP tools were allowed for every agent (there was no global
   deny). Now agentgen emits a global `"<server>_*": "deny"` for every
   server any role lists (after `hindsight_*`) and a per-agent

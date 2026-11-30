@@ -19,7 +19,7 @@ share and the cache-read token counts are the numbers that matter.
 MCP servers by exact config key. Claude: `mcp__<server>__*` appended to the
 `tools` allowlist. OpenCode: a global `<server>_*` deny for every server any
 role lists, and a per-agent `<server>_*` allow for the roles that list it.
-coder and orchestrator (+ variants) get `mcp = ["pixellab", "retro-diffusion",
+coder and orchestrator (+ variants) get `mcp = ["pixellab", "retrodiffusion",
 "godot", "miro", "claude_ai_Miro"]`. Names starting `claude_ai_` are claude.ai
 connectors, which exist only in Claude Code: emitted for Claude
 (`mcp__claude_ai_Miro__*`), skipped in OpenCode output (allow and deny).
@@ -34,7 +34,7 @@ connector (its tool set includes write tools; the wildcard grants all).
 
 **Measured:** unmeasured (allowlist change). Empirical check on Claude Code
 2.1.332 (`claude -p`, haiku): entries for absent servers are silently
-ignored, and a stub `retro-diffusion` server's `ping` was visible to and
+ignored, and a stub server keyed `retro-diffusion`'s `ping` was visible to and
 callable by the subagent. Live Miro check (2.1.332): `claude mcp list` showed
 `claude.ai Miro ... Connected`; a subagent with `mcp__claude_ai_Miro__*` saw
 about 45 tools (`board_show`, `canvas_read_as_svg`, ...); in `-p` mode the

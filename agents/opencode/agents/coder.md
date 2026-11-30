@@ -118,7 +118,7 @@
   "skein_get_comment": "allow"
   "skein_get_diff": "allow"
   "pixellab_*": "allow"
-  "retro-diffusion_*": "allow"
+  "retrodiffusion_*": "allow"
   "godot_*": "allow"
   "miro_*": "allow"
 ---
