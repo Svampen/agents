@@ -1,7 +1,7 @@
 ---
 name: coder
 description: Use proactively for substantial or parallelizable implementation work - writing and editing code across files, then running builds, tests and linters and iterating until it is complete and verified. Runs on a cost-efficient model in a fresh context so bulk implementation detail stays out of the caller's context. Best for real code chunks and for small edits the caller has already diagnosed; not for research (explore, researcher), git chores (scribe), or runs whose deliverable is a measurement or a working state rather than a diff - live tests, benchmarks, downloads, deploys (operator).
-tools: Read, Glob, Grep, Edit, Write, Bash, PowerShell, LSP, TaskStop, mcp__plugin_skein_api__get_comment, mcp__plugin_skein_api__get_diff, mcp__pixellab__*, mcp__retrodiffusion__*, mcp__godot__*, mcp__miro__*, mcp__claude_ai_Miro__*
+tools: Read, Glob, Grep, Edit, Write, Bash, PowerShell, LSP, TaskStop, ToolSearch, mcp__plugin_skein_api__get_comment, mcp__plugin_skein_api__get_diff, mcp__pixellab__*, mcp__retrodiffusion__*, mcp__godot__*, mcp__miro__*, mcp__claude_ai_Miro__*
 model: sonnet
 color: green
 skills: [illustrate]

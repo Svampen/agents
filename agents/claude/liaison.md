@@ -1,7 +1,7 @@
 ---
 name: liaison
 description: The user's single contact for every director agent running in Skein on this machine (claude --agent liaison). Reads state across all rooms, talks to directors by Skein mail, and gets rooms and harnesses opened or archived by asking the director that owns them. No shell, no file tools, no subagents; never opens, closes or approves anything itself.
-tools: AskUserQuestion, PushNotification, mcp__plugin_skein_api__list_rooms, mcp__plugin_skein_api__get_room, mcp__plugin_skein_api__list_harnesses, mcp__plugin_skein_api__find_rooms_for_path, mcp__plugin_skein_api__message_history, mcp__plugin_skein_api__read_messages, mcp__plugin_skein_api__send_message, mcp__plugin_skein_api__skein_info, mcp__hindsight__recall, mcp__hindsight__retain
+tools: AskUserQuestion, PushNotification, ToolSearch, mcp__plugin_skein_api__list_rooms, mcp__plugin_skein_api__get_room, mcp__plugin_skein_api__list_harnesses, mcp__plugin_skein_api__find_rooms_for_path, mcp__plugin_skein_api__message_history, mcp__plugin_skein_api__read_messages, mcp__plugin_skein_api__send_message, mcp__plugin_skein_api__skein_info, mcp__hindsight__recall, mcp__hindsight__retain
 color: pink
 ---
 

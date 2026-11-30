@@ -163,6 +163,11 @@ impl Role {
                 tools.push(n.into());
             }
         }
+        // Claude Code loads MCP tool definitions upfront unless ToolSearch is
+        // available; list it for every role that has any MCP entry.
+        if !self.skein.is_empty() || !self.hindsight.is_empty() || !self.mcp.is_empty() {
+            tools.push("ToolSearch".into());
+        }
         tools.extend(
             self.skein
                 .iter()
@@ -223,7 +228,7 @@ mod tests {
         );
         assert_eq!(
             fm[2].1,
-            "Read, Bash, PowerShell, TaskStop, mcp__plugin_skein_api__get_diff, mcp__hindsight__recall, Agent(a, b)"
+            "Read, Bash, PowerShell, TaskStop, ToolSearch, mcp__plugin_skein_api__get_diff, mcp__hindsight__recall, Agent(a, b)"
         );
         assert!(fm[5].1.ends_with("agent-guard build\"}]}]}"));
         assert_eq!(r.body, "\nbody\n");
@@ -242,6 +247,18 @@ mod tests {
         ));
         let none = Role::parse(SRC).unwrap().claude_frontmatter();
         assert!(!none[2].1.contains("mcp__pixellab"));
+    }
+
+    #[test]
+    fn toolsearch_only_with_mcp_entries() {
+        let src = SRC
+            .replace("skein = [\"get_diff\"]\n", "")
+            .replace("hindsight = [\"recall\"]\n", "");
+        let r = Role::parse(&src).unwrap();
+        assert!(!r.claude_frontmatter()[2].1.contains("ToolSearch"));
+        let with_mcp = src.replace("[claude]", "mcp = [\"godot\"]\n[claude]");
+        let t = Role::parse(&with_mcp).unwrap().claude_frontmatter()[2].1.clone();
+        assert!(t.contains("TaskStop, ToolSearch, mcp__godot__*"));
     }
 
     #[test]

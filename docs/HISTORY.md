@@ -13,6 +13,38 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.45 — 2026-11-30 — ToolSearch in tools so MCP tools defer
+
+**What changed:** agentgen adds `ToolSearch` to the Claude `tools` line of
+every role with any skein, hindsight or mcp entry (coder, director*,
+liaison*, orchestrator*, reviewer, scribe). analyst, explore, operator and
+researcher have no MCP entries and get none: nothing for them to defer.
+OpenCode output is unchanged (stays v3.24).
+
+**Why:** the docs (code.claude.com/docs/en/mcp, "Configure tool search",
+verified 2026-11-30) say: "If you deny `ToolSearch` or leave it out of
+`--tools`, MCP tools load upfront instead". After v5.44 added whole MCP
+servers, rooms in a game project started with 280 tools in the first request
+(session JSONL `api-request-shape`), none deferred; /context showed "MCP
+tools: 195.3k" of 272k, about 246k at start vs about 61k before v5.44.
+Breakdown: pixellab 141 tools / ~332k chars, claude_ai_Miro 46 / ~71k,
+retrodiffusion 33 / ~63k, skein 25 / ~29k, godot 14 / ~6k, hindsight 2 / ~4k.
+
+**Measured:** Claude Code 2.1.332, `claude -p`, haiku, scratch project with a
+151-tool stub server (~473k chars of definitions); "before" = same agent
+without ToolSearch. `--agent` orchestrator copy, prompt "Reply OK": 171 tools
+/ 151 stub tools upfront / 177,129 first-request input tokens before; 12
+tools / 0 stub upfront / 34,380 after. Coder subagent spawned by it: 208
+tools / 176,492 tokens before; 10 tools / 16,296 after. The after subagent
+found `stub_magic_number` via ToolSearch, called it and returned its value;
+Hindsight `recall` worked from the after main session. Skein's server is not
+registered in a `claude -p` child outside a room, so Skein deferral was not
+exercised live; it rests on the docs (all MCP tools defer the same way). The
+stub is larger than a typical server, so absolute savings overstate; the
+ratio is the point. Real-room numbers: unmeasured until installed.
+
+---
+
 ## Roster v5.44 / OpenCode v3.24 — 2026-11-30 — project MCP servers (PixelLab, Retro Diffusion, Godot, Miro) for coder and orchestrator
 
 **What changed:** new optional role frontmatter `mcp = [...]`, a list of whole

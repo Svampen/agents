@@ -341,6 +341,23 @@ The opencode.ai docs now show a "V2" config with an ordered
 legacy. This repo still generates the v1 `permission` map, which the
 installed opencode accepts. Migration is out of scope for now.
 
+## MCP tool context (checked 2026-11-30)
+
+OpenCode v2 (v2.4.3, 2026-11-29) puts MCP tools behind "Code Mode" by
+default: per-server `codemode` (default true), tools reached through an
+`execute` tool as `tools.<server>.<tool>(...)`
+(https://opencode.ai/docs/mcp-servers). Denying `execute` or setting
+`codemode: false` lists tools directly with full definitions in every
+request (https://opencode.ai/docs/tools). In the v2 source
+(`packages/core/src/tool.ts`, `Tool.snapshot`) a denied tool is left out
+of both the direct list and the Code Mode catalog, so our global
+`<server>_*` deny plus per-agent allow also cuts context. Our profiles
+never set `codemode`, so no OpenCode output change in v5.45. Unmeasured:
+the size of the Code Mode catalog for a large server. Open item, not
+changed here: the v2 agents docs call top-level `permission` and `tools`
+legacy ("Do not use legacy top-level fields such as ... `permission`,
+`tools`"), which our generated config still uses.
+
 ## Remaining differences from the Claude roster (forced by the harness)
 
 - No `TaskStop`, `SendMessage`, `Monitor`, `PushNotification`

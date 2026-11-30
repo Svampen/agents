@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Use proactively before declaring a change done - reviews a diff or branch for correctness bugs, missed edge cases, silent failures and drift from the repository's conventions, and returns a structured report. Read-only; may run the test suite but never edits. Delegate here with the diff scope (paths, base branch) and what "correct" means for this change.
-tools: Read, Glob, Grep, Bash, PowerShell, mcp__plugin_skein_api__list_comments, mcp__plugin_skein_api__get_diff
+tools: Read, Glob, Grep, Bash, PowerShell, ToolSearch, mcp__plugin_skein_api__list_comments, mcp__plugin_skein_api__get_diff
 model: sonnet
 color: orange
 hooks: {"PreToolUse": [{"matcher": "Bash|PowerShell", "hooks": [{"type": "command", "command": "~/.claude/agents/bin/agent-guard readonly"}]}]}

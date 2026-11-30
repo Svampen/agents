@@ -276,13 +276,28 @@ could relay a yes for those three actions. Accepted for a single-user
 trial, which is why the exception is that narrow. Unmeasured so far.
 Picture: [liaison.html](explainers/liaison.html).
 
+## MCP tool search (verified 2026-11-30 from https://code.claude.com/docs/en/mcp)
+
+Tool search is on by default and defers MCP tools: only names load at
+start, definitions are fetched through `ToolSearch` on demand. Per the
+docs ("Configure tool search"), "If you deny `ToolSearch` or leave it out
+of `--tools`, MCP tools load upfront instead". `ENABLE_TOOL_SEARCH`:
+unset or `true` = deferred, `auto` = defer only past a threshold of 10%
+of context, `false` = upfront. A per-server `alwaysLoad: true` exempts
+that server. So since v5.45 agentgen lists `ToolSearch` in `tools` for
+every role with a skein, hindsight or `mcp` entry. Measured (2.1.332,
+haiku, 151-tool stub server): orchestrator first request 177,129 tokens
+without ToolSearch, 34,380 with; coder subagent 176,492 vs 16,296. See
+HISTORY v5.45.
+
 ## MCP: Skein api
 
 Plugin MCP tools are named `mcp__plugin_<plugin>_<server>__<tool>`
 (docs: code.claude.com/docs/en/mcp), so Skein's `api` server is
 `mcp__plugin_skein_api`. Tested 2026-09-13 with `claude -p
 --plugin-dir`: the server-level entry in `tools` exposes all six tools
-and calls succeed without `ToolSearch` in the list; a subagent gets the
+and calls succeed without `ToolSearch` in the list, but then the tools
+load upfront (see "MCP tool search" above); a subagent gets the
 tools its own `tools` lists even when the main agent's list lacks them;
 outside Skein the entry resolves to nothing and the agent still starts.
 
