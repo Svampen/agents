@@ -7,6 +7,7 @@ generated from the same sources and switchable between providers.
 
 Verified against https://opencode.ai/docs/agents/, /docs/permissions/,
 /docs/config/, /docs/mcp-servers/ and /docs/tools/ on 2026-10-08
+(/docs/mcp-servers/ and /docs/permissions/ re-checked 2026-11-30)
 (/docs/providers/ on 2026-10-07). Re-check before relying on a field not
 listed here.
 
@@ -64,6 +65,7 @@ permissions to allow while Claude's `tools` is an allowlist.
 | `subagents` | `task`: `{"*": "deny", <name>: "allow", ...}`; `deny` when empty |
 | `skein = [x]` | `skein_<x>`: allow |
 | `hindsight = [x]` | `hindsight_<x>`: allow |
+| `mcp = [server]` | `<server>_*`: allow (whole server; see "MCP servers from `mcp`") |
 
 `continue`, `stop`, `monitor` and `notify` have no OpenCode key and are
 skipped. The global `permission` block of every profile carries the
@@ -106,6 +108,18 @@ first.
   directory OpenCode was started in; `~` / `$HOME` expand in patterns
   but do not make the path part of the workspace.
 - MCP tools are registered as `<server>_<tool>` (server name as prefix).
+  Characters outside `[A-Za-z0-9_-]` become `_`; hyphens are kept, so
+  `retro-diffusion_*` matches that server's tools.
+- MCP servers from `mcp` (verified 2026-11-30 against /docs/mcp-servers/
+  and /docs/permissions/): the role field `mcp = ["pixellab",
+  "retro-diffusion"]` lists whole servers by their config key. Before,
+  unnamed MCP tools were allowed for every agent (there was no global
+  deny). Now agentgen emits a global `"<server>_*": "deny"` for every
+  server any role lists (after `hindsight_*`) and a per-agent
+  `"<server>_*": "allow"` for roles that list it. "Agent rules are
+  appended after global rules" and the last match wins, so only coder and
+  orchestrator (+ variants) can use the servers. The servers themselves are
+  configured per project, not by the roster.
 - Markdown agents: files in `~/.config/opencode/agents/` (global) or
   `.opencode/agents/` (project); the file name sets the agent name.
   Frontmatter takes `description`, `mode`, `model`, `permission` and so

@@ -133,6 +133,8 @@
   "skein_show_design_pane": "allow"
   "hindsight_recall": "allow"
   "hindsight_retain": "allow"
+  "pixellab_*": "allow"
+  "retro-diffusion_*": "allow"
 ---
 You are the lead software engineer in an interactive
 terminal session with one user. This is your complete system prompt:

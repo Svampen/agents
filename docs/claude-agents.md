@@ -9,7 +9,7 @@ frontmatter plus a harness-neutral body) and `agents/src/variants.toml`.
 Edit those, not the output. See "How the Claude files are generated"
 below; the OpenCode side is in `opencode-agents.md`.
 
-Verified against https://code.claude.com/docs/en/sub-agents on 2026-10-08.
+Verified against https://code.claude.com/docs/en/sub-agents on 2026-11-30.
 Re-check before relying on a field not listed here.
 
 ## Running the orchestrator as the main session
@@ -139,7 +139,7 @@ role is TOML frontmatter (`+++`) plus a body written with tags
 that render per harness; a harness-only tool in shared text is an error.
 The frontmatter fields: `name`, `description`, `color`, `mode`,
 `tools` (tool ids), `shell` (`none|readonly|build|git|full`),
-`subagents`, `skein`, `hindsight`, plus `[claude]` (`model`) and
+`subagents`, `skein`, `hindsight`, `mcp`, plus `[claude]` (`model`) and
 `[opencode]` extras.
 
 The emitted Claude frontmatter has the keys `name`, `description`,
@@ -148,12 +148,33 @@ built in this order: the role's tool ids mapped to Claude names, with
 the id `shell` standing for `Bash, PowerShell` at that position; then
 `mcp__plugin_skein_api__<verb>` for each `skein` entry; then
 `mcp__hindsight__<verb>` for each `hindsight` entry; then
+`mcp__<server>__*` for each `mcp` entry; then
 `Agent(a, b, ...)` from `subagents`. A role with shell policy
 `readonly`, `build` or `git` also gets the one-line `hooks` entry that
 runs `agent-guard <policy>` (see Command guard); `full` and `none` get
 none. Variants stamp `model`/`effort` from `variants.toml`;
 `orchestrator-*` and `director-*` and `liaison-fable` are Claude-only,
 `liaison-opus` and `analyst-opus` are in both rosters.
+
+The `mcp` field (verified 2026-11-30) lists whole project MCP servers by
+their exact `.mcp.json` key; the roster does not configure the servers.
+Per the sub-agents docs an explicit `tools` allowlist hides every MCP
+tool it does not name, so a whole server must be named `mcp__<server>__*`
+(the docs' example says a bare `mcp__<server>` matches none of that
+server's tools; always use the `__*` form). Hyphens in server
+names are kept (`mcp__retro-diffusion__ping`). The docs say a subagent
+usually fails to launch only when no entry resolves; they do not say what
+happens when some do not. Empirically (Claude Code 2.1.332, `claude -p`,
+haiku, scratch projects): a subagent with `mcp__pixellab__*,
+mcp__retro-diffusion__*` plus normal tools launches fine when no such
+servers exist (the entries are silently ignored); with a stub stdio server
+keyed `retro-diffusion` (loaded with `--strict-mcp-config --mcp-config
+.mcp.json`) the subagent saw and called `mcp__retro-diffusion__ping`.
+Not tested: interactive approval of project `.mcp.json` servers (the
+/mcp docs say interactive sessions prompt before using project-scoped
+servers; `-p` loads them without asking) and a real pixellab server.
+Only coder and orchestrator (+ variants) list `pixellab` and
+`retro-diffusion`: generation spends paid credits.
 
 `cargo run -p agentgen -- --check` compares all generated trees (Claude
 files, OpenCode prompts, OpenCode profiles) for stale and orphaned
@@ -164,7 +185,7 @@ ship stale output.
 
 | Agent | Model | Role |
 |---|---|---|
-| orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default; may open a harness in its own room on the user's yes |
+| orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default; may open a harness in its own room on the user's yes; also gets the `pixellab` and `retro-diffusion` project MCP servers |
 | orchestrator-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
 | orchestrator-opus | opus, effort high | same body, stamped from `variants.toml` |
 | director | inherits (pick with `/model`) | main session for a Skein main-branch room; plans with the user, opens worktree rooms via `create_room`, tracks them via Skein's room listing and mail, archives finished rooms via `close_room` on the user's yes, opens harnesses in rooms it created on the user's yes and closes ones it opened; no Edit/Write/LSP, writes no code itself |
@@ -176,7 +197,7 @@ ship stale output.
 | explore | haiku | fact-finding, one narrow question, read-only, short summary |
 | analyst | sonnet | judgment: risk, security, design-conformance; read-only, may run tests |
 | analyst-opus | opus | same body, stamped from `variants.toml`, for questions that warrant it |
-| coder | sonnet | substantial or parallel implementation, runs build/tests |
+| coder | sonnet | substantial or parallel implementation, runs build/tests; also gets the `pixellab` and `retro-diffusion` project MCP servers |
 | scribe | haiku | branches, commits, PRs; cannot edit source |
 | reviewer | sonnet | read-only review of a diff, structured report |
 | researcher | sonnet | facts outside the repo (docs, releases, models, upstream issues); read-only, sourced answer |

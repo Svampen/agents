@@ -175,6 +175,9 @@ pub fn agent_permission(role: &Role, policies: &Policies) -> Result<JsonMap> {
     for x in &role.hindsight {
         p.insert(format!("hindsight_{x}"), Value::String("allow".into()));
     }
+    for x in &role.mcp {
+        p.insert(format!("{x}_*"), Value::String("allow".into()));
+    }
 
     for (k, v) in &role.opencode.permission {
         let v = serde_json::to_value(v)?;
@@ -193,7 +196,7 @@ pub fn agent_permission(role: &Role, policies: &Policies) -> Result<JsonMap> {
     Ok(p)
 }
 
-fn global_permission(policies: &Policies) -> Result<JsonMap> {
+fn global_permission(policies: &Policies, agents: &[(String, &Role)]) -> Result<JsonMap> {
     let mut g = JsonMap::new();
     g.insert("bash".into(), Value::Object(policies.bash_map("full")?));
     g.insert(
@@ -205,6 +208,11 @@ fn global_permission(policies: &Policies) -> Result<JsonMap> {
     );
     g.insert("skein_*".into(), Value::String("deny".into()));
     g.insert("hindsight_*".into(), Value::String("deny".into()));
+    let servers: std::collections::BTreeSet<&String> =
+        agents.iter().flat_map(|(_, r)| r.mcp.iter()).collect();
+    for x in servers {
+        g.insert(format!("{x}_*"), Value::String("deny".into()));
+    }
     Ok(g)
 }
 
@@ -231,7 +239,7 @@ pub fn render_profile(
     }
     root.insert(
         "permission".into(),
-        Value::Object(global_permission(policies)?),
+        Value::Object(global_permission(policies, agents)?),
     );
     let mut agent_map = JsonMap::new();
     for (name, role) in agents {
@@ -522,6 +530,49 @@ git = [["*", "allow"]]
         assert_eq!(v["permission"]["skein_*"], "deny");
         assert_eq!(v["permission"]["hindsight_*"], "deny");
         assert_eq!(v["agent"]["x"]["prompt"], "{file:../prompts/x.md}");
+    }
+
+    #[test]
+    fn mcp_allow_per_agent_and_deny_global() {
+        let with = role(
+            "mcp = [\"pixellab\", \"retro-diffusion\"]\n",
+            r#"["read"]"#,
+            "none",
+        );
+        let p = agent_permission(&with, &policies()).unwrap();
+        assert_eq!(s(&p, "pixellab_*"), "allow");
+        assert_eq!(s(&p, "retro-diffusion_*"), "allow");
+        let keys: Vec<_> = p.keys().map(String::as_str).collect();
+        let pos = |k: &str| keys.iter().position(|x| *x == k).unwrap();
+        assert!(pos("hindsight_recall") < pos("pixellab_*"));
+        let without = role("", r#"["read"]"#, "none");
+        let p = agent_permission(&without, &policies()).unwrap();
+        assert!(!p.contains_key("pixellab_*"));
+
+        let base = ProfileBase::parse(
+            "{\"agent\": {\"x\": {\"model\": \"m\"}, \"y\": {\"model\": \"m\"}}}",
+        )
+        .unwrap();
+        let out = render_profile(
+            "p",
+            &base,
+            &[("x".into(), &with), ("y".into(), &without)],
+            &BTreeMap::new(),
+            &policies(),
+        )
+        .unwrap();
+        let v: Value = serde_json::from_str(&strip_jsonc_comments(&out)).unwrap();
+        let g: Vec<_> = v["permission"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        let gp = |k: &str| g.iter().position(|x| *x == k).unwrap();
+        assert_eq!(v["permission"]["pixellab_*"], "deny");
+        assert_eq!(v["permission"]["retro-diffusion_*"], "deny");
+        assert!(gp("hindsight_*") < gp("pixellab_*") && gp("pixellab_*") < gp("retro-diffusion_*"));
+        assert!(v["agent"]["y"]["permission"].get("pixellab_*").is_none());
     }
 
     #[test]

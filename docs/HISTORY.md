@@ -13,6 +13,27 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.44 / OpenCode v3.24 — 2026-11-30 — project MCP servers for coder and orchestrator
+
+**What changed:** new optional role frontmatter `mcp = [...]`, a list of whole
+MCP servers by exact config key. Claude: `mcp__<server>__*` appended to the
+`tools` allowlist. OpenCode: a global `<server>_*` deny for every server any
+role lists, and a per-agent `<server>_*` allow for the roles that list it.
+coder and orchestrator (+ variants) get `mcp = ["pixellab", "retro-diffusion"]`.
+
+**Why:** game projects use the PixelLab and Retro Diffusion MCP servers.
+Explicit `tools` allowlists hid them from the roster agents, and OpenCode
+had no global deny so every agent saw them. Generation spends paid credits,
+so only coder and orchestrator get them, not explore, reviewer and the rest.
+
+**Measured:** unmeasured (allowlist change). Empirical check on Claude Code
+2.1.332 (`claude -p`, haiku): entries for absent servers are silently
+ignored, and a stub `retro-diffusion` server's `ping` was visible to and
+callable by the subagent. Interactive approval and a real pixellab server
+were not tested.
+
+---
+
 ## Roster v5.43 / OpenCode v3.23 — 2026-11-19 — landed/done are a room's last act; director asks to archive without waiting for idle
 
 **What changed:** the orchestrator sends `landed` and `done` as its last tool

@@ -99,7 +99,9 @@
       "~/Library/Keychains/**": "deny"
     },
     "skein_*": "deny",
-    "hindsight_*": "deny"
+    "hindsight_*": "deny",
+    "pixellab_*": "deny",
+    "retro-diffusion_*": "deny"
   },
   "agent": {
     "director": {
@@ -497,7 +499,9 @@
         "skein_get_design_screenshot": "allow",
         "skein_show_design_pane": "allow",
         "hindsight_recall": "allow",
-        "hindsight_retain": "allow"
+        "hindsight_retain": "allow",
+        "pixellab_*": "allow",
+        "retro-diffusion_*": "allow"
       }
     },
     "orchestrator-opus": {
@@ -620,7 +624,9 @@
         "skein_get_design_screenshot": "allow",
         "skein_show_design_pane": "allow",
         "hindsight_recall": "allow",
-        "hindsight_retain": "allow"
+        "hindsight_retain": "allow",
+        "pixellab_*": "allow",
+        "retro-diffusion_*": "allow"
       }
     },
     "analyst": {
@@ -972,7 +978,9 @@
         },
         "task": "deny",
         "skein_get_comment": "allow",
-        "skein_get_diff": "allow"
+        "skein_get_diff": "allow",
+        "pixellab_*": "allow",
+        "retro-diffusion_*": "allow"
       }
     },
     "explore": {

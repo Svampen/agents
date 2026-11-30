@@ -74,6 +74,8 @@ struct Frontmatter {
     #[serde(default)]
     hindsight: Vec<String>,
     #[serde(default)]
+    mcp: Vec<String>,
+    #[serde(default)]
     claude: ClaudeExtra,
     #[serde(default)]
     opencode: OpenCodeExtra,
@@ -94,6 +96,8 @@ pub struct Role {
     pub subagents: Vec<String>,
     pub skein: Vec<String>,
     pub hindsight: Vec<String>,
+    /// Whole project MCP servers the role may use, by server key.
+    pub mcp: Vec<String>,
     pub claude: ClaudeExtra,
     pub opencode: OpenCodeExtra,
     pub body: String,
@@ -121,6 +125,16 @@ impl Role {
         if has_shell != (f.shell != Shell::None) {
             bail!("'shell' in tools and a shell policy other than 'none' must go together");
         }
+        for s in &f.mcp {
+            if s.is_empty()
+                || !s
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                || s.contains("__")
+            {
+                bail!("invalid mcp server name '{s}': use [A-Za-z0-9_-], non-empty, no '__'");
+            }
+        }
         Ok(Role {
             name: f.name,
             description: f.description,
@@ -131,6 +145,7 @@ impl Role {
             subagents: f.subagents,
             skein: f.skein,
             hindsight: f.hindsight,
+            mcp: f.mcp,
             claude: f.claude,
             opencode: f.opencode,
             body: body.to_owned(),
@@ -158,6 +173,7 @@ impl Role {
                 .iter()
                 .map(|x| format!("mcp__hindsight__{x}")),
         );
+        tools.extend(self.mcp.iter().map(|x| format!("mcp__{x}__*")));
         if !self.subagents.is_empty() {
             tools.push(format!("Agent({})", self.subagents.join(", ")));
         }
@@ -211,6 +227,32 @@ mod tests {
         );
         assert!(fm[5].1.ends_with("agent-guard build\"}]}]}"));
         assert_eq!(r.body, "\nbody\n");
+    }
+
+    #[test]
+    fn mcp_servers_in_tools_before_agent() {
+        let src = SRC.replace(
+            "hindsight = [\"recall\"]\n",
+            "hindsight = [\"recall\"]\nmcp = [\"pixellab\", \"retro-diffusion\"]\n",
+        );
+        let r = Role::parse(&src).unwrap();
+        let tools = &r.claude_frontmatter()[2].1;
+        assert!(tools.ends_with(
+            "mcp__hindsight__recall, mcp__pixellab__*, mcp__retro-diffusion__*, Agent(a, b)"
+        ));
+        let none = Role::parse(SRC).unwrap().claude_frontmatter();
+        assert!(!none[2].1.contains("mcp__pixellab"));
+    }
+
+    #[test]
+    fn rejects_bad_mcp_names() {
+        for bad in ["", "a b", "a__b", "a.b", "a*"] {
+            let src = SRC.replace(
+                "hindsight = [\"recall\"]\n",
+                &format!("hindsight = [\"recall\"]\nmcp = [\"{bad}\"]\n"),
+            );
+            assert!(Role::parse(&src).is_err(), "accepted '{bad}'");
+        }
     }
 
     #[test]
