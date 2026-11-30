@@ -175,7 +175,7 @@ pub fn agent_permission(role: &Role, policies: &Policies) -> Result<JsonMap> {
     for x in &role.hindsight {
         p.insert(format!("hindsight_{x}"), Value::String("allow".into()));
     }
-    for x in &role.mcp {
+    for x in opencode_servers(&role.mcp) {
         p.insert(format!("{x}_*"), Value::String("allow".into()));
     }
 
@@ -196,6 +196,12 @@ pub fn agent_permission(role: &Role, policies: &Policies) -> Result<JsonMap> {
     Ok(p)
 }
 
+/// claude.ai connectors (`claude_ai_<name>`) exist only in Claude Code;
+/// OpenCode has no equivalent, so they get no permission keys.
+fn opencode_servers(mcp: &[String]) -> impl Iterator<Item = &String> {
+    mcp.iter().filter(|x| !x.starts_with("claude_ai_"))
+}
+
 fn global_permission(policies: &Policies, agents: &[(String, &Role)]) -> Result<JsonMap> {
     let mut g = JsonMap::new();
     g.insert("bash".into(), Value::Object(policies.bash_map("full")?));
@@ -209,7 +215,10 @@ fn global_permission(policies: &Policies, agents: &[(String, &Role)]) -> Result<
     g.insert("skein_*".into(), Value::String("deny".into()));
     g.insert("hindsight_*".into(), Value::String("deny".into()));
     let servers: std::collections::BTreeSet<&String> =
-        agents.iter().flat_map(|(_, r)| r.mcp.iter()).collect();
+        agents
+            .iter()
+            .flat_map(|(_, r)| opencode_servers(&r.mcp))
+            .collect();
     for x in servers {
         g.insert(format!("{x}_*"), Value::String("deny".into()));
     }
@@ -573,6 +582,22 @@ git = [["*", "allow"]]
         assert_eq!(v["permission"]["retro-diffusion_*"], "deny");
         assert!(gp("hindsight_*") < gp("pixellab_*") && gp("pixellab_*") < gp("retro-diffusion_*"));
         assert!(v["agent"]["y"]["permission"].get("pixellab_*").is_none());
+    }
+
+    #[test]
+    fn claude_ai_connectors_skipped() {
+        let with = role(
+            "mcp = [\"pixellab\", \"claude_ai_Miro\"]
+",
+            r#"["read"]"#,
+            "none",
+        );
+        let p = agent_permission(&with, &policies()).unwrap();
+        assert_eq!(s(&p, "pixellab_*"), "allow");
+        assert!(!p.contains_key("claude_ai_Miro_*"));
+        let g = global_permission(&policies(), &[("x".into(), &with)]).unwrap();
+        assert_eq!(s(&g, "pixellab_*"), "deny");
+        assert!(!g.contains_key("claude_ai_Miro_*"));
     }
 
     #[test]

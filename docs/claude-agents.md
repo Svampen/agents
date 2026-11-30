@@ -173,8 +173,36 @@ keyed `retro-diffusion` (loaded with `--strict-mcp-config --mcp-config
 Not tested: interactive approval of project `.mcp.json` servers (the
 /mcp docs say interactive sessions prompt before using project-scoped
 servers; `-p` loads them without asking) and a real pixellab server.
-Only coder and orchestrator (+ variants) list `pixellab` and
-`retro-diffusion`: generation spends paid credits.
+Only coder and orchestrator (+ variants) list `pixellab`,
+`retro-diffusion`, `godot`, `miro` and `claude_ai_Miro`: generation spends
+paid credits, and the Godot and Miro servers can change a project or board.
+
+Entries per server (verified 2026-11-30):
+
+- `godot`: a project server keyed `godot` (tools like
+  `mcp__godot__get_project_info`).
+- `miro`: a project `.mcp.json` server keyed `miro`. Miro's own docs
+  suggest the key `miro-mcp` (endpoint `https://mcp.miro.com/`); a project
+  using that key must rename it `miro`, or the roster must list
+  `miro-mcp`. Miro installed as the Claude plugin
+  `miro@claude-plugins-official` has tools `mcp__plugin_miro_<server>__*`,
+  which `miro` does not cover.
+- `claude_ai_Miro`: a claude.ai connector. Connectors exist only in Claude
+  Code; their tools are `mcp__claude_ai_<server>__<tool>`, where
+  `<server>` is the display name without "claude.ai ", with spaces and
+  punctuation other than `-` turned into `_`
+  (code.claude.com/docs/en/permissions, /mcp). agentgen treats any name
+  starting `claude_ai_` as a connector: emitted for Claude, skipped for
+  OpenCode. Live check (Claude Code 2.1.332): `claude mcp list` showed
+  `claude.ai Miro: https://mcp.miro.com - Connected`; a subagent with
+  `mcp__claude_ai_Miro__*` saw about 45 tools, such as
+  `mcp__claude_ai_Miro__board_show` and
+  `mcp__claude_ai_Miro__canvas_read_as_svg`. In `-p` mode the main session
+  reported the connector "still connecting" on its first turn, so
+  connectors can load late. Opt-outs exist (`disableClaudeAiConnectors`,
+  `ENABLE_CLAUDEAI_MCP_SERVERS=false`). The Miro tool set includes write
+  tools (`board_create`, `canvas_update_from_svg`, `comment_create`); the
+  wildcard grants all of them, by decision.
 
 `cargo run -p agentgen -- --check` compares all generated trees (Claude
 files, OpenCode prompts, OpenCode profiles) for stale and orphaned
@@ -185,7 +213,7 @@ ship stale output.
 
 | Agent | Model | Role |
 |---|---|---|
-| orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default; may open a harness in its own room on the user's yes; also gets the `pixellab` and `retro-diffusion` project MCP servers |
+| orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default; may open a harness in its own room on the user's yes; also gets the `pixellab`, `retro-diffusion`, `godot` and `miro` project MCP servers and the claude.ai Miro connector |
 | orchestrator-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
 | orchestrator-opus | opus, effort high | same body, stamped from `variants.toml` |
 | director | inherits (pick with `/model`) | main session for a Skein main-branch room; plans with the user, opens worktree rooms via `create_room`, tracks them via Skein's room listing and mail, archives finished rooms via `close_room` on the user's yes, opens harnesses in rooms it created on the user's yes and closes ones it opened; no Edit/Write/LSP, writes no code itself |
@@ -197,7 +225,7 @@ ship stale output.
 | explore | haiku | fact-finding, one narrow question, read-only, short summary |
 | analyst | sonnet | judgment: risk, security, design-conformance; read-only, may run tests |
 | analyst-opus | opus | same body, stamped from `variants.toml`, for questions that warrant it |
-| coder | sonnet | substantial or parallel implementation, runs build/tests; also gets the `pixellab` and `retro-diffusion` project MCP servers |
+| coder | sonnet | substantial or parallel implementation, runs build/tests; also gets the `pixellab`, `retro-diffusion`, `godot` and `miro` project MCP servers and the claude.ai Miro connector |
 | scribe | haiku | branches, commits, PRs; cannot edit source |
 | reviewer | sonnet | read-only review of a diff, structured report |
 | researcher | sonnet | facts outside the repo (docs, releases, models, upstream issues); read-only, sourced answer |

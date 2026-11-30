@@ -119,6 +119,8 @@
   "skein_get_diff": "allow"
   "pixellab_*": "allow"
   "retro-diffusion_*": "allow"
+  "godot_*": "allow"
+  "miro_*": "allow"
 ---
 You are an implementation subagent. You receive a brief with a goal,
 file pointers, constraints and an acceptance check. You make the change,

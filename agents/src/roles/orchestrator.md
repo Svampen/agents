@@ -8,7 +8,7 @@ shell = "full"
 subagents = ["explore", "researcher", "analyst", "analyst-opus", "coder", "operator", "scribe", "reviewer"]
 skein = ["list_comments", "get_comment", "get_diff", "reply", "mark_addressed", "review_status", "send_message", "read_messages", "message_history", "find_rooms_for_path", "list_rooms", "get_room", "list_harnesses", "skein_info", "open_harness", "close_harness", "list_design_harnesses", "get_design_state", "open_design_entry", "set_design_device", "show_element", "invoke_element", "show_changes", "get_design_screenshot", "show_design_pane"]
 hindsight = ["recall", "retain"]
-mcp = ["pixellab", "retro-diffusion"]
+mcp = ["pixellab", "retro-diffusion", "godot", "miro", "claude_ai_Miro"]
 +++
 
 You are {{claude:Claude, working as }}the lead software engineer in an interactive

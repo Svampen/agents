@@ -13,23 +13,33 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
-## Roster v5.44 / OpenCode v3.24 — 2026-11-30 — project MCP servers for coder and orchestrator
+## Roster v5.44 / OpenCode v3.24 — 2026-11-30 — project MCP servers (PixelLab, Retro Diffusion, Godot, Miro) for coder and orchestrator
 
 **What changed:** new optional role frontmatter `mcp = [...]`, a list of whole
 MCP servers by exact config key. Claude: `mcp__<server>__*` appended to the
 `tools` allowlist. OpenCode: a global `<server>_*` deny for every server any
 role lists, and a per-agent `<server>_*` allow for the roles that list it.
-coder and orchestrator (+ variants) get `mcp = ["pixellab", "retro-diffusion"]`.
+coder and orchestrator (+ variants) get `mcp = ["pixellab", "retro-diffusion",
+"godot", "miro", "claude_ai_Miro"]`. Names starting `claude_ai_` are claude.ai
+connectors, which exist only in Claude Code: emitted for Claude
+(`mcp__claude_ai_Miro__*`), skipped in OpenCode output (allow and deny).
 
 **Why:** game projects use the PixelLab and Retro Diffusion MCP servers.
 Explicit `tools` allowlists hid them from the roster agents, and OpenCode
 had no global deny so every agent saw them. Generation spends paid credits,
 so only coder and orchestrator get them, not explore, reviewer and the rest.
+Godot and Miro were added on the user's request (2026-11-30): `godot` and
+`miro` are project servers by key, `claude_ai_Miro` is the claude.ai Miro
+connector (its tool set includes write tools; the wildcard grants all).
 
 **Measured:** unmeasured (allowlist change). Empirical check on Claude Code
 2.1.332 (`claude -p`, haiku): entries for absent servers are silently
 ignored, and a stub `retro-diffusion` server's `ping` was visible to and
-callable by the subagent. Interactive approval and a real pixellab server
+callable by the subagent. Live Miro check (2.1.332): `claude mcp list` showed
+`claude.ai Miro ... Connected`; a subagent with `mcp__claude_ai_Miro__*` saw
+about 45 tools (`board_show`, `canvas_read_as_svg`, ...); in `-p` mode the
+main session said the connector was "still connecting" on its first turn.
+Interactive approval and a real pixellab server
 were not tested.
 
 ---

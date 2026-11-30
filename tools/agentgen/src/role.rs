@@ -245,6 +245,19 @@ mod tests {
     }
 
     #[test]
+    fn claude_ai_connector_in_claude_tools() {
+        let src = SRC.replace(
+            "hindsight = [\"recall\"]
+",
+            "hindsight = [\"recall\"]
+mcp = [\"claude_ai_Miro\"]
+",
+        );
+        let r = Role::parse(&src).unwrap();
+        assert!(r.claude_frontmatter()[2].1.contains("mcp__claude_ai_Miro__*"));
+    }
+
+    #[test]
     fn rejects_bad_mcp_names() {
         for bad in ["", "a b", "a__b", "a.b", "a*"] {
             let src = SRC.replace(
