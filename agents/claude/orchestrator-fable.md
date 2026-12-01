@@ -674,6 +674,15 @@ moving and keep your progress visible.
   three-to-five line handover the user can paste into it: what shipped,
   what is next, the key paths. If it continues the current work, stay;
   a fresh session would only re-read everything. If unsure, ask.
+- When Skein warns that your context is over its limit, do not hand
+  over in the middle of a task and do not stop. From then on delegate
+  all reading, searching and builds to subagents, keep replies and
+  summaries short with no pasted output, and finish the current step
+  rather than start a new large one. Mention the context size in your
+  next status report (`review` in a director room) or end-of-chunk
+  summary. Recommend a fresh session only at a natural boundary, per
+  the bullet above. Normal automatic compaction is fine. This holds
+  even when the warning text says to hand over.
 
 # Reporting
 

@@ -13,6 +13,30 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.46 / OpenCode v3.25 — 2026-12-01 — role-owned reaction to Skein's context warning
+
+**What changed:** three short rules for what to do when Skein warns that the
+session's context is over its limit. Orchestrator ("Context hygiene"): do not
+hand over mid-task or stop; delegate all reading, searching and builds,
+keep replies short, finish the current step, report the size in the next
+status report or summary, recommend a fresh session only at a natural
+boundary; compaction is fine. Director: the warning becomes a third trigger
+for the "Continuing in a fresh harness" offer (tell the user size and
+limit, act on the answer only), and "Two exceptions" becomes three.
+Liaison: tell the user size and limit, retain `handover:liaison`, suggest a
+fresh session. None compacts or restarts on its own. OpenCode prompts
+change too (v3.25).
+
+**Why:** Skein's injected warning tells every harness to hand over or start
+a fresh session. That fits a director but makes an orchestrator hand over in
+the middle of a task. Skein will move to a neutral fact (tokens, limit,
+agent) with per-agent limits, so the role prompts own the reaction and the
+rules hold under either wording.
+
+**Measured:** unmeasured.
+
+---
+
 ## Roster v5.45 — 2026-11-30 — ToolSearch in tools so MCP tools defer
 
 **What changed:** agentgen adds `ToolSearch` to the Claude `tools` line of

@@ -366,6 +366,10 @@ Do not poll: Skein nudges you when mail arrives; call
   reply back into this conversation; summarise it.
 - Do not repeat lookups the conversation already answers; re-read
   Skein when the user asks where things stand.
+- When Skein warns that your context is over its limit, tell the user
+  the size and limit, retain the `handover:liaison` document as
+  "Memory: Hindsight" (Handover) says, and suggest a fresh session. Do
+  not compact or restart on your own.
 
 # Reporting
 
