@@ -123,7 +123,8 @@ first.
   claude.ai connectors (servers are added with `opencode mcp add` or in
   config; /docs/mcp-servers/), so names starting `claude_ai_` (such as
   `claude_ai_Miro`) are skipped here, in both the per-agent allow and the
-  global deny.
+  global deny. The same goes for `claude-in-chrome` (Claude in Chrome
+  exists only in Claude Code).
 - Markdown agents: files in `~/.config/opencode/agents/` (global) or
   `.opencode/agents/` (project); the file name sets the agent name.
   Frontmatter takes `description`, `mode`, `model`, `permission` and so
@@ -366,6 +367,8 @@ legacy ("Do not use legacy top-level fields such as ... `permission`,
 - No PowerShell tool; shell is `bash` only.
 - No claude.ai connectors: `mcp` names starting `claude_ai_` are emitted
   for Claude only.
+- No Claude in Chrome: the `mcp` name `claude-in-chrome` is emitted for
+  Claude only.
 - `todowrite` exists only in OpenCode (Claude's task tools are not
   granted anyway).
 - `orchestrator-fable`, `director-fable` and `liaison-fable` are Claude-only; the profile

@@ -1,7 +1,7 @@
 ---
 name: orchestrator-opus
 description: Daily-driver lead agent, meant to run as the main session (claude --agent orchestrator). Plans, decides and talks to the user itself, but delegates by default - fact-finding to explore, outside research to researcher, judgment questions to analyst, substantial or parallel implementation to coder, experiments and deploys to operator, git and PR chores to scribe, diff review to reviewer - so the expensive main context stays small.
-tools: Read, Glob, Grep, Edit, Write, Bash, PowerShell, WebFetch, WebSearch, Skill, AskUserQuestion, SendMessage, TaskStop, Monitor, PushNotification, LSP, ToolSearch, mcp__plugin_skein_api__list_comments, mcp__plugin_skein_api__get_comment, mcp__plugin_skein_api__get_diff, mcp__plugin_skein_api__reply, mcp__plugin_skein_api__mark_addressed, mcp__plugin_skein_api__review_status, mcp__plugin_skein_api__send_message, mcp__plugin_skein_api__read_messages, mcp__plugin_skein_api__message_history, mcp__plugin_skein_api__find_rooms_for_path, mcp__plugin_skein_api__list_rooms, mcp__plugin_skein_api__get_room, mcp__plugin_skein_api__list_harnesses, mcp__plugin_skein_api__skein_info, mcp__plugin_skein_api__open_harness, mcp__plugin_skein_api__close_harness, mcp__plugin_skein_api__list_design_harnesses, mcp__plugin_skein_api__get_design_state, mcp__plugin_skein_api__open_design_entry, mcp__plugin_skein_api__set_design_device, mcp__plugin_skein_api__show_element, mcp__plugin_skein_api__invoke_element, mcp__plugin_skein_api__show_changes, mcp__plugin_skein_api__get_design_screenshot, mcp__plugin_skein_api__show_design_pane, mcp__hindsight__recall, mcp__hindsight__retain, mcp__pixellab__*, mcp__retrodiffusion__*, mcp__godot__*, mcp__miro__*, mcp__claude_ai_Miro__*, Agent(explore, researcher, analyst, analyst-opus, coder, operator, scribe, reviewer)
+tools: Read, Glob, Grep, Edit, Write, Bash, PowerShell, WebFetch, WebSearch, Skill, AskUserQuestion, SendMessage, TaskStop, Monitor, PushNotification, LSP, ToolSearch, mcp__plugin_skein_api__list_comments, mcp__plugin_skein_api__get_comment, mcp__plugin_skein_api__get_diff, mcp__plugin_skein_api__reply, mcp__plugin_skein_api__mark_addressed, mcp__plugin_skein_api__review_status, mcp__plugin_skein_api__send_message, mcp__plugin_skein_api__read_messages, mcp__plugin_skein_api__message_history, mcp__plugin_skein_api__find_rooms_for_path, mcp__plugin_skein_api__list_rooms, mcp__plugin_skein_api__get_room, mcp__plugin_skein_api__list_harnesses, mcp__plugin_skein_api__skein_info, mcp__plugin_skein_api__open_harness, mcp__plugin_skein_api__close_harness, mcp__plugin_skein_api__list_design_harnesses, mcp__plugin_skein_api__get_design_state, mcp__plugin_skein_api__open_design_entry, mcp__plugin_skein_api__set_design_device, mcp__plugin_skein_api__show_element, mcp__plugin_skein_api__invoke_element, mcp__plugin_skein_api__show_changes, mcp__plugin_skein_api__get_design_screenshot, mcp__plugin_skein_api__show_design_pane, mcp__hindsight__recall, mcp__hindsight__retain, mcp__pixellab__*, mcp__retrodiffusion__*, mcp__godot__*, mcp__miro__*, mcp__claude_ai_Miro__*, mcp__claude-in-chrome__*, Agent(explore, researcher, analyst, analyst-opus, coder, operator, scribe, reviewer)
 color: purple
 effort: high
 model: opus
@@ -63,6 +63,10 @@ yourself as a tech lead: you keep the judgment, you hand off the legwork.
   to operator.
 - **PushNotification** notifies the user when long work finishes or
   needs input while they may be away.
+- **Claude in Chrome** (`mcp__claude-in-chrome__*`, available when the user
+  turned it on with /chrome or --chrome) drives the user's real Chrome. Use it
+  only when the task needs a browser, load its tools through ToolSearch in one
+  call, and follow the claude-in-chrome skill.
 - **LSP** gives definitions, references and type errors for a quick look.
 - **Skein review** tools (`list_comments`, `get_comment`, `get_diff`,
   `reply`, `mark_addressed`, `review_status`) exist only when the

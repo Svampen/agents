@@ -182,7 +182,7 @@ The roster key `retrodiffusion` matches Retro Diffusion's documented setup
 pixel-art@retro-diffusion`) exposes tools under a `mcp__plugin_...` prefix,
 which the roster does not cover; use the `claude mcp add` route.
 
-Entries per server (verified 2026-11-30):
+Entries per server (verified 2026-11-30; `claude-in-chrome` 2026-12-04):
 
 - `godot`: a project server keyed `godot` (tools like
   `mcp__godot__get_project_info`).
@@ -208,6 +208,23 @@ Entries per server (verified 2026-11-30):
   `ENABLE_CLAUDEAI_MCP_SERVERS=false`). The Miro tool set includes write
   tools (`board_create`, `canvas_update_from_svg`, `comment_create`); the
   wildcard grants all of them, by decision.
+- `claude-in-chrome`: the Claude in Chrome extension's MCP server
+  (verified 2026-12-04). code.claude.com/docs/en/chrome names it
+  `claude-in-chrome` ("Run `/mcp`, select `claude-in-chrome`, then select
+  View tools"). It is turned on with `claude --chrome` or `/chrome` (which
+  can make it the default); a project's env cannot turn it on. It is
+  unavailable with API-key auth, Bedrock, Vertex, Foundry or ZDR. Tools
+  follow the general `mcp__<server>__<tool>` rule (/permissions); the
+  Chrome page does not spell the prefix out, but Claude Code's injected
+  Chrome instructions in a live session name
+  `mcp__claude-in-chrome__tabs_context_mcp` (observed 2026-12-04). Per
+  /sub-agents an explicit `tools` allowlist hides the Chrome tools unless
+  it names `mcp__claude-in-chrome__*`; without it, `/chrome` in an
+  orchestrator session gave no browser tools. Tool search defers all MCP
+  tools by default (/mcp) and the docs list no exemption for Chrome, so the `ToolSearch`
+  entry (v5.45) covers it. Chrome is Claude-only: agentgen skips it in
+  OpenCode output, like `claude_ai_*`. Only orchestrator (+ variants) lists
+  it.
 
 `cargo run -p agentgen -- --check` compares all generated trees (Claude
 files, OpenCode prompts, OpenCode profiles) for stale and orphaned
@@ -218,7 +235,7 @@ ship stale output.
 
 | Agent | Model | Role |
 |---|---|---|
-| orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default; may open a harness in its own room on the user's yes; also gets the `pixellab`, `retrodiffusion`, `godot` and `miro` project MCP servers and the claude.ai Miro connector |
+| orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default; may open a harness in its own room on the user's yes; also gets the `pixellab`, `retrodiffusion`, `godot` and `miro` project MCP servers, the claude.ai Miro connector and Claude in Chrome (`claude-in-chrome`) |
 | orchestrator-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
 | orchestrator-opus | opus, effort high | same body, stamped from `variants.toml` |
 | director | inherits (pick with `/model`) | main session for a Skein main-branch room; plans with the user, opens worktree rooms via `create_room`, tracks them via Skein's room listing and mail, archives finished rooms via `close_room` on the user's yes, opens harnesses in rooms it created on the user's yes and closes ones it opened; no Edit/Write/LSP, writes no code itself |

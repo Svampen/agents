@@ -13,6 +13,22 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.47 — 2026-12-04 — Claude in Chrome for the orchestrator
+
+**What changed:** orchestrator (+ variants) lists `claude-in-chrome` in `mcp`,
+so its Claude `tools` line gains `mcp__claude-in-chrome__*`, plus a short
+Claude-only body note on using the browser tools. agentgen gains
+`is_claude_only()`, which skips `claude_ai_*` and `claude-in-chrome` in
+OpenCode output, so OpenCode is unchanged (stays v3.25). All other roles are
+unchanged.
+
+**Why:** the orchestrator's explicit `tools` allowlist hid the Chrome tools,
+so `/chrome` in an orchestrator session gave no browser tools.
+
+**Measured:** unmeasured.
+
+---
+
 ## Roster v5.46 / OpenCode v3.25 — 2026-12-01 — role-owned reaction to Skein's context warning
 
 **What changed:** three short rules for what to do when Skein warns that the

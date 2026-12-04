@@ -196,10 +196,16 @@ pub fn agent_permission(role: &Role, policies: &Policies) -> Result<JsonMap> {
     Ok(p)
 }
 
-/// claude.ai connectors (`claude_ai_<name>`) exist only in Claude Code;
-/// OpenCode has no equivalent, so they get no permission keys.
+/// claude.ai connectors (`claude_ai_<name>`) and Claude in Chrome
+/// (`claude-in-chrome`) exist only in Claude Code.
+fn is_claude_only(name: &str) -> bool {
+    name.starts_with("claude_ai_") || name == "claude-in-chrome"
+}
+
+/// OpenCode has no equivalent of the Claude-only servers, so they get no
+/// permission keys.
 fn opencode_servers(mcp: &[String]) -> impl Iterator<Item = &String> {
-    mcp.iter().filter(|x| !x.starts_with("claude_ai_"))
+    mcp.iter().filter(|x| !is_claude_only(x))
 }
 
 fn global_permission(policies: &Policies, agents: &[(String, &Role)]) -> Result<JsonMap> {
@@ -598,6 +604,21 @@ git = [["*", "allow"]]
         let g = global_permission(&policies(), &[("x".into(), &with)]).unwrap();
         assert_eq!(s(&g, "pixellab_*"), "deny");
         assert!(!g.contains_key("claude_ai_Miro_*"));
+    }
+
+    #[test]
+    fn claude_in_chrome_skipped() {
+        let with = role(
+            "mcp = [\"pixellab\", \"claude-in-chrome\"]
+",
+            r#"["read"]"#,
+            "none",
+        );
+        let p = agent_permission(&with, &policies()).unwrap();
+        assert_eq!(s(&p, "pixellab_*"), "allow");
+        assert!(!p.contains_key("claude-in-chrome_*"));
+        let g = global_permission(&policies(), &[("x".into(), &with)]).unwrap();
+        assert!(!g.contains_key("claude-in-chrome_*"));
     }
 
     #[test]
