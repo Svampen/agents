@@ -13,6 +13,35 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.48 / OpenCode v3.26 — 2026-12-05 — team Hindsight bank for orchestrator, director, liaison
+
+**What changed:** new role frontmatter key `hindsight_team = ["recall",
+"retain"]`, set on orchestrator, director, liaison and their variants. Claude
+Code's `tools` line gains `mcp__hindsight-team__recall` and
+`mcp__hindsight-team__retain` (exact names, no wildcard; ToolSearch applies).
+OpenCode gets, per agent, `"hindsight-team_*": "deny"` then the two `allow`
+rules, plus a global `"hindsight-team_*": "deny"` after `hindsight_*`. New
+template tag `{{hindsight-team:<x>}}`. The roster mod's recall default
+`max_tokens` (1500) also covers `mcp__hindsight-team__recall`. Each of the
+three roles gets a short "Team bank" paragraph in its Hindsight section:
+project instructions own the team-memory rules; never retain personal facts,
+other projects, secrets, customer data or raw logs there; every recall passes
+`max_tokens`; an absent server is skipped silently; retaining needs no
+confirmation. No server definition is added anywhere in this repo.
+
+**Why:** a team shares one Hindsight bank on a separate instance, configured
+per project as the MCP server `hindsight-team`, next to the user's personal
+`hindsight` bank. The allow-list is deliberately narrow: the Hindsight 1.3.1
+server exposes about 35 other tools, including destructive ones
+(`delete_bank`, `clear_memories`, `update_memory`, `invalidate_memory`,
+`delete_document`, `update_bank`), and a shared bank must not be reachable
+by them. On OpenCode the per-agent deny (last match wins) holds even if a
+project config overrides the global deny.
+
+**Measured:** unmeasured.
+
+---
+
 ## Roster v5.47 — 2026-12-04 — Claude in Chrome for the orchestrator
 
 **What changed:** orchestrator (+ variants) lists `claude-in-chrome` in `mcp`,

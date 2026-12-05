@@ -1,12 +1,17 @@
 //! Body templating: one role body renders for Claude Code or OpenCode.
 //!
-//! Tags: `{{tool:<id>}}`, `{{skein:<x>}}`, `{{hindsight:<x>}}`, `{{harness}}`,
+//! Tags: `{{tool:<id>}}`, `{{skein:<x>}}`, `{{hindsight:<x>}}`,
+//! `{{hindsight-team:<x>}}` (full tool name in Claude, as `recall` alone would
+//! clash with the personal server), `{{harness}}`,
 //! `{{instructions}}`, `{{agent}}` (the output agent's own name, a variant's
 //! included), inline `{{claude:text}}` / `{{opencode:text}}`, and
 //! block markers `{{#claude}}`..`{{/claude}}`, `{{#opencode}}`..`{{/opencode}}`
 //! alone on their line (the marker lines are dropped).
 
 use anyhow::{Result, bail};
+
+/// MCP server name of the per-project team Hindsight server.
+pub const HINDSIGHT_TEAM: &str = "hindsight-team";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Harness {
@@ -142,6 +147,11 @@ fn tag(t: &str, h: Harness, agent: &str) -> Result<String> {
             Harness::Claude => x.to_owned(),
             Harness::OpenCode => format!("hindsight_{x}"),
         },
+        ("hindsight-team", Some(x)) if !x.is_empty() => match h {
+            // Full name: a bare `recall` would be ambiguous with the personal server.
+            Harness::Claude => format!("mcp__{HINDSIGHT_TEAM}__{x}"),
+            Harness::OpenCode => format!("{HINDSIGHT_TEAM}_{x}"),
+        },
         ("claude", Some(text)) => {
             if h == Harness::Claude {
                 text.to_owned()
@@ -218,6 +228,19 @@ mod tests {
             render("{{hindsight:recall}}", OpenCode).unwrap(),
             "hindsight_recall"
         );
+    }
+
+    #[test]
+    fn hindsight_team_prefixes() {
+        assert_eq!(
+            render("{{hindsight-team:recall}}", Claude).unwrap(),
+            "mcp__hindsight-team__recall"
+        );
+        assert_eq!(
+            render("{{hindsight-team:recall}}", OpenCode).unwrap(),
+            "hindsight-team_recall"
+        );
+        assert!(render("{{hindsight-team:}}", Claude).is_err());
     }
 
     #[test]

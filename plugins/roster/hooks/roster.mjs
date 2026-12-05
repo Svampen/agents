@@ -1,8 +1,9 @@
-// Roster mod: Hindsight recall default and spawn checks for coder/scribe.
+// Roster mod: Hindsight (personal and team) recall default and spawn checks for coder/scribe.
 
-export const ROSTER_VERSION = '5.47';
+export const ROSTER_VERSION = '5.48';
 
 const RECALL_MAX_TOKENS = 1500;
+const RECALL_TOOLS = ['mcp__hindsight__recall', 'mcp__hindsight-team__recall'];
 
 // Main-session spawns that were let through, in order (subagentType only).
 const spawnLog = [];
@@ -234,9 +235,11 @@ export function register(on, options) {
     return next({ ...e, props: { ...e.props, modes: [...e.props.modes, label] } });
   });
 
-  on('tool.call', { tool: 'mcp__hindsight__recall' }, async ($, e, next) => {
-    return next(withRecallDefault(e));
-  });
+  for (const tool of RECALL_TOOLS) {
+    on('tool.call', { tool }, async ($, e, next) => {
+      return next(withRecallDefault(e));
+    });
+  }
 
   on('turn.start', async ($, e, next) => {
     resetTurnCounts();

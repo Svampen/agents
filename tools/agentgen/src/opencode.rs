@@ -175,6 +175,20 @@ pub fn agent_permission(role: &Role, policies: &Policies) -> Result<JsonMap> {
     for x in &role.hindsight {
         p.insert(format!("hindsight_{x}"), Value::String("allow".into()));
     }
+    if !role.hindsight_team.is_empty() {
+        // Last matching rule wins: deny the whole server first, then allow
+        // only the listed tools.
+        p.insert(
+            format!("{}_*", crate::template::HINDSIGHT_TEAM),
+            Value::String("deny".into()),
+        );
+    }
+    for x in &role.hindsight_team {
+        p.insert(
+            format!("{}_{x}", crate::template::HINDSIGHT_TEAM),
+            Value::String("allow".into()),
+        );
+    }
     for x in opencode_servers(&role.mcp) {
         p.insert(format!("{x}_*"), Value::String("allow".into()));
     }
@@ -220,11 +234,14 @@ fn global_permission(policies: &Policies, agents: &[(String, &Role)]) -> Result<
     );
     g.insert("skein_*".into(), Value::String("deny".into()));
     g.insert("hindsight_*".into(), Value::String("deny".into()));
-    let servers: std::collections::BTreeSet<&String> =
-        agents
-            .iter()
-            .flat_map(|(_, r)| opencode_servers(&r.mcp))
-            .collect();
+    g.insert(
+        format!("{}_*", crate::template::HINDSIGHT_TEAM),
+        Value::String("deny".into()),
+    );
+    let servers: std::collections::BTreeSet<&String> = agents
+        .iter()
+        .flat_map(|(_, r)| opencode_servers(&r.mcp))
+        .collect();
     for x in servers {
         g.insert(format!("{x}_*"), Value::String("deny".into()));
     }
@@ -326,7 +343,10 @@ pub fn generate(
         let stem = file.trim_end_matches(".jsonc").to_owned();
         let base = ProfileBase::parse(&fs::read_to_string(&path)?)
             .with_context(|| format!("parse {}", path.display()))?;
-        profiles.insert(file, render_profile(&stem, &base, agents, efforts, &policies)?);
+        profiles.insert(
+            file,
+            render_profile(&stem, &base, agents, efforts, &policies)?,
+        );
     }
     Ok(Generated { prompts, profiles })
 }
@@ -482,6 +502,51 @@ git = [["*", "allow"]]
     }
 
     #[test]
+    fn hindsight_team_allow_per_agent_and_deny_global() {
+        let with = role(
+            "hindsight_team = [\"recall\", \"retain\"]\nmcp = [\"pixellab\"]\n",
+            r#"["read"]"#,
+            "none",
+        );
+        let p = agent_permission(&with, &policies()).unwrap();
+        assert_eq!(s(&p, "hindsight-team_recall"), "allow");
+        assert_eq!(s(&p, "hindsight-team_retain"), "allow");
+        let keys: Vec<_> = p.keys().map(String::as_str).collect();
+        let pos = |k: &str| keys.iter().position(|x| *x == k).unwrap();
+        assert!(pos("hindsight_recall") < pos("hindsight-team_*"));
+        assert_eq!(s(&p, "hindsight-team_*"), "deny");
+        assert!(pos("hindsight-team_*") < pos("hindsight-team_recall"));
+        assert!(pos("hindsight-team_recall") < pos("hindsight-team_retain"));
+        assert!(pos("hindsight-team_retain") < pos("pixellab_*"));
+        let without = role("", r#"["read"]"#, "none");
+        let p = agent_permission(&without, &policies()).unwrap();
+        assert!(!p.contains_key("hindsight-team_recall"));
+        assert!(!p.contains_key("hindsight-team_*"));
+
+        // Global deny is emitted even when no agent uses the server.
+        let base = ProfileBase::parse("{\"agent\": {\"y\": {\"model\": \"m\"}}}").unwrap();
+        let out = render_profile(
+            "p",
+            &base,
+            &[("y".into(), &without)],
+            &BTreeMap::new(),
+            &policies(),
+        )
+        .unwrap();
+        let v: Value = serde_json::from_str(&strip_jsonc_comments(&out)).unwrap();
+        assert_eq!(v["permission"]["hindsight-team_*"], "deny");
+        let g: Vec<_> = v["permission"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        let gp = |k: &str| g.iter().position(|x| *x == k).unwrap();
+        assert_eq!(gp("hindsight-team_*"), gp("hindsight_*") + 1);
+        assert!(v.get("mcp").is_none());
+    }
+
+    #[test]
     fn extras_append_to_bash_and_override_others() {
         let r = role(
             "[opencode.permission]\nwebfetch = \"ask\"\nbash = { \"rm *\" = \"ask\", \"make *\" = \"allow\" }\n",
@@ -503,10 +568,16 @@ git = [["*", "allow"]]
     fn missing_model_names_profile_and_agent() {
         let base = ProfileBase::parse("// c\n{\"agent\": {\"y\": {\"model\": \"m\"}}}").unwrap();
         let r = role("", r#"["read"]"#, "none");
-        let err = render_profile("copilot", &base, &[("x".into(), &r)], &BTreeMap::new(), &policies())
-            .err()
-            .expect("error")
-            .to_string();
+        let err = render_profile(
+            "copilot",
+            &base,
+            &[("x".into(), &r)],
+            &BTreeMap::new(),
+            &policies(),
+        )
+        .err()
+        .expect("error")
+        .to_string();
         assert!(err.contains("copilot") && err.contains("'x'"), "{err}");
     }
 
@@ -517,7 +588,14 @@ git = [["*", "allow"]]
         )
         .unwrap();
         let r = role("", r#"["read"]"#, "none");
-        let out = render_profile("p", &base, &[("x".into(), &r)], &BTreeMap::new(), &policies()).unwrap();
+        let out = render_profile(
+            "p",
+            &base,
+            &[("x".into(), &r)],
+            &BTreeMap::new(),
+            &policies(),
+        )
+        .unwrap();
         assert!(out.starts_with("// GENERATED by agentgen"));
         assert!(out.contains("// hand note\n{"));
         let v: Value = serde_json::from_str(&strip_jsonc_comments(&out)).unwrap();

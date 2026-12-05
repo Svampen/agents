@@ -139,7 +139,7 @@ role is TOML frontmatter (`+++`) plus a body written with tags
 that render per harness; a harness-only tool in shared text is an error.
 The frontmatter fields: `name`, `description`, `color`, `mode`,
 `tools` (tool ids), `shell` (`none|readonly|build|git|full`),
-`subagents`, `skein`, `hindsight`, `mcp`, plus `[claude]` (`model`) and
+`subagents`, `skein`, `hindsight`, `hindsight_team`, `mcp`, plus `[claude]` (`model`) and
 `[opencode]` extras.
 
 The emitted Claude frontmatter has the keys `name`, `description`,
@@ -148,6 +148,7 @@ built in this order: the role's tool ids mapped to Claude names, with
 the id `shell` standing for `Bash, PowerShell` at that position; then
 `mcp__plugin_skein_api__<verb>` for each `skein` entry; then
 `mcp__hindsight__<verb>` for each `hindsight` entry; then
+`mcp__hindsight-team__<verb>` for each `hindsight_team` entry; then
 `mcp__<server>__*` for each `mcp` entry; then
 `Agent(a, b, ...)` from `subagents`. A role with shell policy
 `readonly`, `build` or `git` also gets the one-line `hooks` entry that
@@ -460,11 +461,32 @@ kept for start-of-work recall, and tags used purely to exclude other
 projects' tagged facts - never as a precondition for a fact being
 found.
 
+### Team bank (`hindsight-team`)
+
+Roles with `hindsight_team = ["recall", "retain"]` (orchestrator,
+director, liaison, and their variants) also get
+`mcp__hindsight-team__recall` and `mcp__hindsight-team__retain`, for a
+second Hindsight server that a team shares on a separate instance. The
+server is named `hindsight-team` and is configured per project (for
+example in the project's `.mcp.json`), never globally; this repo defines
+no such server. The tools are listed by exact name, never as a
+`mcp__hindsight-team__*` wildcard, and like other MCP entries they
+trigger ToolSearch. The list is deliberately narrow: the Hindsight 1.3.1
+server exposes about 35 other tools, including destructive ones
+(`delete_bank`, `clear_memories`, `update_memory`, `invalidate_memory`,
+`delete_document`, `update_bank`), and tool names were confirmed from the
+1.3.1 source (no `bank_id` argument; the bank comes from the server URL).
+The prompt's "Team bank" paragraph says the project's instructions own
+the team-memory rules, nothing personal, cross-project, secret or raw-log
+goes there (other people read it), every recall passes `max_tokens`, and
+an absent server is skipped silently. The roster mod's recall default
+`max_tokens` (1500) also applies to `mcp__hindsight-team__recall`.
+
 | Agent | Hindsight tools |
 |---|---|
-| orchestrator (+ variants) | `recall`, `retain` |
-| director (+ variants) | `recall`, `retain` |
-| liaison (+ variants) | `recall`, `retain` |
+| orchestrator (+ variants) | `recall`, `retain`; team: `recall`, `retain` |
+| director (+ variants) | `recall`, `retain`; team: `recall`, `retain` |
+| liaison (+ variants) | `recall`, `retain`; team: `recall`, `retain` |
 | explore | none |
 | analyst (+ opus) | none |
 | coder | none |

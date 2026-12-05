@@ -103,6 +103,7 @@
     },
     "skein_*": "deny",
     "hindsight_*": "deny",
+    "hindsight-team_*": "deny",
     "godot_*": "deny",
     "miro_*": "deny",
     "pixellab_*": "deny",
@@ -213,7 +214,10 @@
         "skein_skein_info": "allow",
         "skein_message_history": "allow",
         "hindsight_recall": "allow",
-        "hindsight_retain": "allow"
+        "hindsight_retain": "allow",
+        "hindsight-team_*": "deny",
+        "hindsight-team_recall": "allow",
+        "hindsight-team_retain": "allow"
       }
     },
     "director-opus": {
@@ -321,7 +325,10 @@
         "skein_skein_info": "allow",
         "skein_message_history": "allow",
         "hindsight_recall": "allow",
-        "hindsight_retain": "allow"
+        "hindsight_retain": "allow",
+        "hindsight-team_*": "deny",
+        "hindsight-team_recall": "allow",
+        "hindsight-team_retain": "allow"
       }
     },
     "liaison": {
@@ -351,7 +358,10 @@
         "skein_send_message": "allow",
         "skein_skein_info": "allow",
         "hindsight_recall": "allow",
-        "hindsight_retain": "allow"
+        "hindsight_retain": "allow",
+        "hindsight-team_*": "deny",
+        "hindsight-team_recall": "allow",
+        "hindsight-team_retain": "allow"
       }
     },
     "liaison-opus": {
@@ -382,7 +392,10 @@
         "skein_send_message": "allow",
         "skein_skein_info": "allow",
         "hindsight_recall": "allow",
-        "hindsight_retain": "allow"
+        "hindsight_retain": "allow",
+        "hindsight-team_*": "deny",
+        "hindsight-team_recall": "allow",
+        "hindsight-team_retain": "allow"
       }
     },
     "orchestrator": {
@@ -505,6 +518,9 @@
         "skein_show_design_pane": "allow",
         "hindsight_recall": "allow",
         "hindsight_retain": "allow",
+        "hindsight-team_*": "deny",
+        "hindsight-team_recall": "allow",
+        "hindsight-team_retain": "allow",
         "pixellab_*": "allow",
         "retrodiffusion_*": "allow",
         "godot_*": "allow",
@@ -632,6 +648,9 @@
         "skein_show_design_pane": "allow",
         "hindsight_recall": "allow",
         "hindsight_retain": "allow",
+        "hindsight-team_*": "deny",
+        "hindsight-team_recall": "allow",
+        "hindsight-team_retain": "allow",
         "pixellab_*": "allow",
         "retrodiffusion_*": "allow",
         "godot_*": "allow",

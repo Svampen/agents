@@ -25,6 +25,14 @@ test('recall gets default max_tokens', async ($, on) => {
   expect(seen.map((e) => e.max_tokens)).toEqual([1500, 1500, 200]);
 });
 
+test('team recall gets default max_tokens, explicit kept', async ($, on) => {
+  const seen = [];
+  on('tool.call', async ($, e, next) => { seen.push(e); return { result: 'ok', text: 'ok' }; });
+  await $.tool.call({ tool: 'mcp__hindsight-team__recall', query: 'q' });
+  await $.tool.call({ tool: 'mcp__hindsight-team__recall', query: 'q', max_tokens: 200 });
+  expect(seen.map((e) => e.max_tokens)).toEqual([1500, 200]);
+});
+
 test('SessionMode footer gets the roster version as a mode label, no status', async ($, on) => {
   const statuses = [];
   on('session.start', async ($, e, next) => ({ cwd: e.cwd }));

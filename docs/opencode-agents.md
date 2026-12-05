@@ -65,12 +65,13 @@ permissions to allow while Claude's `tools` is an allowlist.
 | `subagents` | `task`: `{"*": "deny", <name>: "allow", ...}`; `deny` when empty |
 | `skein = [x]` | `skein_<x>`: allow |
 | `hindsight = [x]` | `hindsight_<x>`: allow |
+| `hindsight_team = [x]` | `hindsight-team_*`: deny, then `hindsight-team_<x>`: allow |
 | `mcp = [server]` | `<server>_*`: allow (whole server; see "MCP servers from `mcp`") |
 
 `continue`, `stop`, `monitor` and `notify` have no OpenCode key and are
 skipped. The global `permission` block of every profile carries the
-full bash policy, `external_directory`, and `skein_*` and `hindsight_*`
-set to `deny`; each agent then allows its own verbs.
+full bash policy, `external_directory`, and `skein_*`, `hindsight_*` and
+`hindsight-team_*` set to `deny`; each agent then allows its own verbs.
 
 Per the permissions docs: rules are matched in order and the last
 matching rule wins, so a policy puts `"*"` first and specifics after.
@@ -84,7 +85,7 @@ Skein overrides `OPENCODE_CONFIG` in rooms, so a profile never loads
 there and the roster has to be global agent files. In an agent file the
 agent's own permission keys replace the global ones wholesale (no
 pattern merging); global keys the agent does not define
-(`external_directory`, `skein_*`, `hindsight_*`) are carried along
+(`external_directory`, `skein_*`, `hindsight_*`, `hindsight-team_*`) are carried along
 first.
 
 ## Facts from the docs
@@ -115,7 +116,7 @@ first.
   "retrodiffusion"]` lists whole servers by their config key. Before,
   unnamed MCP tools were allowed for every agent (there was no global
   deny). Now agentgen emits a global `"<server>_*": "deny"` for every
-  server any role lists (after `hindsight_*`) and a per-agent
+  server any role lists (after `hindsight_*` and `hindsight-team_*`) and a per-agent
   `"<server>_*": "allow"` for roles that list it. "Agent rules are
   appended after global rules" and the last match wins, so only coder and
   orchestrator (+ variants) can use the servers. The servers themselves are
@@ -255,7 +256,7 @@ Skein's agent API reaches opencode as MCP tools named `skein_<verb>`
   liaison): the user's single contact for all directors, a main session
   of its own Skein room, a peer beside the directors. It has no shell
   (`bash: deny`), no file, web or subagent tools; `skein_*` and
-  `hindsight_*` are denied globally and only the granted verbs
+  `hindsight_*` and `hindsight-team_*` are denied globally and only the granted verbs
   (`list_rooms`, `get_room`, `list_harnesses`, `find_rooms_for_path`,
   `message_history`, `read_messages`, `send_message`, `skein_info`,
   `hindsight_recall`, `hindsight_retain`) are allowed on it. A relayed
@@ -290,6 +291,25 @@ Without the server the permission keys are inert and the prompts'
 Hindsight steps simply have no tool. Retain is stored verbatim, so the
 prompts exclude secrets, third parties' personal or customer data and
 raw logs or command output.
+
+### Team server (`hindsight-team`)
+
+Roles with `hindsight_team = ["recall", "retain"]` (orchestrator,
+director, liaison, and their variants) also get `hindsight-team_recall` /
+`hindsight-team_retain` for a shared team bank on a separate instance.
+Verified 2026-12-05 against /docs/permissions/ and /docs/mcp-servers/:
+OpenCode keeps hyphens in MCP tool names (`<server>_<tool>`), so the
+server name `hindsight-team` gives `hindsight-team_*`. Each agent gets
+`"hindsight-team_*": "deny"` and then the two `allow` rules; since the
+last matching rule wins, the per-agent deny keeps the server's other
+tools (about 35, including `delete_bank`, `clear_memories`,
+`update_memory`, `invalidate_memory`, `delete_document`, `update_bank`)
+blocked even if a project config overrides the global deny. The
+allow-list is deliberately narrow. Unlike `hindsight`, the server is
+defined by no global or profile config here: each project configures it
+(for example in its `opencode.json`), and without it the keys are inert.
+In shared prompt text the tag `{{hindsight-team:<x>}}` renders as
+`hindsight-team_<x>` (Claude: `mcp__hindsight-team__<x>`).
 
 ## Reasoning effort
 
@@ -376,7 +396,7 @@ legacy ("Do not use legacy top-level fields such as ... `permission`,
 - OpenCode has no notification tool, so the OpenCode liaison only tells
   the user in chat (Claude's has `PushNotification`). Every other part of
   its tool set is expressed exactly: undeclared tools are denied, and
-  `skein_*` / `hindsight_*` are denied globally with the granted verbs
+  `skein_*` / `hindsight_*` / `hindsight-team_*` are denied globally with the granted verbs
   allowed per agent.
 - Shell enforcement. Claude uses agent-guard, which parses commands and
   checks paths; OpenCode has ordered glob patterns in `bash`. The

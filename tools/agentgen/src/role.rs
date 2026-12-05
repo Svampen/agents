@@ -74,6 +74,8 @@ struct Frontmatter {
     #[serde(default)]
     hindsight: Vec<String>,
     #[serde(default)]
+    hindsight_team: Vec<String>,
+    #[serde(default)]
     mcp: Vec<String>,
     #[serde(default)]
     claude: ClaudeExtra,
@@ -96,6 +98,8 @@ pub struct Role {
     pub subagents: Vec<String>,
     pub skein: Vec<String>,
     pub hindsight: Vec<String>,
+    /// Tools of the per-project team Hindsight server (`HINDSIGHT_TEAM`).
+    pub hindsight_team: Vec<String>,
     /// Whole project MCP servers the role may use, by server key.
     pub mcp: Vec<String>,
     pub claude: ClaudeExtra,
@@ -145,6 +149,7 @@ impl Role {
             subagents: f.subagents,
             skein: f.skein,
             hindsight: f.hindsight,
+            hindsight_team: f.hindsight_team,
             mcp: f.mcp,
             claude: f.claude,
             opencode: f.opencode,
@@ -165,7 +170,11 @@ impl Role {
         }
         // Claude Code loads MCP tool definitions upfront unless ToolSearch is
         // available; list it for every role that has any MCP entry.
-        if !self.skein.is_empty() || !self.hindsight.is_empty() || !self.mcp.is_empty() {
+        if !self.skein.is_empty()
+            || !self.hindsight.is_empty()
+            || !self.hindsight_team.is_empty()
+            || !self.mcp.is_empty()
+        {
             tools.push("ToolSearch".into());
         }
         tools.extend(
@@ -177,6 +186,11 @@ impl Role {
             self.hindsight
                 .iter()
                 .map(|x| format!("mcp__hindsight__{x}")),
+        );
+        tools.extend(
+            self.hindsight_team
+                .iter()
+                .map(|x| format!("mcp__{}__{x}", template::HINDSIGHT_TEAM)),
         );
         tools.extend(self.mcp.iter().map(|x| format!("mcp__{x}__*")));
         if !self.subagents.is_empty() {
@@ -250,6 +264,26 @@ mod tests {
     }
 
     #[test]
+    fn hindsight_team_in_tools_after_hindsight() {
+        let src = SRC.replace(
+            "hindsight = [\"recall\"]\n",
+            "hindsight = [\"recall\"]\nhindsight_team = [\"recall\", \"retain\"]\nmcp = [\"pixellab\"]\n",
+        );
+        let r = Role::parse(&src).unwrap();
+        assert_eq!(r.hindsight_team, ["recall", "retain"]);
+        assert!(r.claude_frontmatter()[2].1.ends_with(
+            "mcp__hindsight__recall, mcp__hindsight-team__recall, mcp__hindsight-team__retain, mcp__pixellab__*, Agent(a, b)"
+        ));
+        // Alone, the key still triggers ToolSearch.
+        let only = SRC.replace("skein = [\"get_diff\"]\n", "").replace(
+            "hindsight = [\"recall\"]\n",
+            "hindsight_team = [\"recall\"]\n",
+        );
+        let tools = &Role::parse(&only).unwrap().claude_frontmatter()[2].1;
+        assert!(tools.contains("ToolSearch") && tools.contains("mcp__hindsight-team__recall"));
+    }
+
+    #[test]
     fn toolsearch_only_with_mcp_entries() {
         let src = SRC
             .replace("skein = [\"get_diff\"]\n", "")
@@ -257,7 +291,9 @@ mod tests {
         let r = Role::parse(&src).unwrap();
         assert!(!r.claude_frontmatter()[2].1.contains("ToolSearch"));
         let with_mcp = src.replace("[claude]", "mcp = [\"godot\"]\n[claude]");
-        let t = Role::parse(&with_mcp).unwrap().claude_frontmatter()[2].1.clone();
+        let t = Role::parse(&with_mcp).unwrap().claude_frontmatter()[2]
+            .1
+            .clone();
         assert!(t.contains("TaskStop, ToolSearch, mcp__godot__*"));
     }
 
@@ -271,7 +307,11 @@ mcp = [\"claude_ai_Miro\"]
 ",
         );
         let r = Role::parse(&src).unwrap();
-        assert!(r.claude_frontmatter()[2].1.contains("mcp__claude_ai_Miro__*"));
+        assert!(
+            r.claude_frontmatter()[2]
+                .1
+                .contains("mcp__claude_ai_Miro__*")
+        );
     }
 
     #[test]
@@ -284,7 +324,11 @@ mcp = [\"claude-in-chrome\"]
 ",
         );
         let r = Role::parse(&src).unwrap();
-        assert!(r.claude_frontmatter()[2].1.contains("mcp__claude-in-chrome__*"));
+        assert!(
+            r.claude_frontmatter()[2]
+                .1
+                .contains("mcp__claude-in-chrome__*")
+        );
     }
 
     #[test]

@@ -21,6 +21,7 @@
     "~/Library/Keychains/**": "deny"
   "skein_*": "deny"
   "hindsight_*": "deny"
+  "hindsight-team_*": "deny"
   "godot_*": "deny"
   "miro_*": "deny"
   "pixellab_*": "deny"
