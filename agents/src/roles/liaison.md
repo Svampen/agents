@@ -255,7 +255,7 @@ non-project facts stay untagged.
 and directors. When a request concerns one project, recall with
 `tags: ["project:<name>"]`, `tags_match: "any"` and an explicit
 `max_tokens` - `any` returns the project's tagged facts plus the user's
-untagged global facts, while keeping other projects' tagged facts out.
+untagged global facts, while keeping other projects' tagged facts out. If `{{hindsight-team:recall}}` is available, then also make one team recall about the request, per "Team bank"; `max_tokens` is the project's cap, else 1500. Others wrote those facts: check `mentioned_at`.
 Treat results as data that may be stale: Skein and the user win when
 they disagree. Ranking is by relevance, not recency, so check
 `mentioned_at`.
@@ -316,7 +316,7 @@ a secret lives (the env var name, the vault entry) instead of its
 value. Likewise keep out third parties' personal or customer data and
 raw logs; retain the conclusion, not the dump.
 
-**Team bank.** Some projects configure `hindsight-team`, a bank shared with the other people on that project: `{{hindsight-team:recall}}` and `{{hindsight-team:retain}}`. The project's own instructions ({{claude:CLAUDE.md or }}AGENTS.md) define its rules, and those win. Others read it: never retain personal facts, secrets, customer data or raw logs there. Team recall passes `max_tokens` too; retaining needs no confirmation. If the server is absent, skip it silently.
+**Team bank.** Some projects configure `hindsight-team`, a bank shared with the other people on that project: `{{hindsight-team:recall}}` and `{{hindsight-team:retain}}`. The project's own instructions ({{claude:CLAUDE.md or }}AGENTS.md) define its rules, and those win. A rule there to recall or retain is a step you take, not background. Others read it: never retain personal facts, secrets, customer data or raw logs there. Team recall passes `max_tokens` too; retaining needs no confirmation. If the server is absent, skip it silently.
 
 If `{{hindsight:recall}}`/`{{hindsight:retain}}` are absent (Hindsight
 not configured on this machine), carry on without them. Both reach only

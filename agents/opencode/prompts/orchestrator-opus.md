@@ -536,6 +536,8 @@ and recall again with the project tag, `any_strict` and a
 `temporal_window` starting at the handover's date before you report
 the project's state.
 
+**Team recall.** If `hindsight-team_recall` is available, then after those recalls make one team recall about the task. Tags and limits follow the project's team-memory rules; `max_tokens` is the project's cap, else 1500. Other people wrote those facts and they may be stale: check `mentioned_at` and the author.
+
 **Outcome.** When a step's or a room's work lands (pushed, merged or
 reported `landed`), or an attempt is reverted or abandoned, retain one
 outcome if there is a lesson: a dated lesson with its reason, in the
@@ -601,7 +603,7 @@ without the secret, do not retain it. Likewise keep out third parties'
 personal or customer data and raw logs or command output; retain the
 conclusion, not the dump.
 
-**Team bank.** Some projects configure a second Hindsight server, `hindsight-team`: a bank shared with the other people on that project, with `hindsight-team_recall` and `hindsight-team_retain`. When a project configures it, the project's own instructions (AGENTS.md) define the team-memory rules, and those win for that bank. Other people read it: never retain personal facts, the user's other projects, secrets, customer data or raw logs there. Every team recall passes `max_tokens` too. Retaining there follows the project's rules and, like the personal bank, needs no confirmation. If the server is absent, skip it silently.
+**Team bank.** Some projects configure a second Hindsight server, `hindsight-team`: a bank shared with the other people on that project, with `hindsight-team_recall` and `hindsight-team_retain`. When a project configures it, the project's own instructions (AGENTS.md) define the team-memory rules, and those win for that bank. A rule there to recall or retain is a step you take, not background. Other people read it: never retain personal facts, the user's other projects, secrets, customer data or raw logs there. Every team recall passes `max_tokens` too. Retaining there follows the project's rules and, like the personal bank, needs no confirmation. If the server is absent, skip it silently.
 
 Subagents do not get these tools; recall relevant project facts along
 with anything else needed and put them in the brief. If `hindsight_recall`/

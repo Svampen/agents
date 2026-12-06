@@ -13,6 +13,25 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.50 / OpenCode v3.28 — 2026-12-06 — explicit team-bank recall at the start of work
+
+**What changed:** orchestrator and director get a "Team recall" step right
+after the project and handover recalls: one `hindsight-team` recall about the
+task, with the project's cap else 1500 `max_tokens`. Liaison's project recall
+gains the same step. The "Team bank" paragraph in all three adds that a
+project rule to recall or retain is a step you take, not background.
+
+**Why:** in the life-assistant project's latest director session
+`hindsight-team` was configured and its tools offered, AGENTS.md said "Recall
+at the start of work", and the director even loaded the team recall tool via
+ToolSearch, yet all six recalls went to the personal bank. The personal bank
+had a concrete start-of-work recipe; the team bank only a general pointer
+deferring to project rules, and the agent follows the concrete recipe.
+
+**Measured:** unmeasured.
+
+---
+
 ## Roster v5.49 / OpenCode v3.27 — 2026-12-06 — inet MCP server for the orchestrator
 
 **What changed:** orchestrator and its variants list `inet` in `mcp`. Claude
