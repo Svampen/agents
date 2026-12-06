@@ -22,6 +22,7 @@
   "skein_*": "deny"
   "hindsight_*": "deny"
   "godot_*": "deny"
+  "inet_*": "deny"
   "miro_*": "deny"
   "pixellab_*": "deny"
   "retrodiffusion_*": "deny"

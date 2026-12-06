@@ -118,8 +118,9 @@ first.
   deny). Now agentgen emits a global `"<server>_*": "deny"` for every
   server any role lists (after `hindsight_*` and `hindsight-team_*`) and a per-agent
   `"<server>_*": "allow"` for roles that list it. "Agent rules are
-  appended after global rules" and the last match wins, so only coder and
-  orchestrator (+ variants) can use the servers. The servers themselves are
+  appended after global rules" and the last match wins, so only the roles that
+  list a server can use it (coder and orchestrator, + variants; `inet`
+  orchestrator only). The servers themselves are
   configured per project, not by the roster. OpenCode has no equivalent of
   claude.ai connectors (servers are added with `opencode mcp add` or in
   config; /docs/mcp-servers/), so names starting `claude_ai_` (such as

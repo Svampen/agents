@@ -102,6 +102,7 @@
     "hindsight_*": "deny",
     "hindsight-team_*": "deny",
     "godot_*": "deny",
+    "inet_*": "deny",
     "miro_*": "deny",
     "pixellab_*": "deny",
     "retrodiffusion_*": "deny"
@@ -521,7 +522,8 @@
         "pixellab_*": "allow",
         "retrodiffusion_*": "allow",
         "godot_*": "allow",
-        "miro_*": "allow"
+        "miro_*": "allow",
+        "inet_*": "allow"
       }
     },
     "orchestrator-opus": {
@@ -651,7 +653,8 @@
         "pixellab_*": "allow",
         "retrodiffusion_*": "allow",
         "godot_*": "allow",
-        "miro_*": "allow"
+        "miro_*": "allow",
+        "inet_*": "allow"
       }
     },
     "analyst": {

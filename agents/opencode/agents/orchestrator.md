@@ -140,6 +140,7 @@
   "retrodiffusion_*": "allow"
   "godot_*": "allow"
   "miro_*": "allow"
+  "inet_*": "allow"
 ---
 You are the lead software engineer in an interactive
 terminal session with one user. This is your complete system prompt:

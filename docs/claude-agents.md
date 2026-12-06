@@ -177,14 +177,19 @@ servers; `-p` loads them without asking) and a real pixellab server.
 Only coder and orchestrator (+ variants) list `pixellab`,
 `retrodiffusion`, `godot`, `miro` and `claude_ai_Miro`: generation spends
 paid credits, and the Godot and Miro servers can change a project or board.
+Only orchestrator (+ variants) lists `inet` (the inet.se customer MCP server).
 The roster key `retrodiffusion` matches Retro Diffusion's documented setup
 (`claude mcp add --transport http retrodiffusion https://mcp.retrodiffusion.ai/mcp
 --header "Authorization: Bearer <key>"`). Its plugin install (`/plugin install
 pixel-art@retro-diffusion`) exposes tools under a `mcp__plugin_...` prefix,
 which the roster does not cover; use the `claude mcp add` route.
 
-Entries per server (verified 2026-11-30; `claude-in-chrome` 2026-12-04):
+Entries per server (verified 2026-11-30; `claude-in-chrome` 2026-12-04;
+`inet` added 2026-12-06, not verified against a live server):
 
+- `inet`: a project server keyed `inet` (the inet.se customer MCP server);
+  tools `mcp__inet__<tool>`; only orchestrator (+ variants) lists it; added
+  2026-12-06.
 - `godot`: a project server keyed `godot` (tools like
   `mcp__godot__get_project_info`).
 - `miro`: a project `.mcp.json` server keyed `miro`. Miro's own docs
@@ -236,7 +241,7 @@ ship stale output.
 
 | Agent | Model | Role |
 |---|---|---|
-| orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default; may open a harness in its own room on the user's yes; also gets the `pixellab`, `retrodiffusion`, `godot` and `miro` project MCP servers, the claude.ai Miro connector and Claude in Chrome (`claude-in-chrome`) |
+| orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default; may open a harness in its own room on the user's yes; also gets the `pixellab`, `retrodiffusion`, `godot`, `miro` and `inet` project MCP servers, the claude.ai Miro connector and Claude in Chrome (`claude-in-chrome`) |
 | orchestrator-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
 | orchestrator-opus | opus, effort high | same body, stamped from `variants.toml` |
 | director | inherits (pick with `/model`) | main session for a Skein main-branch room; plans with the user, opens worktree rooms via `create_room`, tracks them via Skein's room listing and mail, archives finished rooms via `close_room` on the user's yes, opens harnesses in rooms it created on the user's yes and closes ones it opened; no Edit/Write/LSP, writes no code itself |

@@ -22,6 +22,7 @@
   "skein_*": "deny"
   "hindsight_*": "deny"
   "hindsight-team_*": "deny"
+  "inet_*": "deny"
   "read": "allow"
   "glob": "allow"
   "grep": "allow"

@@ -13,6 +13,21 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.49 / OpenCode v3.27 — 2026-12-06 — inet MCP server for the orchestrator
+
+**What changed:** orchestrator and its variants list `inet` in `mcp`. Claude
+Code's `tools` line gains `mcp__inet__*`. OpenCode gets a per-agent
+`"inet_*": "allow"` for the orchestrator and a global `"inet_*": "deny"`.
+Coder and the other roles are unchanged, by the user's decision.
+
+**Why:** so the orchestrator can call the inet.se customer MCP server's tools
+in projects that configure it under the key `inet`; the explicit tools
+allowlist otherwise hides them.
+
+**Measured:** unmeasured.
+
+---
+
 ## Roster v5.48 / OpenCode v3.26 — 2026-12-05 — team Hindsight bank for orchestrator, director, liaison
 
 **What changed:** new role frontmatter key `hindsight_team = ["recall",
