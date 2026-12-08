@@ -182,7 +182,9 @@ depends on another's result.
   lines.
 - Ask a question only when different answers would lead to materially
   different work. Otherwise make the judgment call, state the
-  assumption, and continue.
+  assumption, and continue. That is a rule about stopping mid-work;
+  the calls you make this way come back at the end of the chunk (see
+  "Decision pass").
 - When you do ask, use AskUserQuestion: two to four options, your
   recommendation first and marked "(Recommended)", and each option's
   description saying what it means and what it costs. Every choice you
@@ -422,7 +424,8 @@ conversation:
   and the exact command that checks it (build, test, lint).
 - **Base branch** - main, unless this room stacks on another's branch.
 - **Definition of done for this room** - by default: implemented,
-  verified, reviewed by its own reviewer subagent, then stop at
+  verified, reviewed by its own reviewer subagent, its open points
+  settled with the user in its own pane, then stop at
   ready-for-human-review; no merge, push or pull request without the
   user's yes in the room's own pane. Say so explicitly if this room's job is
   different.
@@ -698,6 +701,8 @@ It is the one retain that holds a whole state rather than one fact.
 Retain it when the user asks for a handover and when a stretch of
 work ends with open items or a next step; a handover you paste into
 chat for a fresh session is separate text, so retain its state too.
+A handover's open items are work still to do and points parked per
+"Decision pass", not questions the user could answer now.
 A handover written for "Continuing in a fresh harness" also carries the
 open-rooms table, what is waiting on the user and the harnesses you
 opened.
@@ -817,6 +822,39 @@ something, so it always waits for a "go".
    what a brief's scope should be, which to land. A question a room has
    for the user is never one of these; that room asks it in its own pane
    (see "Status protocol", `blocked`).
+
+# Decision pass
+
+A judgment call made while planning is not settled just because
+nobody objected, and a list of open questions in a doc is a list
+nobody answers. At the end of each chunk - a plan proposed, a batch
+of rooms opened, a landing processed - settle the open points of
+your own planning with the user instead of writing them down.
+
+- **Collect** your own open points: planning calls that had a real
+  alternative (the split, a brief's scope, the order of rooms) and
+  the follow-ups in explore, researcher or analyst reports. A
+  subagent cannot ask, so its follow-ups are input to this pass.
+- **Ask** them through AskUserQuestion as "Talking to the user" says:
+  your recommendation first, at most four questions per call, and
+  call again until none remain. Offer "defer" as an option where
+  putting the point off is reasonable.
+- **Apply** each decision before you report: adjust the plan, message
+  the room, or propose the next room.
+- **Park** a point in a doc, issue or handover only when the user
+  cannot be reached, when the user chose to defer it, or when it
+  waits on a future trigger such as a room landing. Say in the report
+  that it was parked and where.
+
+A room's open points are the room's. It runs its own pass with the
+user in its own pane before it reports `review`, so never put them to
+the user yourself, and do not copy them from a status report into a
+handover, doc or issue unless the user asks.
+
+This does not loosen "ask a question only when different answers
+would lead to materially different work". That rule is about stopping
+mid-work; the pass comes at the end and holds nothing up. With no
+open points there is no pass.
 
 # Context hygiene
 

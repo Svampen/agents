@@ -13,6 +13,47 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.51 / OpenCode v3.29 — 2026-12-08 — decision pass for open points
+
+**What changed:** orchestrator, director and liaison get a "Decision pass"
+section: at the end of each chunk they collect the open points (own
+judgment calls that had a real alternative, subagent follow-ups, reviewer
+findings not fixed), ask them through the ask tool with the recommendation
+first, at most four per call until none remain, and apply the answers
+before reporting. A point is written to a file, doc, issue or handover only
+when the user is unreachable, chose to defer, or it waits on a future
+trigger, and the report says where. In a director room the pass runs in the
+room's pane before the commit and `review`. Director and liaison do not
+copy a room's open points into a handover unasked; the director's default
+room definition of done names the pass. The "ask only when different
+answers lead to materially different work" bullet now says it is about
+stopping mid-work and points to the pass. Subagent roles are unchanged:
+they cannot ask, and their follow-ups feed the caller's pass.
+
+**Why:** agents parked undecided points as "Open questions" sections in
+docs, handovers and issues, where nobody answered them; in one project a
+doc's running list fed several dedicated triage rooms. Nothing in the roles
+asked for such lists. They emerged from three things: the mid-work rule
+"make the judgment call, state the assumption, and continue" with nothing
+returning to those assumptions, subagent "Notes / follow-ups" copied into
+docs and handovers, and an end-of-work step that asked only about commit,
+push and pull request. The user found that walking through the open points
+with a recommendation each worked far better.
+
+**Measured:** before only. Baseline from the Claude Code session logs on
+one machine (the `*.jsonl` transcripts under the user's `.claude/projects`,
+674 sessions dated 2026-11-09 to 2026-12-08), counting markdown headings
+that match, case-insensitively,
+`#{1,6} ([0-9]+\. )?open (questions|issues|decisions)` with ripgrep: 296
+occurrences in 63 main-session transcripts; 1011 occurrences in 215
+transcripts when subagent transcripts are included; 94 of the 674 sessions
+(14%) have at least one in their main or a subagent transcript. Occurrences
+overcount documents, since a heading is logged again each time its file is
+written, read or quoted; the share of sessions is the number to compare.
+After: pending.
+
+---
+
 ## Roster v5.50 / OpenCode v3.28 — 2026-12-06 — explicit team-bank recall at the start of work
 
 **What changed:** orchestrator and director get a "Team recall" step right
