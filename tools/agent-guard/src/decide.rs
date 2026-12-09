@@ -903,13 +903,26 @@ fn git_scribe_check(
             return deny("force-pushes");
         }
         "branch" => {
-            let has_delete_force = rest_contains_ci(&g.rest, "--delete")
-                && (rest_contains_ci(&g.rest, "--force") || rest_contains_ci(&g.rest, "-f"));
-            if rest_contains_ci(&g.rest, "-D")
-                || rest_contains_ci(&g.rest, "-df")
-                || rest_contains_ci(&g.rest, "-fd")
-                || has_delete_force
-            {
+            // git's short flags are case-sensitive: `-d` is a safe delete,
+            // `-D` is `--delete --force`. Long options are matched
+            // case-insensitively and by prefix because git accepts abbreviations.
+            let shorts: Vec<&str> = g
+                .rest
+                .iter()
+                .map(|a| a.as_str())
+                .filter(|a| a.starts_with('-') && !a.starts_with("--") && a.len() > 1)
+                .collect();
+            let has_delete = shorts.iter().any(|a| a.contains('d'))
+                || g.rest.iter().any(|a| {
+                    let l = a.to_ascii_lowercase();
+                    l.len() >= "--d".len() && "--delete".starts_with(&l)
+                });
+            let has_force = shorts.iter().any(|a| a.contains('f'))
+                || g.rest.iter().any(|a| {
+                    let l = a.to_ascii_lowercase();
+                    l.len() >= "--forc".len() && "--force".starts_with(&l)
+                });
+            if shorts.iter().any(|a| a.contains('D')) || (has_delete && has_force) {
                 return deny("force-deletes a branch");
             }
         }
@@ -1337,6 +1350,50 @@ mod tests {
     #[test]
     fn git_allows_checkout_new_branch() {
         assert_eq!(git_role("git checkout -b feat/x"), None);
+    }
+    #[test]
+    fn git_allows_branch_safe_delete() {
+        for c in [
+            "git branch -d feature",
+            "git branch --delete feature",
+            "git branch --del feature",
+            "git branch -d -r origin/feature",
+            "git branch -dr origin/feature",
+            "git -C some/dir branch -d feature",
+        ] {
+            assert_eq!(git_role(c), None, "{c}");
+        }
+    }
+    #[test]
+    fn git_denies_branch_force_delete() {
+        for c in [
+            "git branch -D feature",
+            "git branch -df feature",
+            "git branch -fd feature",
+            "git branch -d -f feature",
+            "git branch -f -d feature",
+            "git branch -d feature -f",
+            "git branch -d --force feature",
+            "git branch --delete --force feature",
+            "git branch --force --delete feature",
+            "git branch --delete -f feature",
+            "git branch -Dr origin/feature",
+            "git branch -rD origin/feature",
+            "git branch -drf origin/feature",
+            "git branch --DELETE --FORCE feature",
+            "git branch --delete --forc feature",
+            "git branch --del --force feature",
+            "git branch --dele -f feature",
+            "git branch --d --forc feature",
+            "git branch --DEL --force feature",
+            "git branch \"-D\" feature",
+        ] {
+            assert!(git_role(c).is_some(), "{c}");
+        }
+    }
+    #[test]
+    fn readonly_denies_branch_safe_delete() {
+        assert!(ro("git branch -d feature").is_some());
     }
     #[test]
     fn git_denies_push_force() {

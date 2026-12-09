@@ -660,7 +660,7 @@ PowerShell command. The binary is built from `tools/agent-guard` by
 | Role arg | Agents | Blocks |
 |---|---|---|
 | `readonly` | reviewer, analyst (+opus), researcher | any write outside temp/scratchpad: rm/mv/cp/mkdir/redirects and PowerShell equivalents, every git write subcommand |
-| `git` | scribe | deletes, `git init`, `clean`, `reset --hard`, `stash`, force push, `branch -D`, discarding checkouts |
+| `git` | scribe | deletes, `git init`, `clean`, `reset --hard`, `stash`, force push, forced branch deletes (`-D`, `-df`, `--delete --force`; `branch -d` is allowed), discarding checkouts |
 | `build` | coder, operator | the unrecoverable only: anything touching `.git`, `rm -rf .`/`~`/`/`, `git init` over an existing repo, `clean -x/-d`, `reset --hard`, force push |
 
 Why these mechanics (docs, code.claude.com/docs/en/hooks and

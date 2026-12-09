@@ -436,6 +436,17 @@ legacy ("Do not use legacy top-level fields such as ... `permission`,
   `git branch -d`, and worktree paths fall under the existing
   `external_directory` allows. The scribe's `git` policy still denies
   `git worktree remove` and `git branch -D`, by design.
+- Scribe `git branch -d` on Windows (roster v5.54; verified 2026-12-10 from
+  https://opencode.ai/docs/permissions/ and `wildcard.ts` / `policy.ts` in
+  anomalyco/opencode): the docs say "Backslashes are normalized to slashes,
+  and matching is case-insensitive on Windows", and the source ignores case
+  for shell rules on win32 only (last matching rule wins). The `git` policy's
+  `git branch -D*` deny therefore also denies `git branch -d` on Windows, and
+  a glob cannot tell the two apart, so any allow for `-d` would allow `-D`
+  there too. `permissions.toml` is left as is: OpenCode's scribe on Windows
+  cannot delete a merged branch (the safe side); on Linux and macOS the deny
+  matches `-D` only. agent-guard on Claude Code is case-sensitive and allows
+  `-d`.
 - `external_directory` (ask outside the launch directory, with the allow
   and deny list in Permission prompts) is OpenCode-only.
 - LSP is experimental in OpenCode (env flag, non-granular).

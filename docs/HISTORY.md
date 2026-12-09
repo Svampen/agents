@@ -13,6 +13,35 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.54 — 2026-12-10 — agent-guard lets scribe run `git branch -d`
+
+**What changed:** `git_scribe_check` in agent-guard compared the branch flag
+with `eq_ignore_ascii_case`, so the git role was denied the safe `git branch
+-d <branch>` as a force delete. Git short flags are case-sensitive, so now any
+short-flag cluster containing `D` is denied; a delete (`d` in a short cluster,
+or `--delete`) combined with a force (`f` in a short cluster, or
+`--force`/`--forc`) is denied; plain `-d`, `--delete` and `-dr` are allowed.
+Clusters such as `-Dr`, which the old exact-argument match let through, are
+now denied, and so are abbreviated long options (`--del --force`, which the
+guard allowed before). Readonly roles still deny `-d`. Three new unit tests. The
+installed guard binary must be rebuilt with `./install.ps1` / `./install.sh`
+after pulling. OpenCode stays at v3.31: no generated OpenCode output changes.
+
+**Why:** deleting a merged branch with `-d` is safe (git refuses an unmerged
+one), but the guard blocked the scribe from it because of the case-folded
+`-D` match.
+
+**Permissions:** none changed. On OpenCode the `git` policy's `git branch
+-D*` deny also matches `git branch -d` on Windows, because shell rules ignore
+case there (https://opencode.ai/docs/permissions/, verified 2026-12-10); a
+glob cannot separate the two, so `permissions.toml` is unchanged and OpenCode's
+scribe on Windows still cannot delete a merged branch (the safe side). See
+`docs/opencode-agents.md`.
+
+**Measured:** unmeasured.
+
+---
+
 ## Roster v5.53 / OpenCode v3.31 — 2026-12-09 — director removes a room's worktree and merged branch when archiving it
 
 **What changed:** the director's archive question now has three options:
