@@ -303,6 +303,95 @@ could relay a yes for those three actions. Accepted for a single-user
 trial, which is why the exception is that narrow. Unmeasured so far.
 Picture: [liaison.html](explainers/liaison.html).
 
+### Director: archive and sweep (roster v5.53)
+
+When the director archives a finished room (it reported `done`, or
+`landed` with no remaining work), its question offers three options:
+(1) archive, remove the room's worktree and delete its merged branch
+(recommended); (2) archive only; (3) keep open. One yes may cover a batch
+of rooms.
+
+Before asking, the director runs read-only checks in its own room:
+`git worktree list --porcelain` once (a room qualifies for removal only if
+its cwd is a linked worktree of this repo, not the main worktree, on the
+room's branch, and that branch is not the one the director's room has
+checked out; a room sharing the folder does not qualify), and
+`git -C <cwd> status --porcelain` per qualifying room (must print nothing).
+A room that does not qualify, or is dirty, is named in the question with the
+reason and offered archive only or keep open. In a batch, option 1 applies
+to the rooms that passed; under option 1 the others are archived too, with
+their worktree and branch kept. Option 2 archives every room and removes
+nothing.
+
+On option 1, per room, in order, stopping that room at the first failure:
+
+1. `get_room`: state, and sign-off approved and not stale (before asking).
+2. `close_room`: archives the room; Skein stops the room's harness.
+3. `find_rooms_for_path` on the room's cwd: every listed room must be
+   `safe_to_remove` true.
+4. `git -C <cwd> status --porcelain` again: must print nothing (the room
+   may have been finishing its turn when asked).
+5. `git worktree remove <cwd>`; never `--force`, never `git worktree prune`.
+6. `git branch -d <branch>`; never `-D`. If git refuses (for instance after
+   a squash-merged PR), the branch is kept and reported; the worktree
+   removal stands.
+
+Any refusal or failed check, including a lingering Windows file lock, stops
+that room's remaining steps, is reported to the user, and is never retried
+or forced. A room left archived with its worktree is picked up by a later
+`worktree-sweep`. Other rooms in the batch continue. A liaison's relayed yes
+covers archiving only. The director then runs the checks above and asks the
+user in its own room whether to remove the worktree and branch; on a yes
+there it runs steps 3 to 6, fast-forwarding main first if it moved. Removal
+never happens on a relayed yes.
+
+```mermaid
+flowchart TD
+    A["Room reports done, or landed with no work left"] --> B["get_room: sign-off approved, not stale"]
+    B --> P["Checks: linked worktree on room branch, clean tree"]
+    P --> C{"Ask: which option?"}
+    C -->|"3 keep open"| Z1["End"]
+    C -->|"2 archive only, or room not qualifying or dirty"| D["close_room"]
+    D --> Z2["End"]
+    C -->|"1 archive, remove, delete branch"| E{"close_room accepted?"}
+    E -->|"yes"| F{"find_rooms_for_path: all safe_to_remove?"}
+    F -->|"yes"| G{"Tree still clean?"}
+    G -->|"yes"| H["git worktree remove"]
+    H --> I{"git branch -d accepted?"}
+    I -->|"yes"| Z3["Done"]
+    I -->|"no"| K["Branch kept, reported"]
+    B -->|"not approved"| S["Stop for this room, report, no retry"]
+    E -->|"refused"| S
+    F -->|"no"| S
+    G -->|"no"| S
+    H -->|"refused"| S
+    R["Relayed yes from liaison"] -.-> D
+    D -.->|"after relayed yes"| Q["Ask in director room: remove?"]
+    Q -.->|"yes, then step 3"| F
+```
+
+Picture of the flow above; renders this section, which is authoritative.
+The relayed yes (dashed edge) reaches only archive only; removal then needs
+the user's yes in the director's own room.
+
+Verified from Skein's source (as read in Skein's source on 2026-12-09):
+archiving only flags the room archived; the worktree, branch and record
+stay. Skein issues the kill for the room's harness processes before
+`close_room` returns but does not wait for the exit, so on Windows a file
+lock can linger briefly (hence stop and report, no retry).
+`find_rooms_for_path` gives `safe_to_remove` true for an archived room and
+false for an open one. Reopening an archived room whose folder is gone
+does not restore the worktree: the room reopens with a "Folder missing"
+card and starts no agent, and the card offers to recreate the worktree
+only while the branch still exists (which base a recreate uses is not
+determined). So after option 1, Reopen restores the room record but not a
+working folder.
+
+Permissions: no change. The director's shell mode is `full` (no
+agent-guard hook), and the scribe's `git` guard still denies
+`git worktree remove` and `git branch -D`, by design; the director runs
+these removals itself.
+
 ## MCP tool search (verified 2026-11-30 from https://code.claude.com/docs/en/mcp)
 
 Tool search is on by default and defers MCP tools: only names load at

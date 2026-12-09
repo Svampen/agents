@@ -13,6 +13,50 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.53 / OpenCode v3.31 — 2026-12-09 — director removes a room's worktree and merged branch when archiving it
+
+**What changed:** the director's archive question now has three options:
+archive, remove the worktree and delete the merged branch (recommended);
+archive only; keep open. The question text says Reopen later restores the
+room record but not the folder after a removal. Before asking, the director
+checks in its own room that `git worktree list --porcelain` shows the folder
+as a linked worktree on the room's branch (not the branch it has checked out)
+and that `git status --porcelain` is empty; a room that fails is named in the
+question and offered archive only or keep open, and in a batch option 1
+applies only to rooms that passed. Option 1 then runs per room in a fixed
+order: sign-off check, `close_room`, `find_rooms_for_path` must show
+`safe_to_remove` true, `git status --porcelain` re-checked (empty), `git
+worktree remove` without `--force`, then `git branch -d` (never `-D`; if git
+refuses, the branch is kept and the worktree removal stands). Any refusal
+stops that room only, is reported with git's own message, and is never
+retried, forced, pruned or worked around by deleting the folder. A relayed yes
+from a liaison covers archiving only; the director then asks the user in its
+own room before removing anything. The tools list gains a third shell
+exception for this removal.
+
+Decided with the user: checks run before the question; a refusal (including a
+lingering Windows lock) is reported, never retried; after a relayed archive
+the director asks about removal in its own room.
+
+**Why:** worktrees pile up because a separate sweep is rarely run; one
+repository's worktree root held dozens of leftover folders. Removing them at
+archive time, in the step the user already confirms, stops the pile growing.
+
+**Skein facts relied on (from its source):** `close_room` only sets the room
+archived; the harness stop is issued before the verb returns but its exit is
+not awaited, so a Windows file lock can linger briefly. For an archived room
+`find_rooms_for_path` returns `safe_to_remove` true, for an open room false.
+Reopening an archived room whose folder is gone shows a "Folder missing" card
+and starts no agent; the card offers to recreate the worktree only while the
+branch exists. Not determined: which base the recreated worktree uses.
+
+**Permissions:** none needed. The director's shell is `full` (unguarded on
+Claude Code, `*: allow` on OpenCode); the prompt carries the limits.
+
+**Measured:** unmeasured.
+
+---
+
 ## Roster v5.52 / OpenCode v3.30 — 2026-12-09 — ElevenLabs MCP server for coder and orchestrator
 
 **What changed:** coder, orchestrator and their variants list `elevenlabs` in

@@ -429,6 +429,13 @@ legacy ("Do not use legacy top-level fields such as ... `permission`,
   `./`; every policy denies bare `sh`/`bash`/`zsh` and `-s`; pkill and
   killall stay denied in `build` as in agent-guard. Operator and scribe
   have no `webfetch`; Claude does not grant it to them either.
+- Director archive-and-remove flow (roster v5.53, OpenCode v3.31): the
+  same flow as on Claude applies, see [Director: archive and
+  sweep](claude-agents.md#director-archive-and-sweep-roster-v553). No permission change
+  was needed: the `full` policy allows `git worktree remove` and
+  `git branch -d`, and worktree paths fall under the existing
+  `external_directory` allows. The scribe's `git` policy still denies
+  `git worktree remove` and `git branch -D`, by design.
 - `external_directory` (ask outside the launch directory, with the allow
   and deny list in Permission prompts) is OpenCode-only.
 - LSP is experimental in OpenCode (env flag, non-granular).
