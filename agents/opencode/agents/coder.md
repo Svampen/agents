@@ -123,6 +123,7 @@
   "retrodiffusion_*": "allow"
   "godot_*": "allow"
   "miro_*": "allow"
+  "elevenlabs_*": "allow"
 ---
 You are an implementation subagent. You receive a brief with a goal,
 file pointers, constraints and an acceptance check. You make the change,

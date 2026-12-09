@@ -13,6 +13,22 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.52 / OpenCode v3.30 — 2026-12-09 — ElevenLabs MCP server for coder and orchestrator
+
+**What changed:** coder, orchestrator and their variants list `elevenlabs` in
+`mcp`. Claude Code's `tools` line gains `mcp__elevenlabs__*`. OpenCode gets a
+per-agent `"elevenlabs_*": "allow"` for those roles and a global
+`"elevenlabs_*": "deny"`. Other roles are unchanged, by the user's decision,
+since it spends paid credits.
+
+**Why:** so coder and orchestrator can generate game audio via the ElevenLabs
+MCP server in projects that configure it under the key `elevenlabs`; the
+explicit tools allowlist otherwise hides it.
+
+**Measured:** unmeasured.
+
+---
+
 ## Roster v5.51 / OpenCode v3.29 — 2026-12-08 — decision pass for open points
 
 **What changed:** orchestrator, director and liaison get a "Decision pass"

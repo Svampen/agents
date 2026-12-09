@@ -8,7 +8,7 @@ shell = "build"
 subagents = []
 skein = ["get_comment", "get_diff"]
 hindsight = []
-mcp = ["pixellab", "retrodiffusion", "godot", "miro", "claude_ai_Miro"]
+mcp = ["pixellab", "retrodiffusion", "godot", "miro", "claude_ai_Miro", "elevenlabs"]
 
 [claude]
 model = "sonnet"

@@ -22,6 +22,7 @@
   "skein_*": "deny"
   "hindsight_*": "deny"
   "hindsight-team_*": "deny"
+  "elevenlabs_*": "deny"
   "godot_*": "deny"
   "inet_*": "deny"
   "miro_*": "deny"

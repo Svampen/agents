@@ -175,8 +175,8 @@ Not tested: interactive approval of project `.mcp.json` servers (the
 /mcp docs say interactive sessions prompt before using project-scoped
 servers; `-p` loads them without asking) and a real pixellab server.
 Only coder and orchestrator (+ variants) list `pixellab`,
-`retrodiffusion`, `godot`, `miro` and `claude_ai_Miro`: generation spends
-paid credits, and the Godot and Miro servers can change a project or board.
+`retrodiffusion`, `godot`, `miro`, `claude_ai_Miro` and `elevenlabs`:
+generation spends paid credits, and the Godot and Miro servers can change a project or board.
 Only orchestrator (+ variants) lists `inet` (the inet.se customer MCP server).
 The roster key `retrodiffusion` matches Retro Diffusion's documented setup
 (`claude mcp add --transport http retrodiffusion https://mcp.retrodiffusion.ai/mcp
@@ -185,8 +185,12 @@ pixel-art@retro-diffusion`) exposes tools under a `mcp__plugin_...` prefix,
 which the roster does not cover; use the `claude mcp add` route.
 
 Entries per server (verified 2026-11-30; `claude-in-chrome` 2026-12-04;
-`inet` added 2026-12-06, not verified against a live server):
+`inet` added 2026-12-06 and `elevenlabs` 2026-12-09, not verified against a live
+server):
 
+- `elevenlabs`: a project server keyed `elevenlabs` (ElevenLabs audio
+  generation, spends paid credits); tools `mcp__elevenlabs__<tool>`; coder and
+  orchestrator (+ variants) list it; added 2026-12-09.
 - `inet`: a project server keyed `inet` (the inet.se customer MCP server);
   tools `mcp__inet__<tool>`; only orchestrator (+ variants) lists it; added
   2026-12-06.
@@ -241,7 +245,7 @@ ship stale output.
 
 | Agent | Model | Role |
 |---|---|---|
-| orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default; may open a harness in its own room on the user's yes; also gets the `pixellab`, `retrodiffusion`, `godot`, `miro` and `inet` project MCP servers, the claude.ai Miro connector and Claude in Chrome (`claude-in-chrome`) |
+| orchestrator | inherits (pick with `/model`) | the lead you talk to; delegates by default; may open a harness in its own room on the user's yes; also gets the `pixellab`, `retrodiffusion`, `godot`, `miro`, `inet` and `elevenlabs` project MCP servers, the claude.ai Miro connector and Claude in Chrome (`claude-in-chrome`) |
 | orchestrator-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
 | orchestrator-opus | opus, effort high | same body, stamped from `variants.toml` |
 | director | inherits (pick with `/model`) | main session for a Skein main-branch room; plans with the user, opens worktree rooms via `create_room`, tracks them via Skein's room listing and mail, archives finished rooms via `close_room` on the user's yes, opens harnesses in rooms it created on the user's yes and closes ones it opened; no Edit/Write/LSP, writes no code itself |
@@ -253,7 +257,7 @@ ship stale output.
 | explore | haiku | fact-finding, one narrow question, read-only, short summary |
 | analyst | sonnet | judgment: risk, security, design-conformance; read-only, may run tests |
 | analyst-opus | opus | same body, stamped from `variants.toml`, for questions that warrant it |
-| coder | sonnet | substantial or parallel implementation, runs build/tests; also gets the `pixellab`, `retrodiffusion`, `godot` and `miro` project MCP servers and the claude.ai Miro connector |
+| coder | sonnet | substantial or parallel implementation, runs build/tests; also gets the `pixellab`, `retrodiffusion`, `godot`, `miro` and `elevenlabs` project MCP servers and the claude.ai Miro connector |
 | scribe | haiku | branches, commits, PRs; cannot edit source |
 | reviewer | sonnet | read-only review of a diff, structured report |
 | researcher | sonnet | facts outside the repo (docs, releases, models, upstream issues); read-only, sourced answer |
