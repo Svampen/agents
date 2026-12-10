@@ -13,6 +13,26 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.55 — 2026-12-10 — oc launchers pass `--standalone` for OpenCode 2
+
+**What changed:** `oc.ps1` and `oc.sh` now run `opencode --standalone`. Verified
+on Windows with OpenCode 2.5.1: by default an OpenCode 2 client connects to one
+shared per-user background service (`opencode serve --service`) that owns
+configuration and ignores the client's `OPENCODE_CONFIG`, so the profile was
+not applied (`opencode debug agents` showed the `.md` models). With
+`--standalone` (https://opencode.ai/docs/cli.md, "Background service") it
+reports spark/qwen3.8-27b for every agent under the `local` profile. Skein
+rooms are unaffected: Skein runs its own private `opencode serve` sidecar with
+`OPENCODE_CONFIG` set. The other OpenCode 2 checks (skills via
+`~/.claude/skills`, V1 config auto-migrated with no warnings, providers
+migrated, permissions) passed; details in `docs/opencode-agents.md`, "OpenCode 2
+(verified 2026-12-10)". OpenCode stays at v3.31: no generated OpenCode output
+changes.
+
+**Measured:** unmeasured (launcher-only change, no `harness-cost` numbers).
+
+---
+
 ## Roster v5.54 — 2026-12-10 — agent-guard lets scribe run `git branch -d`
 
 **What changed:** `git_scribe_check` in agent-guard compared the branch flag

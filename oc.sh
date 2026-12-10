@@ -3,9 +3,12 @@
 #   ./oc.sh copilot            # TUI on GitHub Copilot models
 #   ./oc.sh local run "hi"     # any extra args go straight to opencode
 #   ./oc.sh 5090               # local Qwen on a local RTX 5090
-#   ./oc.sh openrouter agent list
+#   ./oc.sh openrouter debug agents
+# Requires OpenCode 2 (1.x has no --standalone).
 # Works by pointing OPENCODE_CONFIG at agents/opencode/profiles/<name>.jsonc,
 # which opencode merges on top of ~/.config/opencode/opencode.json.
+# Passes --standalone (private server): OpenCode 2's shared background service
+# owns configuration and ignores OPENCODE_CONFIG.
 set -euo pipefail
 profile="${1:-}"
 case "$profile" in
@@ -25,4 +28,4 @@ if [ "$profile" = 5090 ] && ! curl -sf -m 2 http://127.0.0.1:8080/health >/dev/n
     # without it the failure is an opaque connection error inside the TUI.
     echo "warning: no llama-server on 127.0.0.1:8080 - run start the server first" >&2
 fi
-exec opencode "$@"
+exec opencode --standalone "$@"

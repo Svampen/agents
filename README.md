@@ -57,7 +57,9 @@ does not cross-compile it. Anyone can then `unzip` the result and run
 
 Nothing to link. Each provider gets a complete profile under
 `agents/opencode/profiles/`, and the launcher points `OPENCODE_CONFIG` at
-it, merged on top of your global `~/.config/opencode/opencode.json`:
+it, merged on top of your global `~/.config/opencode/opencode.json`. `oc`
+passes `--standalone` and so needs OpenCode 2, whose shared background
+service otherwise ignores `OPENCODE_CONFIG`:
 
     ./oc.sh copilot                 # macOS/Linux: oc.sh {copilot|local|5090|openrouter} [opencode args]
     .\oc.ps1 local                  # Windows

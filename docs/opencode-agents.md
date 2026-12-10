@@ -18,7 +18,8 @@ but a markdown agent pins one `model`, and the point here is to run the
 same roster on several providers: GitHub Copilot at work, the local Qwen
 on the Spark or the 5090, or OpenRouter. So there is one complete
 config per provider, and `oc.ps1` / `oc.sh <profile> [args]` sets
-`OPENCODE_CONFIG` to it and runs opencode.
+`OPENCODE_CONFIG` to it and runs opencode (2.x: with `--standalone`, see
+OpenCode 2).
 
 The profile must be one complete file because OpenCode has no include
 mechanism for config. Per the config docs, configuration files are
@@ -220,13 +221,16 @@ OpenCode merges config sources in this order, later wins (verified
 |---|---|---|---|
 | Global `opencode.json` | loaded | loaded | share, autoupdate, `mcp.hindsight`, `hindsight_*` deny, (copilot-only) `enabled_providers`; merged in by the bundle installer |
 | Global agent files (`~/.config/opencode/agents/`) | loaded | loaded | the roster: prompts and per-agent permissions; model only in the Copilot bundle |
-| Profile via `OPENCODE_CONFIG` | loaded | never (Skein overrides the variable) | provider, `small_model`, per-agent models, agent permissions, share, autoupdate |
+| Profile via `OPENCODE_CONFIG` (OpenCode 2: only with `--standalone`, which `oc` passes) | loaded | never (Skein overrides the variable) | provider, `small_model`, per-agent models, agent permissions, share, autoupdate |
 | Skein's `OPENCODE_CONFIG` file | not present | loaded | `mcp.skein` only |
 | Project `opencode.json` | loaded | loaded | whatever the project sets; wins over the above |
 | Shell env snippet (`env/opencode-env.sh`) | via shell, and `oc` sources it | via the login-shell overlay (macOS/Linux; Windows: see Environment on Windows) | `OPENCODE_ENABLE_EXA`, `OPENCODE_DISABLE_AUTOUPDATE`, `NO_PROXY` handling |
 
 Hence the profiles repeat share and autoupdate (so `oc` is safe without
 the global merge), while Hindsight lives only in the global layer.
+
+2.x: the `OPENCODE_CONFIG` row applies only to a private server, so `oc`
+runs `opencode --standalone` (see OpenCode 2).
 
 ## Skein
 
@@ -355,13 +359,80 @@ Verified 2026-10-14.
 - `bundle-opencode` installs `illustrate` into
   `~/.config/opencode/skills/illustrate`.
 
-## Config V2 (open item, seen 2026-11-07)
+## OpenCode 2 (verified 2026-12-10)
 
-The opencode.ai docs now show a "V2" config with an ordered
-`permissions` rule list (`{action, resource, effect}`, under
-`agents.<id>.permissions`) and call the top-level `permission` map
-legacy. This repo still generates the v1 `permission` map, which the
-installed opencode accepts. Migration is out of scope for now.
+OpenCode v2.5.1 on Windows, checked with `opencode debug config|agents
+--standalone --print-logs`, `opencode models --standalone` and one
+`opencode run` probe.
+
+1. **OPENCODE_CONFIG: FAIL before this change, fixed.** 2.x honours
+   `OPENCODE_CONFIG` only in a private server. With `--standalone` the
+   resolved config lists `<profile>.jsonc` as a source and every agent
+   gets the profile model (local: `spark/qwen3.8-27b`, openrouter:
+   `openrouter/anthropic/claude-opus-5`). Without it the client attaches
+   to the shared per-user background service (`opencode serve --service`;
+   `opencode service status` shows its URL), which ignores the client's
+   env: no profile source, models from the `.md` files. From
+   https://opencode.ai/docs/cli.md "Background service": "By default,
+   OpenCode discovers or starts one shared background server for your
+   user account. Every local OpenCode client connects to that server,
+   which owns sessions, configuration, integrations, permissions, and
+   tool execution." and "Use `--standalone` to run with a private
+   server". Merge order holds: profile over global (profile `model` and
+   title win; global-only `mcp.hindsight` and the global `rtx5090`
+   provider survive). Fix: `oc.ps1` / `oc.sh` run `opencode --standalone`
+   (roster v5.55), so `oc` requires OpenCode 2. Skein rooms are unaffected: Skein
+   (`crates/skein-daemon`, `pty/sidecar.rs` `sidecar_env`, Skein repo)
+   starts its own private `opencode serve` with `OPENCODE_CONFIG`
+   (`opencode.v2.json`, `mcp.servers.skein`) and attaches the TUI with
+   `--server <url>` (read from source, not run in a room). The config
+   docs list no `OPENCODE_CONFIG`; the behaviour is from these runs.
+2. **Skills: PASS (indirect).** No `~/.config/opencode/skills` or
+   `~/.agents/skills` on this machine; `~/.claude/skills/illustrate` is
+   the `install.ps1` junction, and an `opencode run` listed `illustrate`
+   among the available skills. 2.x has no skill-list command, so no
+   source path was shown. https://opencode.ai/docs/skills still lists
+   `~/.claude/skills` as a global compatibility path.
+3. **Permissions: PASS.** V1 `permission` maps are normalised to an
+   ordered `{action, resource, effect}` list (`bash` to `shell`, `task`
+   to `subagent`, `~` expanded to the home path); built-in defaults come
+   first, agent rules after, last match wins. Explore: shell denied, edit
+   denied, reads under `?:/git/**` allowed, other paths under `~` outside
+   the listed allows ask, as the file intends. Scribe: git
+   status/add/commit/push allowed; `git push --force*`,
+   `git reset --hard*` and edit denied; `git branch -d` is denied on
+   Windows by the case-insensitive `git branch -D*` rule (see "Scribe
+   `git branch -d` on Windows" below), confirmed by an
+   `opencode run --agent scribe` probe in a scratch repo. `lsp` and
+   `todowrite` are kept as ordinary rules with no warning; whether they
+   have any effect in 2.x is unverified. https://opencode.ai/v2/permissions.md
+   was not reachable, so the V2 semantics come from the resolved dump,
+   not the docs.
+4. **Providers: PASS.** local/5090 `provider` blocks become
+   `providers.<id>` with `npm` mapped to
+   `package: "aisdk:@ai-sdk/openai-compatible"` and `options` to
+   `settings` (baseURL, apiKey); `models.<id>.limit` is unchanged (5090
+   131072 context, spark 194048). `opencode models --standalone` lists
+   `rtx5090/qwen3.8-27b` and `spark/qwen3.8-27b`. An unset
+   `{env:SPARK_BASE_URL}` resolves to "" silently. copilot:
+   `enabled_providers` becomes a `policies` list (`provider.use * deny`,
+   `github-copilot allow`); `opencode models` under copilot was empty
+   here (no Copilot login on this machine, cause unconfirmed).
+   `small_model` maps to `agents.title`.
+5. **Startup warnings: PASS.** No V1-field warnings for the profiles, the
+   global config or the 20 agent `.md` files. V1 keys are migrated in
+   memory silently (`autoupdate: false` to `update: "disable"`,
+   `mcp.<x>` to `mcp.servers.<x>`, `enabled` to `disabled`). The only
+   WARN is `mcp pool ignored: server speaks an older protocol` for the
+   hindsight server (protocol 2025-11-25); it still connects with 36
+   tools.
+
+- Open item: the generator still emits the V1 format (`agent`,
+  `permission`, `provider`, `small_model`, `enabled_providers`), which
+  OpenCode 2 accepts via migration. Migrating agentgen to V2
+  (`agents`/`permissions`/`providers`) is out of scope. Per
+  https://opencode.ai/docs/migrate-v1.md do not mix V1 and V2 keys within
+  `agents`/`providers` or one agent file.
 
 ## MCP tool context (checked 2026-11-30)
 
@@ -375,10 +446,9 @@ request (https://opencode.ai/docs/tools). In the v2 source
 of both the direct list and the Code Mode catalog, so our global
 `<server>_*` deny plus per-agent allow also cuts context. Our profiles
 never set `codemode`, so no OpenCode output change in v5.45. Unmeasured:
-the size of the Code Mode catalog for a large server. Open item, not
-changed here: the v2 agents docs call top-level `permission` and `tools`
-legacy ("Do not use legacy top-level fields such as ... `permission`,
-`tools`"), which our generated config still uses.
+the size of the Code Mode catalog for a large server. The v2 agents docs
+call top-level `permission` and `tools` legacy; our generated config still
+uses them (see the open item under OpenCode 2).
 
 ## Remaining differences from the Claude roster (forced by the harness)
 
