@@ -765,7 +765,9 @@ few hundred up to 800. The window only ranks facts dated inside it
 higher and filters nothing, so read `mentioned_at` yourself. The
 current handover is the facts whose `document_id` is
 `handover:<name>`; anything else, including observations consolidated
-from older handovers, is residue and not its content. If no result's
+from older handovers, is residue and not its content. Handovers with
+`document_id` `handover:<name>:<branch>` belong to orchestrator rooms
+and are not your handover. If no result's
 `mentioned_at` falls inside the window, widen it to 30 days, then drop
 it. If no fact has that `document_id`, the project predates this rule:
 recall once more with only the project tag, `any_strict`, a 30-day

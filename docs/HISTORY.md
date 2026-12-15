@@ -13,6 +13,26 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.56 / OpenCode v3.32 — 2026-12-15 — per-branch orchestrator handover id
+
+**What changed:** the orchestrator now retains its handover under
+`document_id: "handover:<name>:<branch>"` (`<branch>` from `git branch
+--show-current`, `detached` when empty) with context `handover <name> <branch>
+<date>`; `handover:<name>` stays the director's. Its start-of-work recall reads
+only its own id as the current handover, treats other handover ids as residue,
+and, when it has none, runs the legacy recall but skips facts whose
+`document_id` is another handover's (the director's or another branch's). The
+director's prompt gains one sentence saying `handover:<name>:<branch>`
+handovers are not its own. The director's own id and Save step are unchanged.
+
+**Why:** an orchestrator in a worktree room (skein project, room
+758-thin-client) retained under `handover:<name>`, the same id the skein
+director uses, and replaced the director's handover.
+
+**Measured:** unmeasured.
+
+---
+
 ## Roster v5.55 — 2026-12-10 — oc launchers pass `--standalone` for OpenCode 2
 
 **What changed:** `oc.ps1` and `oc.sh` now run `opencode --standalone`. Verified

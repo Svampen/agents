@@ -538,10 +538,15 @@ Ranking is by relevance, not recency, so check `mentioned_at` on a
 recalled list or state, and where the project tracks work in its
 forge, cross-check its issues before reporting a list as complete.
 
-**Handover.** A project has one handover in Hindsight: a single
-document retained with `document_id: "handover:<name>"`, `tags:
-["project:<name>", "handover"]` and `context: "handover <name>
-<YYYY-MM-DD>"`. Retaining under the same `document_id` replaces the
+**Handover.** A project has one handover per branch in Hindsight: a
+single document retained with `document_id: "handover:<name>:<branch>"`,
+`tags: ["project:<name>", "handover"]` and `context: "handover <name>
+<branch> <YYYY-MM-DD>"`. `<branch>` is the output of `git branch
+--show-current`, used as-is (slashes kept, e.g.
+`handover:agents:skein/foo`), and `detached` when that prints nothing;
+use the same string in retain and recall. Each branch's orchestrator
+has its own handover, and `handover:<name>` belongs to the director.
+Retaining under the same `document_id` replaces the
 previous handover, so write each one complete on its own (what
 shipped, what is open, the next step), never "see the last handover".
 It is the one retain that holds a whole state rather than one fact.
@@ -557,14 +562,17 @@ newest first: `tags: ["project:<name>", "handover"]`, `tags_match:
 "<ISO datetime 7 days ago>", "end": "<now>"}` and `max_tokens` of a
 few hundred up to 800. The window only ranks facts dated inside it
 higher and filters nothing, so read `mentioned_at` yourself. The
-current handover is the facts whose `document_id` is
-`handover:<name>`; anything else, including observations consolidated
-from older handovers, is residue and not its content. If no result's
-`mentioned_at` falls inside the window, widen it to 30 days, then drop
-it. If no fact has that `document_id`, the project predates this rule:
+current handover is the facts whose `document_id` is your own
+`handover:<name>:<branch>`; anything else, including other handover ids
+(the director's `handover:<name>`, other branches') and observations
+consolidated from older handovers, is residue and not its content. If no
+result's `mentioned_at` falls inside the window, widen it to 30 days,
+then drop it. If no fact has your own `document_id`, the project
+predates this rule:
 recall once more with only the project tag, `any_strict`, a 30-day
 `temporal_window` and a query about handover, pending checks and next
-step, and take the newest by `mentioned_at`. If that finds nothing
+step, and take the newest by `mentioned_at` whose `document_id` is not
+another handover's (not `handover:<name>` or another branch's). If that finds nothing
 either, say there is no handover and go on. Then check whether anything is
 newer than the handover's `mentioned_at`: project facts from the first
 recall, recent commits, merged pull requests. If something is, say so
