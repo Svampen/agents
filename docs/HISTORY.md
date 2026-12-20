@@ -13,6 +13,38 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.57 — 2026-12-20 — director agent-choice rule: route by open vs settled work
+
+**What changed:** the Claude Code director's rule for choosing a room's
+orchestrator is narrower on the fable side. Security work counts as thinking
+only when the security design is still open; a change across many parts only
+when how the pieces fit is unsettled; implementing a decided design or ADR is
+doing. The borderline marker is now symmetric: any room whose pick could go
+either way is marked, whichever agent was chosen, with `orchestrator-opus` as
+the tie-break. Every room needs a one-line reason naming what is open or settled
+in its work, including epic follow-on slices; inheriting the parent's agent and
+"stronger model" are not reasons. Claude Code director only; the OpenCode branch
+is unchanged, so OpenCode stays at v3.32.
+
+**Why:** audit of 109 director `create_room` calls, 2026-12-13 to 2026-12-20:
+65 fable / 44 opus; about 20 fable picks judged stretches, no opus pick that
+should have been fable. "Security-sensitive work" matched nearly every slice of
+security-adjacent epics (remote mode, sandbox, proxy) even when an ADR had fixed
+the design; "a change cutting across many files or seams" matched any
+multi-crate change; all 11 borderline-marked rooms were opus; later epic slices
+often carried no reason and inherited the epic's agent; one docs-only room got
+fable as "stronger agent for judgment-heavy checking". The aim is accurate
+routing, not cost: fable stays the pick for genuinely open design and
+diagnosis.
+
+**Measurement plan:** at the next `harness-cost` measurement, the fable/opus
+room share and the share marked borderline (per agent), judged on the outcome
+quality of the rooms, not cost.
+
+**Measured:** unmeasured.
+
+---
+
 ## Roster v5.56 / OpenCode v3.32 — 2026-12-15 — per-branch orchestrator handover id
 
 **What changed:** the orchestrator now retains its handover under
