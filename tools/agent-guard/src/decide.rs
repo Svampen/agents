@@ -567,7 +567,14 @@ fn wmic_process_kill(args: &[String]) -> bool {
 /// get (see `kill_by_name_or_pattern_deny`). `kill` covers both Bash's
 /// own command and PowerShell's alias for `Stop-Process`; `spps` is
 /// `Stop-Process`'s own alias.
-const KILL_CMDS_ALL: &[&str] = &["kill", "pkill", "killall", "taskkill", "stop-process", "spps"];
+const KILL_CMDS_ALL: &[&str] = &[
+    "kill",
+    "pkill",
+    "killall",
+    "taskkill",
+    "stop-process",
+    "spps",
+];
 
 fn kill_deny_readonly(word: &str, args: &[String]) -> Option<String> {
     if KILL_CMDS_ALL.contains(&word) {
@@ -601,11 +608,15 @@ fn kill_by_name_or_pattern_deny(
     match word {
         "pkill" | "killall" => return kill_deny(role),
         "stop-process" | "spps" => {
-            if args.iter().any(|a| ps_param_is(a, &["name", "processname"])) {
+            if args
+                .iter()
+                .any(|a| ps_param_is(a, &["name", "processname"]))
+            {
                 return kill_deny(role);
             }
-            let has_direct_target =
-                args.iter().any(|a| ps_param_is(a, &["id"]) || ps_param_is(a, &["inputobject"]));
+            let has_direct_target = args
+                .iter()
+                .any(|a| ps_param_is(a, &["id"]) || ps_param_is(a, &["inputobject"]));
             if sc.sep_before == shell::Sep::Pipe && !has_direct_target {
                 return kill_deny(role);
             }
@@ -1565,8 +1576,15 @@ mod tests {
     #[test]
     fn readonly_denies_stop_process_alias_spps() {
         assert!(
-            decide("readonly", "spps -Name notepad", WCWD, None, &env(&[]), "PowerShell")
-                .is_some()
+            decide(
+                "readonly",
+                "spps -Name notepad",
+                WCWD,
+                None,
+                &env(&[]),
+                "PowerShell"
+            )
+            .is_some()
         );
     }
     #[test]
@@ -1625,8 +1643,15 @@ mod tests {
     #[test]
     fn git_denies_stop_process_by_name() {
         assert!(
-            decide("git", "Stop-Process -Name pwsh", WCWD, None, &env(&[]), "PowerShell")
-                .is_some()
+            decide(
+                "git",
+                "Stop-Process -Name pwsh",
+                WCWD,
+                None,
+                &env(&[]),
+                "PowerShell"
+            )
+            .is_some()
         );
     }
     #[test]

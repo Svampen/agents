@@ -351,7 +351,10 @@ fn render_global_agent_files(oc: &opencode::Generated) -> Result<BTreeMap<String
         .get(PROFILE_FILE)
         .with_context(|| format!("no generated profile {PROFILE_FILE}"))?;
     let (files, _) = render_opencode_agents(profile, &oc.prompts)?;
-    Ok(files.into_iter().map(|(n, t)| (format!("{n}.md"), t)).collect())
+    Ok(files
+        .into_iter()
+        .map(|(n, t)| (format!("{n}.md"), t))
+        .collect())
 }
 
 fn generate_agents(check: bool) -> Result<()> {
@@ -774,8 +777,7 @@ fn build_opencode_zip(
     if copilot_only {
         global["enabled_providers"] = serde_json::json!(["github-copilot"]);
     }
-    let global_text = serde_json::to_string_pretty(&global)?
-        + "\n";
+    let global_text = serde_json::to_string_pretty(&global)? + "\n";
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let dir_opts = zip::write::SimpleFileOptions::default()
         .system(zip::System::Unix)
@@ -841,7 +843,8 @@ mod tests {
         );
         let guard_bytes = b"fake-binary";
 
-        let bytes = build_zip(&outputs, guard_bytes, "agent-guard.exe", &test_skills()).expect("build_zip");
+        let bytes =
+            build_zip(&outputs, guard_bytes, "agent-guard.exe", &test_skills()).expect("build_zip");
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("read back the zip");
 
         let names: Vec<String> = (0..zip.len())
@@ -919,7 +922,8 @@ mod tests {
     #[test]
     fn opencode_bundle_has_expected_entries_and_modes() {
         let (bytes, dropped) =
-            build_opencode_zip(TEST_PROFILE, &test_prompts(), &test_skills(), false).expect("build");
+            build_opencode_zip(TEST_PROFILE, &test_prompts(), &test_skills(), false)
+                .expect("build");
         assert_eq!(dropped, vec!["$schema", "small_model"]);
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
         for (name, mode) in [
@@ -954,7 +958,8 @@ mod tests {
         use std::io::Read;
         let read = |copilot_only| {
             let (bytes, _) =
-                build_opencode_zip(TEST_PROFILE, &test_prompts(), &test_skills(), copilot_only).unwrap();
+                build_opencode_zip(TEST_PROFILE, &test_prompts(), &test_skills(), copilot_only)
+                    .unwrap();
             let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
             let mut text = String::new();
             zip.by_name("opencode-agents/global.json")
@@ -1004,16 +1009,24 @@ mod tests {
         .unwrap();
         let agents = [("a".to_owned(), &role), ("a-opus".to_owned(), &role)];
         let efforts = BTreeMap::from([("a-opus".to_owned(), "high".to_owned())]);
-        let profile =
-            opencode::render_profile("p", &base, &agents, &efforts, &policies).unwrap();
-        assert_eq!(profile.matches("\"variant\": \"high\"").count(), 1, "{profile}");
+        let profile = opencode::render_profile("p", &base, &agents, &efforts, &policies).unwrap();
+        assert_eq!(
+            profile.matches("\"variant\": \"high\"").count(),
+            1,
+            "{profile}"
+        );
         let prompts = BTreeMap::from([
             ("a.md".to_owned(), "body\n".to_owned()),
             ("a-opus.md".to_owned(), "body\n".to_owned()),
         ]);
         let (files, _) = render_opencode_agents(&profile, &prompts).unwrap();
         assert!(!files[0].1.contains("variant"), "{}", files[0].1);
-        assert!(files[1].1.contains("variant: high\n") || files[1].1.contains("\"variant\": \"high\"\n"), "{}", files[1].1);
+        assert!(
+            files[1].1.contains("variant: high\n")
+                || files[1].1.contains("\"variant\": \"high\"\n"),
+            "{}",
+            files[1].1
+        );
     }
 
     #[test]
