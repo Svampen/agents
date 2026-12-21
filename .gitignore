@@ -9,3 +9,8 @@ dist/
 **/opencode.json
 # roster mod: generated d.ts
 plugins/roster/.claude-plugin/types/
+# machine-local OpenCode profiles (self-hosted models, private endpoints): sources
+# and generated configs stay out of git; only the example template is committed
+agents/src/opencode/profiles.local/*
+!agents/src/opencode/profiles.local/example.jsonc.example
+agents/opencode/profiles.local/

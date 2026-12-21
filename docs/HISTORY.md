@@ -13,6 +13,27 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.58 — 2026-12-21 — self-hosted profiles move to a gitignored local folder
+
+**What changed:** machine-local OpenCode profile bases now live in the
+gitignored `agents/src/opencode/profiles.local/` (committed template
+`example.jsonc.example`). `agentgen` reads `*.jsonc` there and writes the
+generated configs to the gitignored `agents/opencode/profiles.local/`; a local
+name equal to a tracked profile is an error, and `--check` covers the local tree
+only when local sources or that output directory exist, so a clean clone passes.
+`oc` looks in `profiles` then `profiles.local`, and tells you to run `agentgen`
+when only the local source exists. The author's `local` and `5090` profiles are
+no longer tracked. No prompt change, so OpenCode stays at v3.32.
+
+**Why:** the repo goes public, and the author's self-hosted profiles are
+machine-specific and stay private.
+
+**Measurement plan:** none; tooling and layout only.
+
+**Measured:** nothing to measure.
+
+---
+
 ## Roster v5.57 — 2026-12-20 — director agent-choice rule: route by open vs settled work
 
 **What changed:** the Claude Code director's rule for choosing a room's

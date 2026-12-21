@@ -1,6 +1,6 @@
 {
   "name": "roster",
-  "version": "5.57.0",
+  "version": "5.58.0",
   "description": "In-process rules for the agent roster: Hindsight recall default and spawn checks",
   "author": { "name": "Stefan Hagdahl" }
 }

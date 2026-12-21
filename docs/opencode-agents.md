@@ -38,7 +38,8 @@ comes from global.
 self-hosted profile uses it for the server URL and key so nothing secret is
 committed. `oc` checks the chosen profile: it warns for each `{env:VAR}`
 reference that is unset and for a loopback `baseURL` nothing is listening
-on, and it accepts any profile file in `agents/opencode/profiles`.
+on, and it accepts any profile file in `agents/opencode/profiles` or in the
+gitignored, machine-local `agents/opencode/profiles.local`.
 
 ## How the roster is generated
 
@@ -51,7 +52,9 @@ sources, not the output.
 | `agents/src/variants.toml` | variant agents; only those listing `opencode` in `harnesses` (today `analyst-opus`, `orchestrator-opus`, `director-opus`, `liaison-opus`); `effort` becomes `"variant"` on that agent |
 | `agents/src/opencode/permissions.toml` | the named bash policies (`full`, `readonly`, `build`, `git`) and the global `external_directory` |
 | `agents/src/opencode/profiles/<p>.jsonc` | the hand-set base of a profile: header comments, `$schema`, `default_agent`, `small_model`, `provider`, and `agent.<role>.model` only (`variant` comes from `variants.toml` effort) |
+| `agents/src/opencode/profiles.local/<p>.jsonc` (gitignored, machine-local; committed template `example.jsonc.example`) | the same kind of hand-set base, for a profile that stays on one machine; a name equal to a tracked profile is an error |
 | all of the above | `agents/opencode/profiles/<p>.jsonc`, the complete generated profile run by `oc` |
+| local bases | `agents/opencode/profiles.local/<p>.jsonc` (gitignored, next to `prompts/` so `{file:../prompts/..}` resolves); not committed, so regenerate after a fresh clone. `--check` covers it only when local sources or this directory exist |
 
 Each role's tool ids map to permission keys. Every key a role does not
 declare is emitted as an explicit `deny`, because OpenCode defaults most
@@ -177,14 +180,20 @@ first.
 | 5090 (author's, local GPU) | rtx5090/qwen3.8-27b | rtx5090/qwen3.8-27b | rtx5090/qwen3.8-27b |
 
 `analyst-opus` takes the orchestrator's model in each profile. The `local`
-and `5090` rows are the author's self-hosted profiles and are not part of
-every copy of this repo; see "Self-hosted model profiles".
+and `5090` rows are the author's self-hosted profiles. They are not in the
+repo: they live only in the author's gitignored `profiles.local` folder. See
+"Self-hosted model profiles".
 
 A self-hosted profile runs one model for every role; the roster still buys
 context isolation (each subagent starts small) even when it cannot buy a
 cheaper model. Measure it before assuming it helps there.
 
 ### Self-hosted model profiles
+
+Self-hosted profiles are machine-specific and are not committed. Put them
+in `agents/src/opencode/profiles.local/`: copy `example.jsonc.example` to
+`<name>.jsonc`, run `cargo run -p agentgen`, then `oc <name>`. The generated
+config lands in the gitignored `agents/opencode/profiles.local/`.
 
 A profile for a self-hosted OpenAI-compatible server (llama.cpp, SGLang,
 vLLM) is a copy of an existing profile with:
@@ -201,8 +210,9 @@ vLLM) is a copy of an existing profile with:
 makes opencode compact too late and overflow the server's window instead of
 summarising in time.
 
-The author runs two such profiles, same model and roster, different
-hardware, and they make a useful example of what differs:
+The author runs two such profiles (not in the repo, see above), same model
+and roster, different hardware, and they make a useful example of what
+differs:
 
 | | `local` (DGX Spark over the LAN) | `5090` (local RTX 5090) |
 |---|---|---|

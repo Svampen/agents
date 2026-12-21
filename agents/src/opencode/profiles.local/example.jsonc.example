@@ -1,0 +1,49 @@
+// OpenCode profile template: every role on one self-hosted model served from
+// an OpenAI-compatible endpoint. Free, private, one model for every role.
+// Setup: copy this file to <name>.jsonc in this folder, run
+//        `cargo run -p agentgen`, then `oc <name>`.
+// Env:  LLM_BASE_URL   e.g. http://llm-host.example:8000/v1
+//       LLM_API_KEY    the server's key (never commit it)
+// A server on the same machine can instead use a fixed loopback URL such as
+// http://127.0.0.1:8080/v1 as baseURL, with no apiKey.
+// limit.context must equal the server's context size.
+// Merged on top of ~/.config/opencode/opencode.json; only keys here override.
+{
+  "$schema": "https://opencode.ai/config.json",
+  "share": "disabled",
+  "autoupdate": false,
+  "default_agent": "orchestrator",
+  "small_model": "selfhosted/my-model",
+  "provider": {
+    "selfhosted": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "My self-hosted model",
+      "options": {
+        "baseURL": "{env:LLM_BASE_URL}",
+        "apiKey": "{env:LLM_API_KEY}"
+      },
+      "models": {
+        "my-model": {
+          "name": "My model",
+          "limit": { "context": 131072, "input": 131072, "output": 32000 }
+        }
+      }
+    }
+  },
+  "agent": {
+    "orchestrator": { "model": "selfhosted/my-model" },
+    "director": { "model": "selfhosted/my-model" },
+    "liaison": { "model": "selfhosted/my-model" },
+    "explore": { "model": "selfhosted/my-model" },
+    "coder": { "model": "selfhosted/my-model" },
+    "scribe": { "model": "selfhosted/my-model" },
+    "reviewer": { "model": "selfhosted/my-model" },
+    "analyst": { "model": "selfhosted/my-model" },
+    "researcher": { "model": "selfhosted/my-model" },
+    "operator": { "model": "selfhosted/my-model" },
+    "orchestrator-opus": { "model": "selfhosted/my-model" },
+    "director-opus": { "model": "selfhosted/my-model" },
+    "liaison-opus": { "model": "selfhosted/my-model" },
+    "analyst-opus": { "model": "selfhosted/my-model" }
+  }
+}

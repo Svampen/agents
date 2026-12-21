@@ -254,6 +254,8 @@ pub struct Generated {
     pub prompts: BTreeMap<String, String>,
     /// `<profile>.jsonc`
     pub profiles: BTreeMap<String, String>,
+    /// `<profile>.jsonc` from the machine-local `profiles.local` source dir.
+    pub local_profiles: BTreeMap<String, String>,
 }
 
 pub fn render_profile(
@@ -328,9 +330,40 @@ pub fn generate(
         prompts.insert(format!("{name}.md"), body);
     }
 
-    let dir = src.join("opencode").join("profiles");
+    let tracked_dir = src.join("opencode").join("profiles");
+    let local_dir = src.join("opencode").join("profiles.local");
+    let profiles = render_profile_dir(&tracked_dir, true, agents, efforts, &policies)?;
+    let local_profiles = render_profile_dir(&local_dir, false, agents, efforts, &policies)?;
+    for name in local_profiles.keys() {
+        if profiles.contains_key(name) {
+            bail!(
+                "local profile {} clashes with tracked profile {}",
+                local_dir.join(name).display(),
+                tracked_dir.join(name).display()
+            );
+        }
+    }
+    Ok(Generated {
+        prompts,
+        profiles,
+        local_profiles,
+    })
+}
+
+/// Renders every `*.jsonc` in `dir`, keyed by file name. A missing `dir`
+/// is an error when `required`, otherwise an empty map.
+fn render_profile_dir(
+    dir: &Path,
+    required: bool,
+    agents: &[(String, &Role)],
+    efforts: &BTreeMap<String, String>,
+    policies: &Policies,
+) -> Result<BTreeMap<String, String>> {
     let mut profiles = BTreeMap::new();
-    for entry in fs::read_dir(&dir).with_context(|| format!("read {}", dir.display()))? {
+    if !required && !dir.is_dir() {
+        return Ok(profiles);
+    }
+    for entry in fs::read_dir(dir).with_context(|| format!("read {}", dir.display()))? {
         let path = entry?.path();
         if path.extension().is_none_or(|e| e != "jsonc") {
             continue;
@@ -345,10 +378,10 @@ pub fn generate(
             .with_context(|| format!("parse {}", path.display()))?;
         profiles.insert(
             file,
-            render_profile(&stem, &base, agents, efforts, &policies)?,
+            render_profile(&stem, &base, agents, efforts, policies)?,
         );
     }
-    Ok(Generated { prompts, profiles })
+    Ok(profiles)
 }
 
 #[cfg(test)]
@@ -703,5 +736,42 @@ git = [["*", "allow"]]
     fn base_rejects_extra_agent_keys() {
         assert!(ProfileBase::parse("{\"agent\": {\"x\": {\"mode\": \"m\"}}}").is_err());
         assert!(ProfileBase::parse("{\"permission\": {}}").is_err());
+    }
+
+    #[test]
+    fn local_profiles_read_separately_and_clash_is_an_error() {
+        let tmp = std::env::temp_dir().join(format!("agentgen-local-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let oc = tmp.join("opencode");
+        fs::create_dir_all(oc.join("profiles")).unwrap();
+        fs::write(oc.join("permissions.toml"), POLICIES).unwrap();
+        let profile = "{\"agent\": {\"x\": {\"model\": \"m\"}}}";
+        fs::write(oc.join("profiles").join("a.jsonc"), profile).unwrap();
+        let r = role("", r#"["read"]"#, "none");
+        let agents = [("x".to_owned(), &r)];
+
+        // Dir absent: empty map.
+        let g = generate(&tmp, &agents, &BTreeMap::new()).unwrap();
+        assert!(g.local_profiles.is_empty() && g.profiles.contains_key("a.jsonc"));
+
+        // Non-jsonc ignored, jsonc read.
+        fs::create_dir_all(oc.join("profiles.local")).unwrap();
+        fs::write(oc.join("profiles.local").join("b.jsonc"), profile).unwrap();
+        fs::write(oc.join("profiles.local").join("c.jsonc.example"), "x").unwrap();
+        let g = generate(&tmp, &agents, &BTreeMap::new()).unwrap();
+        assert_eq!(g.local_profiles.keys().collect::<Vec<_>>(), vec!["b.jsonc"]);
+
+        // Same name as a tracked profile: error naming both paths.
+        fs::write(oc.join("profiles.local").join("a.jsonc"), profile).unwrap();
+        let err = generate(&tmp, &agents, &BTreeMap::new())
+            .err()
+            .expect("clash")
+            .to_string();
+        assert!(
+            err.contains("profiles.local") && err.contains("profiles"),
+            "{err}"
+        );
+        assert!(err.contains("a.jsonc"), "{err}");
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

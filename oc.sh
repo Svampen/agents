@@ -3,24 +3,35 @@
 #   ./oc.sh <profile> [opencode args...]
 #   ./oc.sh copilot            # TUI on the copilot profile
 #   ./oc.sh openrouter debug agents   # extra args go straight to opencode
-# <profile> is any agents/opencode/profiles/<profile>.jsonc.
+# <profile> is any <profile>.jsonc in agents/opencode/profiles/ or in the
+# machine-local, gitignored agents/opencode/profiles.local/.
 # Requires OpenCode 2 (1.x has no --standalone).
-# Works by pointing OPENCODE_CONFIG at agents/opencode/profiles/<name>.jsonc,
+# Works by pointing OPENCODE_CONFIG at the profile's .jsonc file,
 # which opencode merges on top of ~/.config/opencode/opencode.json.
 # Passes --standalone (private server): OpenCode 2's shared background service
 # owns configuration and ignores OPENCODE_CONFIG.
 set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-profiles="$repo/agents/opencode/profiles"
+profile_dirs=("$repo/agents/opencode/profiles" "$repo/agents/opencode/profiles.local")
 profile="${1:-}"
-if [ -z "$profile" ] || [[ "$profile" == */* ]] || [[ "$profile" == *\\* ]] || [[ "$profile" == *..* ]] || [ ! -f "$profiles/$profile.jsonc" ]; then
-    avail="$(cd "$profiles" 2>/dev/null && for f in *.jsonc; do [ -e "$f" ] && printf '%s ' "${f%.jsonc}"; done || true)"
+config=""
+if [ -n "$profile" ] && [[ "$profile" != */* ]] && [[ "$profile" != *\\* ]] && [[ "$profile" != *..* ]]; then
+    for dir in "${profile_dirs[@]}"; do
+        if [ -f "$dir/$profile.jsonc" ]; then config="$dir/$profile.jsonc"; break; fi
+    done
+fi
+if [ -z "$config" ]; then
+    if [ -n "$profile" ] && [[ "$profile" != */* ]] && [[ "$profile" != *\\* ]] && [[ "$profile" != *..* ]] && [ -f "$repo/agents/src/opencode/profiles.local/$profile.jsonc" ]; then
+        echo "profile $profile is defined in agents/src/opencode/profiles.local but not generated yet; run: cargo run -p agentgen" >&2
+        exit 2
+    fi
+    avail="$(for dir in "${profile_dirs[@]}"; do (cd "$dir" 2>/dev/null && for f in *.jsonc; do [ -e "$f" ] && printf '%s ' "${f%.jsonc}"; done) || true; done)"
     echo "usage: oc.sh <profile> [opencode args...]" >&2
     echo "available profiles: ${avail:-(none)}" >&2
     exit 2
 fi
 shift
-export OPENCODE_CONFIG="$profiles/$profile.jsonc"
+export OPENCODE_CONFIG="$config"
 # Shared OpenCode environment (OPENCODE_ENABLE_EXA, NO_PROXY handling, ...).
 . "$repo/env/opencode-env.sh"
 # Warn about env vars the profile references but the shell has not set.

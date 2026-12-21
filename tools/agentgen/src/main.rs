@@ -394,13 +394,28 @@ fn generate_agents(check: bool) -> Result<()> {
     ] {
         problems.extend(sync_tree(label, &dir, ext, files, check)?);
     }
+    // Machine-local profiles: synced only when there are some or their
+    // output dir exists (so stale output is flagged and cleaned).
+    let local_out = out.join("opencode").join("profiles.local");
+    if !oc.local_profiles.is_empty() || local_out.is_dir() {
+        problems.extend(sync_tree(
+            "agents/opencode/profiles.local",
+            &local_out,
+            "jsonc",
+            &oc.local_profiles,
+            check,
+        )?);
+    }
 
-    let summary = format!(
+    let mut summary = format!(
         "{} claude agents, {} opencode prompts, {} opencode profiles",
         claude.len(),
         oc.prompts.len(),
         oc.profiles.len()
     );
+    if !oc.local_profiles.is_empty() {
+        summary.push_str(&format!(" (+{} local)", oc.local_profiles.len()));
+    }
     if check {
         if problems.is_empty() {
             println!("generated trees are up to date ({summary})");
@@ -1083,6 +1098,33 @@ mod tests {
         let dir = root.join("opencode").join("agents");
         let problems = sync_tree("agents/opencode/agents", &dir, "md", &expected, true).unwrap();
         assert!(problems.is_empty(), "{problems:?}");
+    }
+
+    /// The committed example local profile must parse and render for the
+    /// real roster (all roles plus opencode variants), so it cannot rot
+    /// when a role is added.
+    #[test]
+    fn example_local_profile_renders_for_real_roster() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../agents/src");
+        let roles = load_roles(&src).unwrap();
+        let mut agents: Vec<(String, &Role)> = roles.iter().map(|(n, r)| (n.clone(), r)).collect();
+        let mut efforts = BTreeMap::new();
+        for v in load_variants(&src, &roles).unwrap() {
+            if v.harnesses.iter().any(|h| h == "opencode") {
+                agents.push((v.name.clone(), &roles[&v.from]));
+                if let Some(e) = v.set.get("effort") {
+                    efforts.insert(v.name.clone(), e.clone());
+                }
+            }
+        }
+        let oc = src.join("opencode");
+        let policies = opencode::Policies::load(&oc.join("permissions.toml")).unwrap();
+        let text =
+            fs::read_to_string(oc.join("profiles.local").join("example.jsonc.example")).unwrap();
+        let base = opencode::ProfileBase::parse(&text).unwrap();
+        let out = opencode::render_profile("example", &base, &agents, &efforts, &policies)
+            .unwrap_or_else(|e| panic!("example profile out of date: {e:#}"));
+        assert!(!out.is_empty());
     }
 
     /// The generated copilot profile, as the bundle consumes it: every

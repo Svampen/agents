@@ -97,7 +97,8 @@ Plain `orchestrator` takes the session's model. `orchestrator-fable` and
 
 `oc` points `OPENCODE_CONFIG` at a profile in `agents/opencode/profiles/`,
 merged over your global OpenCode config. Profiles `copilot` and `openrouter`
-ship; for a self-hosted model, add your own profile. See
+ship; for a self-hosted model, copy the example in
+`agents/src/opencode/profiles.local/` (gitignored, machine-local). See
 `docs/opencode-agents.md` for the profile format, provider setup (copilot needs
 a one-time `/connect`; openrouter needs `OPENROUTER_API_KEY` or `/connect`) and
 the config merge order.
