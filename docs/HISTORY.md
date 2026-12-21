@@ -588,8 +588,8 @@ no narration. The four mental-model specs in
 feeds the server's soft-retire cleanup job.
 
 **Why:** Stefan's decision 2026-11-10 after a measurement of the global
-Hindsight bank (workspace-repo repo, guides/hindsight-operating.md
-section 9, landed 34470f8): one model rater, 150 random facts, 29% stale or
+Hindsight bank (a separate workspace repo, its Hindsight operating guide,
+section 9): one model rater, 150 random facts, 29% stale or
 junk (95% CI 22-37%). Stale: undated present-tense task status in
 project-tagged facts and infrastructure/version/label pins. Junk: "decided
 X" stubs without a reason, assistant narration from outcome records,
@@ -748,7 +748,7 @@ skill, and whether TL;DRs still point elsewhere.
   the cross-room decision or the change in the project's shape.
 - New `docs/hindsight-mental-models.md` specifies four `project:agents`
   mental models (conventions, architecture, failure-modes, workflow) for
-  the workspace-repo room to create later. Not yet created.
+  the workspace room to create later. Not yet created.
 
 **Why:** Hindsight v1.2.0 classifies first-person statements as
 `experience` only when the retain `context` names the assistant as the
@@ -839,8 +839,8 @@ given, otherwise the session folder. It does not follow an earlier `cd`
 in the same command. A coder in a Skein worktree (`~/git/<repo>-wt/<room>`)
 running `cd a/b/c; …; cd ../../..; ls` got `../../..` resolved to the
 home folder, and OpenCode asked for `external_directory` on `~/*`, which
-the permissions do not allow (`~/git/**` is). Seen in the another-project
-room: 3 rejected coder bash calls. OpenCode logs on this machine show
+the permissions do not allow (`~/git/**` is). Seen in another project's
+room: 3 rejected coder bash calls. OpenCode logs on the author's machine show
 `../../..` resolving to the home folder 43 times and `../../../..` to
 `/Users` 4 times. The reverse also happens: after `cd /elsewhere`,
 relative paths are checked against the session folder. No role prompt
@@ -1463,8 +1463,8 @@ only.
 context is. A director that hands over around 150k would move most of a
 long session's cache-read onto a fresh, small context; that is the
 threshold for the planned Skein context-size feature. The user keeps the
-orchestrator for single-repo work (this repo, another-repo,
-workspace-repo), since a director cannot edit and only adds rooms
+orchestrator for single-repo work (this repo, another repo,
+a separate workspace repo), since a director cannot edit and only adds rooms
 there.
 
 ---
@@ -2656,7 +2656,7 @@ Mechanics verified by `claude -p --plugin-dir` tests; see
 ## OpenCode v1.1 — 2026-09-10 — a fourth profile: the RTX 5090
 
 **What changed:** added `agents/opencode/profiles/5090.jsonc` — the same
-five roles on the same Qwen3.8-27B, served by llama.cpp on this machine's
+five roles on the same Qwen3.8-27B, served by llama.cpp on a local
 RTX 5090 instead of SGLang on the Spark. `oc 5090` alongside
 `{copilot|local|openrouter}`.
 
@@ -2685,13 +2685,13 @@ worth spending on models the 5090 cannot hold, not on this one.
 - `limit.context` is 131072, matching the server's `--ctx-size`. Claiming
   more makes opencode compact too late and overflow the real window.
 - The endpoint is hardcoded loopback with no key, unlike `local`'s
-  `{env:SPARK_*}`. `the server's start script` binds `--host 127.0.0.1`, so there is
+  `{env:SPARK_*}`. The server's start script binds `--host 127.0.0.1`, so there is
   nothing machine-specific to configure and llama.cpp does not authenticate.
 
-`oc 5090` warns when nothing is listening on :8080, because the model must
-be loaded first (start the server) and the failure
+`oc 5090` warns when nothing is listening on :8080, because the server must
+be running first, and the failure
 without it is an opaque connection error inside the TUI. It has to be
-stopped again (stop the server) before other work — it pins ~25 GB of VRAM.
+stopped again before other work — it pins ~25 GB of VRAM.
 
 **Not measured yet:** no `harness-cost` numbers for this profile. The
 per-role saving that pays off on hosted providers (a cheap model for

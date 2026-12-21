@@ -15,8 +15,9 @@ listed here.
 
 OpenCode loads global agent markdown from `~/.config/opencode/agents/`,
 but a markdown agent pins one `model`, and the point here is to run the
-same roster on several providers: GitHub Copilot at work, the local Qwen
-on the Spark or the 5090, or OpenRouter. So there is one complete
+same roster on several providers: GitHub Copilot at work, a self-hosted
+Qwen (the author runs one on a DGX Spark and one on a local RTX 5090), or
+OpenRouter. So there is one complete
 config per provider, and `oc.ps1` / `oc.sh <profile> [args]` sets
 `OPENCODE_CONFIG` to it and runs opencode (2.x: with `--standalone`, see
 OpenCode 2).
@@ -33,8 +34,11 @@ anything not in the profile (MCP servers, theme, other providers) still
 comes from global.
 
 `{file:path}` is "relative to where the config file is located", hence
-`../prompts/`. `{env:VAR}` substitutes environment variables; the local
-profile uses it for the Spark URL and key so nothing secret is committed.
+`../prompts/`. `{env:VAR}` substitutes environment variables; a
+self-hosted profile uses it for the server URL and key so nothing secret is
+committed. `oc` checks the chosen profile: it warns for each `{env:VAR}`
+reference that is unset and for a loopback `baseURL` nothing is listening
+on, and it accepts any profile file in `agents/opencode/profiles`.
 
 ## How the roster is generated
 
@@ -169,43 +173,58 @@ first.
 |---|---|---|---|
 | copilot | github-copilot/claude-opus-5.5 | github-copilot/claude-sonnet-5.5 | github-copilot/claude-haiku-4.5 |
 | openrouter | openrouter/anthropic/claude-opus-5 | openrouter/anthropic/claude-sonnet-5 | openrouter/anthropic/claude-haiku-4.5 |
-| local | spark/qwen3.8-27b | spark/qwen3.8-27b | spark/qwen3.8-27b |
-| 5090 | rtx5090/qwen3.8-27b | rtx5090/qwen3.8-27b | rtx5090/qwen3.8-27b |
+| local (author's, Spark) | spark/qwen3.8-27b | spark/qwen3.8-27b | spark/qwen3.8-27b |
+| 5090 (author's, local GPU) | rtx5090/qwen3.8-27b | rtx5090/qwen3.8-27b | rtx5090/qwen3.8-27b |
 
-`analyst-opus` takes the orchestrator's model in each profile.
+`analyst-opus` takes the orchestrator's model in each profile. The `local`
+and `5090` rows are the author's self-hosted profiles and are not part of
+every copy of this repo; see "Self-hosted model profiles".
 
-The two local profiles run one model for every role; the roster still buys
+A self-hosted profile runs one model for every role; the roster still buys
 context isolation (each subagent starts small) even when it cannot buy a
 cheaper model. Measure it before assuming it helps there.
 
-### `local` vs `5090`
+### Self-hosted model profiles
 
-Same model, same roster, different hardware. They differ in what they point
-at and what has to be true first:
+A profile for a self-hosted OpenAI-compatible server (llama.cpp, SGLang,
+vLLM) is a copy of an existing profile with:
 
-| | `local` (Spark) | `5090` |
+- a `provider` block (`npm: "@ai-sdk/openai-compatible"`) whose `baseURL`
+  and `apiKey` come from `{env:VAR}` references, or, for a server on the
+  same machine, a fixed loopback URL such as `http://127.0.0.1:8080/v1`
+  with no auth. A LAN server would be `{env:LLM_BASE_URL}` set to
+  `http://llm-host.example:8000/v1`.
+- `models.<id>.limit` matching the server's context size.
+- every agent's `model` (and `small_model`) pointing at that provider.
+
+**Keep `limit.context` equal to the server's `--ctx-size`.** Claiming more
+makes opencode compact too late and overflow the server's window instead of
+summarising in time.
+
+The author runs two such profiles, same model and roster, different
+hardware, and they make a useful example of what differs:
+
+| | `local` (DGX Spark over the LAN) | `5090` (local RTX 5090) |
 |---|---|---|
 | serving | SGLang + NVFP4 + DFlash2 | llama.cpp + Q4_K_M + MTP |
 | endpoint | `{env:SPARK_BASE_URL}`, Bearer key | `http://127.0.0.1:8080/v1`, no auth |
 | context limit | 194048 | **131072** |
 | measured, code | 51.4 tok/s | **114.8 tok/s** |
 | measured, prose | 23.9 tok/s | **102.4 tok/s** |
-| precondition | Spark reachable, `SPARK_*` set | start the server on this machine |
+| precondition | server reachable, `SPARK_*` set | server started locally |
 
-The 5090's URL is loopback and fixed (`the server's start script` binds
-`--host 127.0.0.1 --port 8080`), so there is nothing machine-specific to
-configure and no key — llama.cpp does not authenticate. Driving it from
-another machine would mean changing that bind address too, so it is
-deliberately not an env var.
-
-**Keep `limit.context` equal to the server's `--ctx-size`.** Claiming more
-makes opencode compact too late and overflow the server's window instead of
-summarising in time. The 5090 serves 131072; the Spark 194048.
+The loopback URL is fixed because the server binds `127.0.0.1:8080`, so
+there is nothing machine-specific to configure and no key; llama.cpp does
+not authenticate. Driving it from another machine would mean changing the
+bind address too, so it is deliberately not an env var. The server must be
+running before `oc` is used; `oc` warns when nothing listens on the
+loopback `baseURL`, because the alternative is an opaque connection error
+inside the TUI.
 
 The prose gap is far wider than the code gap because both rely on
-speculative decoding and acceptance collapses on prose (~1.5–2.2 tokens per
-step against 3.3–5.6 on code); only the 5090 has the bandwidth to absorb it.
-Numbers measured 2026-09-10, greedy, batch 1; see the `llm-server` repo.
+speculative decoding and acceptance collapses on prose (~1.5-2.2 tokens per
+step against 3.3-5.6 on code); only the 5090 has the bandwidth to absorb it.
+Numbers measured 2026-09-10, greedy, batch 1.
 
 The `director` and the `liaison` run on the orchestrator's model in every
 profile.
@@ -340,7 +359,7 @@ Verified 2026-10-14.
   to `"variant": "<effort>"` on that agent in generated profiles and in
   `bundle-opencode` agent `.md` frontmatter. Src profiles carry only
   `model`; each has `orchestrator-opus`/`director-opus`/`liaison-opus` entries (copilot/
-  openrouter: opus model; local/5090: same Qwen as orchestrator). Plain
+  openrouter: opus model; self-hosted profiles: same Qwen as orchestrator). Plain
   orchestrator/director/liaison carry no variant, as in Claude where they follow
   the session. `-fable` stays Claude-only (Copilot fable availability unknown).
 - Skein rooms override `OPENCODE_CONFIG`, so OpenCode there runs on the
@@ -368,7 +387,7 @@ OpenCode v2.5.1 on Windows, checked with `opencode debug config|agents
 1. **OPENCODE_CONFIG: FAIL before this change, fixed.** 2.x honours
    `OPENCODE_CONFIG` only in a private server. With `--standalone` the
    resolved config lists `<profile>.jsonc` as a source and every agent
-   gets the profile model (local: `spark/qwen3.8-27b`, openrouter:
+   gets the profile model (the author's `local` profile: `spark/qwen3.8-27b`, openrouter:
    `openrouter/anthropic/claude-opus-5`). Without it the client attaches
    to the shared per-user background service (`opencode serve --service`;
    `opencode service status` shows its URL), which ignores the client's
@@ -388,7 +407,7 @@ OpenCode v2.5.1 on Windows, checked with `opencode debug config|agents
    `--server <url>` (read from source, not run in a room). The config
    docs list no `OPENCODE_CONFIG`; the behaviour is from these runs.
 2. **Skills: PASS (indirect).** No `~/.config/opencode/skills` or
-   `~/.agents/skills` on this machine; `~/.claude/skills/illustrate` is
+   `~/.agents/skills` on the test machine; `~/.claude/skills/illustrate` is
    the `install.ps1` junction, and an `opencode run` listed `illustrate`
    among the available skills. 2.x has no skill-list command, so no
    source path was shown. https://opencode.ai/docs/skills still lists
@@ -408,7 +427,7 @@ OpenCode v2.5.1 on Windows, checked with `opencode debug config|agents
    have any effect in 2.x is unverified. https://opencode.ai/v2/permissions.md
    was not reachable, so the V2 semantics come from the resolved dump,
    not the docs.
-4. **Providers: PASS.** local/5090 `provider` blocks become
+4. **Providers: PASS.** The author's local/5090 self-hosted `provider` blocks become
    `providers.<id>` with `npm` mapped to
    `package: "aisdk:@ai-sdk/openai-compatible"` and `options` to
    `settings` (baseURL, apiKey); `models.<id>.limit` is unchanged (5090
@@ -417,7 +436,7 @@ OpenCode v2.5.1 on Windows, checked with `opencode debug config|agents
    `{env:SPARK_BASE_URL}` resolves to "" silently. copilot:
    `enabled_providers` becomes a `policies` list (`provider.use * deny`,
    `github-copilot allow`); `opencode models` under copilot was empty
-   here (no Copilot login on this machine, cause unconfirmed).
+   here (no Copilot login on the test machine, cause unconfirmed).
    `small_model` maps to `agents.title`.
 5. **Startup warnings: PASS.** No V1-field warnings for the profiles, the
    global config or the 20 agent `.md` files. V1 keys are migrated in

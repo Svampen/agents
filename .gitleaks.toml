@@ -1,0 +1,3 @@
+# Default rules; no allowlist is needed yet (a full-history audit found no hits).
+[extend]
+useDefault = true

@@ -1,31 +1,39 @@
 #!/usr/bin/env bash
 # Launch opencode with one of this repo's provider profiles.
-#   ./oc.sh copilot            # TUI on GitHub Copilot models
-#   ./oc.sh local run "hi"     # any extra args go straight to opencode
-#   ./oc.sh 5090               # local Qwen on a local RTX 5090
-#   ./oc.sh openrouter debug agents
+#   ./oc.sh <profile> [opencode args...]
+#   ./oc.sh copilot            # TUI on the copilot profile
+#   ./oc.sh openrouter debug agents   # extra args go straight to opencode
+# <profile> is any agents/opencode/profiles/<profile>.jsonc.
 # Requires OpenCode 2 (1.x has no --standalone).
 # Works by pointing OPENCODE_CONFIG at agents/opencode/profiles/<name>.jsonc,
 # which opencode merges on top of ~/.config/opencode/opencode.json.
 # Passes --standalone (private server): OpenCode 2's shared background service
 # owns configuration and ignores OPENCODE_CONFIG.
 set -euo pipefail
-profile="${1:-}"
-case "$profile" in
-    copilot|local|5090|openrouter) ;;
-    *) echo "usage: oc.sh {copilot|local|5090|openrouter} [opencode args...]" >&2; exit 2 ;;
-esac
-shift
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export OPENCODE_CONFIG="$repo/agents/opencode/profiles/$profile.jsonc"
+profiles="$repo/agents/opencode/profiles"
+profile="${1:-}"
+if [ -z "$profile" ] || [[ "$profile" == */* ]] || [[ "$profile" == *\\* ]] || [[ "$profile" == *..* ]] || [ ! -f "$profiles/$profile.jsonc" ]; then
+    avail="$(cd "$profiles" 2>/dev/null && for f in *.jsonc; do [ -e "$f" ] && printf '%s ' "${f%.jsonc}"; done || true)"
+    echo "usage: oc.sh <profile> [opencode args...]" >&2
+    echo "available profiles: ${avail:-(none)}" >&2
+    exit 2
+fi
+shift
+export OPENCODE_CONFIG="$profiles/$profile.jsonc"
 # Shared OpenCode environment (OPENCODE_ENABLE_EXA, NO_PROXY handling, ...).
 . "$repo/env/opencode-env.sh"
-if [ "$profile" = local ] && [ -z "${SPARK_BASE_URL:-}" ]; then
-    echo "warning: SPARK_BASE_URL is not set; the local profile needs SPARK_BASE_URL and SPARK_API_KEY" >&2
-fi
-if [ "$profile" = 5090 ] && ! curl -sf -m 2 http://127.0.0.1:8080/health >/dev/null 2>&1; then
-    # Unlike the hosted profiles this one needs a process running locally, and
-    # without it the failure is an opaque connection error inside the TUI.
-    echo "warning: no llama-server on 127.0.0.1:8080 - run start the server first" >&2
-fi
+# Warn about env vars the profile references but the shell has not set.
+for name in $(grep -o '{env:[A-Za-z_][A-Za-z0-9_]*}' "$OPENCODE_CONFIG" | sed 's/^{env://; s/}$//' | sort -u); do
+    if [ -z "${!name:-}" ]; then
+        echo "warning: $name is not set; profile $profile uses it" >&2
+    fi
+done
+# Warn about local servers the profile points at; a missing one otherwise shows
+# up as an opaque connection error inside the TUI.
+for port in $(grep -oE '"baseURL"[[:space:]]*:[[:space:]]*"https?://(127\.0\.0\.1|localhost):[0-9]+' "$OPENCODE_CONFIG" | grep -oE '[0-9]+$' | sort -u); do
+    if ! curl -sf -m 2 "http://127.0.0.1:$port/health" >/dev/null 2>&1; then
+        echo "warning: no server answering on 127.0.0.1:$port; start it before using profile $profile" >&2
+    fi
+done
 exec opencode --standalone "$@"

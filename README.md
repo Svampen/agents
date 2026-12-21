@@ -1,106 +1,169 @@
 # agents
 
-Personal agent rosters for [Claude Code](https://code.claude.com/docs) and
-[OpenCode](https://opencode.ai), and a Rust tool that measures what they
-cost.
+One person's agent definitions for [Claude Code](https://code.claude.com/docs)
+and [OpenCode](https://opencode.ai), plus the tooling to measure whether they
+pay off. It reflects that person's setup and preferences and is shared as a
+reference, not as a product: expect to read it and adapt it.
 
-The idea: one capable agent you talk to normally - the **orchestrator** -
-that delegates the expensive parts to cheaper subagents running in their
-own fresh contexts: bulk reading to **explore**, implementation to
-**coder**, git chores to **scribe**, and a fresh-eyes pass to
-**reviewer**. Every turn of an agentic session re-sends its whole
-context, so the bill is dominated by cached input on the most expensive
-model; small contexts on cheap models for the heavy lifting is where the
-saving is. `docs/HISTORY.md` tracks each roster version and what it
-measured.
+## The idea
 
-## Install (Claude Code)
+You talk to one capable agent, the **orchestrator**. It delegates the
+expensive parts of the work to cheaper subagents that each run in a fresh
+context. Every turn of an agentic session re-sends the whole context, so the
+bill is dominated by cached input on the most expensive model; small contexts
+on cheaper models for the heavy lifting is where the saving is.
 
-Links `~/.claude/agents` to `agents/claude` so edits here are live. It also links `~/.claude/skills/illustrate` to
-`skills/illustrate` (OpenCode reads `~/.claude/skills` too):
+| Role | Does |
+|---|---|
+| orchestrator | the agent you talk to; plans, decides, delegates |
+| explore | bulk reading and searching |
+| coder | substantial implementation |
+| scribe | git chores |
+| reviewer | fresh-eyes review of a change |
+| analyst | judgment calls and diagnosis |
+| researcher | outside research |
+| operator | running things |
+| director, liaison | optional tiers above the orchestrator for multi-room work in Skein |
 
-    # Windows (junction, no admin needed)
-    .\install.ps1
-    # macOS / Linux
-    ./install.sh
+```mermaid
+flowchart TD
+    D["director (optional)"] --> O
+    U[you] --> O[orchestrator]
+    O --> E[explore]
+    O --> C[coder]
+    O --> S[scribe]
+    O --> R[reviewer]
+    O --> A[analyst]
+    O --> Re[researcher]
+    O --> Op[operator]
+```
 
-Then either start the lead agent explicitly:
-
-    claude --agent orchestrator
-
-or make it the default in `~/.claude/settings.json`:
-
-    { "agent": "orchestrator" }
-
-Plain `orchestrator` takes the session's model, so `/model` decides.
-Two stamped variants pin their own model and effort for when you know
-what the task needs:
-
-    claude --agent orchestrator-fable    # fable, effort xhigh
-    claude --agent orchestrator-opus     # opus, effort high
-
-The subagents pin their own models (see `docs/claude-agents.md`).
-`agents/claude/` is generated: edit the templates in `agents/src/claude/`
-(or `variants.toml`) and run `cargo run -p agentgen`.
-
-### Bundle (no clone, no Rust)
-
-`cargo run -p agentgen -- bundle --guard <path-to-agent-guard> --platform
-<label>` zips a self-contained install package into `dist/`: the
-generated agents, a prebuilt `agent-guard` binary and an `install.sh` /
-`README.md`, all under one `claude-agents/` folder. Build `agent-guard`
-for the target OS first (`cargo build --release -p agent-guard`); bundle
-does not cross-compile it. Anyone can then `unzip` the result and run
-`./install.sh` without a Rust toolchain or a clone of this repo.
-
-## Install (OpenCode)
-
-Nothing to link. Each provider gets a complete profile under
-`agents/opencode/profiles/`, and the launcher points `OPENCODE_CONFIG` at
-it, merged on top of your global `~/.config/opencode/opencode.json`. `oc`
-passes `--standalone` and so needs OpenCode 2, whose shared background
-service otherwise ignores `OPENCODE_CONFIG`:
-
-    ./oc.sh copilot                 # macOS/Linux: oc.sh {copilot|local|5090|openrouter} [opencode args]
-    .\oc.ps1 local                  # Windows
-    .\oc.ps1 5090                   # local Qwen on a local RTX 5090
-    .\oc.ps1 openrouter run "hi"    # extra args go to opencode
-
-The local profile needs `SPARK_BASE_URL` and `SPARK_API_KEY` in the
-environment; openrouter needs `OPENROUTER_API_KEY` or a one-time
-`/connect`; copilot needs a one-time `/connect`. Same five roles, same
-prompts, different models per profile (see `docs/opencode-agents.md`).
-
-`local` and `5090` are both Qwen3.8-27B — on the Spark and on this
-machine's RTX 5090 respectively. The 5090 is ~2.2x faster on code and
-~4.3x on prose, but needs its server running: start the server in the
-`llm-server` repo, then stop the server to hand the VRAM back to other work. `oc`
-warns when the endpoint is down rather than letting the TUI fail opaquely.
-
-## Measure
-
-    cargo run -p harness-cost -- claude report               # this month, by model
-    cargo run -p harness-cost -- claude report --days 7 --by agent
-    cargo run -p harness-cost -- claude report --days 7 --by ran-as    # orchestrator sessions vs plain
-    cargo run -p harness-cost -- claude run                  # delegation tree of the last session
-    cargo run -p harness-cost -- claude run --ran-as orchestrator      # latest orchestrator session
-    cargo run -p harness-cost -- claude run 5da7fd95 --counterfactual fable
-    cargo run -p harness-cost -- claude run --main-on fable --main-on opus   # which variant would have cost what
-    cargo run -p harness-cost -- opencode report --days 7 --by agent
-    cargo run -p harness-cost -- opencode run
-
-Store reading comes from the `skein-harness` crate in the
-[Skein](https://github.com/timeloop-vault/skein) repo; prices come from
-`tools/harness-cost/pricing.toml` (Anthropic API list prices, with the
-source URL and date in the file).
+Figure: the delegation shape. Non-normative; renders the role list in
+`agents/src/roles`, which is authoritative.
 
 ## Layout
 
-    agents/claude/       Claude Code definitions (only agent files live here: it is what ~/.claude/agents links to)
-    docs/claude-agents.md  the frontmatter contract per the docs, and the roster
-    agents/opencode/     prompts/ shared by every profile, profiles/{copilot,local,5090,openrouter}.jsonc
-    docs/opencode-agents.md  the OpenCode facts (fields, merge order, providers) and the profile table
-    skills/illustrate/   agent skill (SKILL.md + template.html), linked to ~/.claude/skills by install.*; OpenCode reads it there too
-    tools/harness-cost/  the cost CLI
-    docs/HISTORY.md      roster versions and measured results
-    install.ps1, install.sh, oc.ps1, oc.sh
+    agents/src/          single source: roles/ (one file per role), variants.toml,
+                         opencode/ (permissions, profiles, global config)
+    agents/claude/       GENERATED Claude Code agents; ~/.claude/agents links here
+    agents/opencode/     GENERATED prompts/, agents/ and profiles/
+    tools/agentgen/      Rust CLI: agents/src -> the generated trees, plus install bundles
+    tools/agent-guard/   Rust PreToolUse hook that blocks state-changing shell commands per role
+    tools/harness-cost/  Rust CLI: usage reports and per-run post-mortems
+    plugins/roster/      Claude Code plugin with in-process hooks (recall default, spawn checks)
+    skills/illustrate/   agent skill for diagrams in docs
+    docs/                claude-agents.md, opencode-agents.md, HISTORY.md
+    install.ps1/.sh      link and build for Claude Code
+    oc.ps1/.sh           launch OpenCode with a profile
+
+Never edit the generated trees by hand.
+
+## Prerequisites
+
+- A Rust toolchain that supports edition 2024 (the workspace sets it), to
+  build the tools. The bundle commands below avoid this for installs.
+- Claude Code and/or OpenCode 2. `oc` passes `--standalone`, which OpenCode 1.x
+  lacks.
+- The roster plugin's hooks are a JS module that Claude Code loads in-process
+  (`plugins/roster/hooks/hooks.json`); the repo does not call `node` for it.
+
+## Install
+
+### Claude Code
+
+    ./install.sh        # macOS / Linux
+    .\install.ps1       # Windows
+
+The script links `~/.claude/agents` to `agents/claude` (an existing real
+directory is moved aside), `~/.config/opencode/agents` to
+`agents/opencode/agents`, and `~/.claude/skills/illustrate` to
+`skills/illustrate`. It builds `agent-guard` with cargo into
+`agents/claude/bin` (the agents' hooks call it; without it the command guard is
+inactive), and, if `claude` is on PATH, adds the local `agents-roster`
+marketplace from `plugins/` and installs `roster@agents-roster`. Re-running is
+safe.
+
+Then start the orchestrator:
+
+    claude --agent orchestrator
+
+Plain `orchestrator` takes the session's model. `orchestrator-fable` and
+`orchestrator-opus` pin a model and effort (see `agents/src/variants.toml`).
+
+### OpenCode
+
+    ./oc.sh copilot          # macOS / Linux
+    .\oc.ps1 openrouter      # Windows; extra args go to opencode
+
+`oc` points `OPENCODE_CONFIG` at a profile in `agents/opencode/profiles/`,
+merged over your global OpenCode config. Profiles `copilot` and `openrouter`
+ship; for a self-hosted model, add your own profile. See
+`docs/opencode-agents.md` for the profile format, provider setup (copilot needs
+a one-time `/connect`; openrouter needs `OPENROUTER_API_KEY` or `/connect`) and
+the config merge order.
+
+### Without Rust
+
+    cargo run -p agentgen -- bundle --guard <path-to-agent-guard> --platform <label>
+    cargo run -p agentgen -- bundle-opencode
+
+`bundle` zips a self-contained Claude Code install package into `dist/` (the
+agents plus a prebuilt `agent-guard` for that OS); `bundle-opencode` zips the
+OpenCode Copilot bundle. Someone else can unzip and install without a clone or
+a toolchain. See `docs/opencode-agents.md` (Bundle).
+
+## Editing
+
+Edit `agents/src/`, then regenerate and check:
+
+    cargo run -p agentgen
+    cargo run -p agentgen -- --check     # fails if any generated tree is stale
+
+Commit sources and generated output together. Roster changes get an entry in
+`docs/HISTORY.md` and bump `ROSTER_VERSION` in `plugins/roster/hooks/roster.mjs`
+and the version in `plugins/roster/.claude-plugin/plugin.json`.
+
+`just leaks` scans the full git history for secrets (needs `gitleaks` and `just`
+installed); CI runs the same scan.
+
+## Measuring
+
+    cargo run -p harness-cost -- claude report               # this month, by model
+    cargo run -p harness-cost -- claude report --days 7 --by agent
+    cargo run -p harness-cost -- claude run                  # delegation tree of the last session
+    cargo run -p harness-cost -- opencode report --days 7
+
+Prices come from `tools/harness-cost/pricing.toml`. `docs/HISTORY.md` records
+each roster version and what it measured. Run `harness-cost --help` for the
+other options.
+
+## Optional integrations
+
+Both are optional. The role prompts only say how they degrade in some cases.
+
+- **Hindsight** (a memory MCP server providing `recall` and `retain`). For
+  OpenCode, `agents/src/opencode/global.json` reads `HINDSIGHT_MCP_URL` and
+  `HINDSIGHT_API_KEY`. Without it, the orchestrator, director and liaison
+  prompts say to carry on without the tools (the "Memory: Hindsight"
+  sections of `agents/src/roles/orchestrator.md`, `director.md` and
+  `liaison.md`), and `docs/opencode-agents.md` says the permission keys are
+  inert and the prompts' Hindsight steps simply have no tool. Other roles never
+  get Hindsight tools.
+- **Skein** (rooms, review pane, director and liaison). The director and
+  liaison roles are written around Skein's tools and need it. The orchestrator
+  says that with no director (a room the user started) the director reporting
+  rules do not apply (the "Working for a director" section of
+  `orchestrator.md`). The prompts do not state what the
+  orchestrator does when the Skein tools themselves are absent, beyond that.
+- **Other MCP servers.** The coder and orchestrator frontmatter grants some
+  third-party MCP servers (pixellab, retrodiffusion, godot, miro, elevenlabs)
+  that are the author's own tools. They are optional: an unconfigured MCP
+  server simply has no tools (`docs/claude-agents.md` records that, as tested
+  with two of them, such entries are silently ignored).
+- `tools/harness-cost` depends on the public `skein-harness` crate from
+  [timeloop-vault/skein](https://github.com/timeloop-vault/skein) to read
+  session stores. That is needed to build it, not to run Skein.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Security notes are in [SECURITY.md](SECURITY.md).

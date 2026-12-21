@@ -5,7 +5,7 @@ repo's facts.
 
 Status: proposed, NOT created. Server-side only (Stefan, 2026-11-10): the
 server builds the models and no roster agent reads them for now. They serve
-as a stale-fact review layer. The workspace-repo room (which owns the
+as a stale-fact review layer. The workspace room (which owns the
 Hindsight server) creates them after Stefan's go, and only once its evals
 show the server model refreshes them reliably (qwen3.5-9b refreshed
 unreliably in a 2026-10-18 trial).
@@ -129,7 +129,7 @@ it equals the default, to record intent). Refresh is weekly on Sunday.
   Docs only: the models stay server-side and agents do not read them.
 - coder and explore get memory only through the brief. They have no
   Hindsight tools.
-- Reflect and directives are deferred until workspace-repo's evals.
+- Reflect and directives are deferred until the workspace room's evals.
 - Server-only, no agent read path. Reading pages at the start of work adds
   recurring context cost in long-lived director/orchestrator sessions, and
   Stefan doubts working agents should spend effort on memory. The pages are
@@ -163,6 +163,6 @@ Hindsight 1.1.0), not verified by us.
 - An agent read path is reconsidered only if the pages prove useful in
   review.
 - Reflect triggers.
-- The workspace-repo eval result, which gates creation.
+- The workspace room's eval result, which gates creation.
 - Measure the v5.34 outcome retains with harness-cost (Stefan chose
   keep-and-measure).
