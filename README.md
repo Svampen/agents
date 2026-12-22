@@ -23,7 +23,7 @@ on cheaper models for the heavy lifting is where the saving is.
 | analyst | judgment calls and diagnosis |
 | researcher | outside research |
 | operator | running things |
-| director, liaison | optional tiers above the orchestrator for multi-room work in Skein |
+| director, liaison | optional tiers above the orchestrator for multi-room work in [Skein](#relationship-to-skein) |
 
 ```mermaid
 flowchart TD
@@ -40,6 +40,24 @@ flowchart TD
 
 Figure: the delegation shape. Non-normative; renders the role list in
 `agents/src/roles`, which is authoritative.
+
+## Relationship to Skein
+
+[Skein](https://github.com/timeloop-vault/skein) is a separate project by the
+same author: a desktop IDE that puts coding agents and the code side by side.
+Work happens in rooms. Each room pins a folder and a task, and can run several
+agent sessions (Claude Code, OpenCode and others) on the same worktree. Skein is
+a prototype, not a production app, and its builds are unsigned.
+
+- **director and liaison need Skein.** They are written around its tools: the
+  director opens and tracks rooms, the liaison passes messages between you and
+  the directors.
+- **The orchestrator and the subagents can be used without it.** In a Skein room
+  some of them also get its review tools, and the orchestrator its messaging and
+  room tools.
+- **`tools/harness-cost` needs Skein's source to build, not the app.** It uses the
+  `skein-harness` crate from the Skein repo to read session stores; cargo
+  fetches it.
 
 ## Layout
 
@@ -150,20 +168,17 @@ Both are optional. The role prompts only say how they degrade in some cases.
   `liaison.md`), and `docs/opencode-agents.md` says the permission keys are
   inert and the prompts' Hindsight steps simply have no tool. Other roles never
   get Hindsight tools.
-- **Skein** (rooms, review pane, director and liaison). The director and
-  liaison roles are written around Skein's tools and need it. The orchestrator
-  says that with no director (a room the user started) the director reporting
-  rules do not apply (the "Working for a director" section of
-  `orchestrator.md`). The prompts do not state what the
+- **[Skein](https://github.com/timeloop-vault/skein)** (rooms, review pane,
+  director and liaison). See [Relationship to Skein](#relationship-to-skein) for
+  what needs it. The orchestrator says that with no director (a room the user
+  started) the director reporting rules do not apply (the "Working for a
+  director" section of `orchestrator.md`). The prompts do not state what the
   orchestrator does when the Skein tools themselves are absent, beyond that.
 - **Other MCP servers.** The coder and orchestrator frontmatter grants some
   third-party MCP servers (pixellab, retrodiffusion, godot, miro, elevenlabs)
   that are the author's own tools. They are optional: an unconfigured MCP
   server simply has no tools (`docs/claude-agents.md` records that, as tested
   with two of them, such entries are silently ignored).
-- `tools/harness-cost` depends on the public `skein-harness` crate from
-  [timeloop-vault/skein](https://github.com/timeloop-vault/skein) to read
-  session stores. That is needed to build it, not to run Skein.
 
 ## License
 

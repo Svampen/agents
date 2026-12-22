@@ -2,8 +2,15 @@
 
 An OpenCode agent roster installed as global agent files: three primary agents
 (orchestrator, director, liaison) that delegate to explore, researcher, analyst, coder,
-operator, scribe and reviewer subagents, all on GitHub Copilot models. It needs
-`opencode` on your PATH and nothing else.
+operator, scribe and reviewer subagents, all on GitHub Copilot models. Installing it
+and running the orchestrator and subagents needs `opencode` on your PATH and
+nothing else.
+
+[Skein](https://github.com/timeloop-vault/skein) is optional. It is a desktop IDE
+(a prototype) that runs coding agents in rooms, each pinned to a folder and a
+task. Only the director and liaison need it, because they work through its
+tools; the orchestrator and the subagents work without it. The Skein notes below
+apply only if you use it.
 
 ## What it installs
 
