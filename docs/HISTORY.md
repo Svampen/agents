@@ -13,6 +13,14 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## 2026-12-22 — harness-cost: Opus 5.6 and Sonnet 5.6 pricing
+
+- Claude Code's `opus` and `sonnet` aliases resolve to 5.6 on the Anthropic API from v2.1.354 (https://code.claude.com/docs/en/model-config, checked 2026-12-22). `pricing.toml` had no 5.6 rows, so those calls would have been priced at $0.
+- Added both rows from https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-12-22); rates are the same as 5.5. The table's `opus` and `sonnet` aliases now point at 5.6.
+- No roster change: the Claude agents use aliases. The OpenCode profiles still pin older versions until 5.6 ids are confirmed on Copilot and OpenRouter.
+
+---
+
 ## Roster v5.58 — 2026-12-21 — self-hosted profiles move to a gitignored local folder
 
 **What changed:** machine-local OpenCode profile bases now live in the

@@ -194,35 +194,33 @@ mod tests {
         assert!(p.rate("github-copilot/claude-opus-5").is_some());
         assert!(p.rate("claude-sonnet-4-5-20250929").is_some());
         assert!(p.rate("qwen3.8-27b").is_none());
-        assert_eq!(p.resolve("opus").as_deref(), Some("claude-opus-5-5"));
+        assert_eq!(p.resolve("opus").as_deref(), Some("claude-opus-5-6"));
         assert_eq!(p.resolve("nope"), None);
     }
 
     #[test]
-    fn five_five_models_and_aliases_are_priced() {
+    fn opus_and_sonnet_5_5_and_5_6_are_priced() {
         let p = Pricing::load(None).unwrap();
-        assert_eq!(p.resolve("opus").as_deref(), Some("claude-opus-5-5"));
-        assert_eq!(p.resolve("sonnet").as_deref(), Some("claude-sonnet-5-5"));
-        assert_eq!(
-            p.resolve("claude-opus-5-5").as_deref(),
-            Some("claude-opus-5-5")
-        );
-        assert_eq!(
-            p.resolve("claude-sonnet-5-5").as_deref(),
-            Some("claude-sonnet-5-5")
-        );
+        assert_eq!(p.resolve("opus").as_deref(), Some("claude-opus-5-6"));
+        assert_eq!(p.resolve("sonnet").as_deref(), Some("claude-sonnet-5-6"));
         let cache_read = Usage {
             cache_read: 1_000_000,
             ..Default::default()
         };
-        assert!((p.usd_claude("claude-opus-5-5", &cache_read).unwrap() - 0.20).abs() < 1e-9);
-        assert!((p.usd_claude("claude-sonnet-5-5", &cache_read).unwrap() - 0.10).abs() < 1e-9);
         let output = Usage {
             output: 1_000_000,
             ..Default::default()
         };
-        assert!((p.usd_claude("claude-opus-5-5", &output).unwrap() - 20.0).abs() < 1e-9);
-        assert!((p.usd_claude("claude-sonnet-5-5", &output).unwrap() - 10.0).abs() < 1e-9);
+        for (model, read_usd, output_usd) in [
+            ("claude-opus-5-6", 0.20, 20.0),
+            ("claude-opus-5-5", 0.20, 20.0),
+            ("claude-sonnet-5-6", 0.10, 10.0),
+            ("claude-sonnet-5-5", 0.10, 10.0),
+        ] {
+            assert_eq!(p.resolve(model).as_deref(), Some(model));
+            assert!((p.usd_claude(model, &cache_read).unwrap() - read_usd).abs() < 1e-9);
+            assert!((p.usd_claude(model, &output).unwrap() - output_usd).abs() < 1e-9);
+        }
     }
 
     #[test]
