@@ -8,13 +8,23 @@
 //!
 //! Known gaps (documented rather than fixed, per the brief):
 //! - Backtick command substitution (`` `cmd` ``) is not recursed into
-//!   at all; backtick is instead treated purely as PowerShell's escape
-//!   character, since the two uses can't be told apart from text alone
-//!   and PowerShell is the more likely context for a bare backtick here.
-//! - A bare backslash outside quotes is left as a literal character
-//!   (so Windows paths like `.\target` survive intact) rather than
-//!   treated as a POSIX escape; `rm foo\ bar`-style escaped arguments
-//!   are not un-escaped.
+//!   as such: in Bash text an unquoted backtick is simply dropped (and
+//!   ends the word it is glued to), so what follows is read as part of
+//!   the surrounding command (`` `rm x` `` as a command is seen, the `rm`
+//!   in ``echo `rm x` `` is not), and one inside double quotes is left as
+//!   data. An unbalanced quote inside a backtick substitution can hide
+//!   what follows. In PowerShell it is the escape character.
+//! - `$(...)` inside the body of a heredoc with an unquoted delimiter is
+//!   not inspected, although the shell runs it.
+//! - The contents of `<(...)` and `>(...)` are not inspected.
+//! - Commands are checked both with comments skipped and with them read as
+//!   ordinary text, so text in a comment can still cause a denial.
+//! - Empty quoted words are dropped, which shifts what follows them
+//!   (`git -C "" commit`).
+//! - Quoting is read per dialect (`shell::Dialect`), but a backslash in
+//!   front of a path character is still kept in words that start with a
+//!   drive prefix or `$`, so the path checks see the components that
+//!   Bash would in fact run together.
 //! - `sed -i`/`perl -i` are denied for `readonly` unconditionally, even
 //!   if every file argument happens to be a temp path — the script
 //!   argument itself isn't distinguished from a path argument.

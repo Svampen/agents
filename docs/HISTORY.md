@@ -13,6 +13,44 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.60 — 2026-12-23 — agent-guard reads quotes, redirects, heredocs and comments like the shell does
+
+**What changed:** the `agent-guard` parser now knows which shell it reads. In
+Bash a backslash escapes (`A=\' rm -rf .git`, `r\m`, line continuations,
+`A=x\ y rm ...`) and `$'...'` is decoded; in PowerShell a backslash is always
+literal (`"C:\dir\"` no longer swallows what follows) and backtick is the
+escape. All scanners share one quote reader. Text passed to `bash -c`,
+`powershell -Command` or `cmd /c` is read with that shell's rules. Every
+redirect operator goes through one function: `>|`, `>&`, `&>`, `&>>`, `<>`,
+`<&`, `<<<`, fd and `{name}` prefixes, and targets glued together; closing or
+duplicating a descriptor (`2>&-`, `>& 2`) is never a file. The rest of a
+heredoc marker's line (`cat <<E > f`, `cat <<E | cmd`) is checked. An apostrophe
+in a comment no longer hides the following lines: each command is read both with
+and without its comments, and denied if either reading is, because review showed
+that a `#` misjudged as a comment (`[[ x =~ (#|x) ]] && ...`) hides code. More
+than 100 nested levels are denied; they used to overflow the stack, which let
+the command through. No other new guard rules. `agents/src/opencode/permissions.toml` was checked and needs no
+change: its globs can't express redirects or quoting, as its header says, and
+OpenCode splits commands itself, so OpenCode stays at v3.32. The live guard
+changes only after `install.*` is re-run.
+
+**Why:** review of v5.59 found commands the parser hid from the checks; the
+four scanners each tracked quotes on their own and disagreed.
+
+**Measured:** replay of 6,000 past Bash/PowerShell commands (sampled from about
+41,000 containing escapes, quotes after `$`, backticks, redirects or `#`) through
+the old and the finished guard, in all three modes: 5 commands changed. One false
+PowerShell denial is gone (`E:\;` was read as one word). 4 are new denials, in
+`readonly` and `git` only, each a file change the old parser had missed; 3 of
+them write to the scratchpad and are denied by existing rules (PowerShell
+variables are not resolved, `sed -i` is always denied).
+
+**Known follow-ups (not fixed):** contents of backtick and `<(...)`
+substitution, `$(...)` inside an unquoted heredoc body, dropped empty arguments
+(`git -C "" commit`), a shift with a spaced operand read as a heredoc
+(`$[1<<a ]`), and a script that has both an apostrophe in a comment and a `#`
+misjudged as one.
+
 ## Roster v5.59 — 2026-12-23 — agent-guard allows `command -v` lookups and bare `env`
 
 **What changed:** `agent-guard` treats `command -v X` / `command -V X` (also
