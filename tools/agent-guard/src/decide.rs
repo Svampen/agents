@@ -2709,4 +2709,67 @@ mod tests {
     fn readonly_allows_echo_of_double_quoted_word_ending_in_paren() {
         assert_eq!(ro(r#"echo "a)""#), None);
     }
+
+    // --- `command -v`/`-V` lookups are allowed; `command -p X` is
+    // checked as `X`; anything else about `command` fails closed. ---
+
+    fn all_modes(cmd: &str) -> [(&'static str, Option<String>); 3] {
+        [
+            ("readonly", ro(cmd)),
+            ("git", git_role(cmd)),
+            ("build", build(cmd, CWD)),
+        ]
+    }
+
+    #[test]
+    fn all_modes_allow_command_lookups() {
+        for cmd in [
+            "command -v node",
+            "command -V node",
+            "command -v node npm cargo",
+            "command -v rm",
+            "command -pv rm",
+            "command -p -v rm",
+            "command -v node >/dev/null 2>&1",
+            "command -v node && node --version",
+            "command -p git status",
+        ] {
+            for (mode, out) in all_modes(cmd) {
+                assert_eq!(out, None, "{mode}: {cmd}");
+            }
+        }
+    }
+
+    #[test]
+    fn all_modes_deny_command_wrapped_or_chained_destruction() {
+        for cmd in [
+            "command -p rm -rf .git",
+            "command rm -rf .git",
+            "command -v node; rm -rf .git",
+            "command -v node && rm -rf .git",
+            "command -v node || rm -rf .git",
+            "command -v $(rm -rf .git)",
+            r#"command -v "$(rm -rf .git)""#,
+            "command -x rm",
+            "command -vx rm",
+            "command -P rm",
+            "command -px rm",
+            "command",
+            "command -p",
+            "./command -v rm",
+            "echo p | xargs -I v command -v rm -rf .git",
+        ] {
+            for (mode, out) in all_modes(cmd) {
+                assert!(out.is_some(), "{mode}: {cmd}");
+            }
+        }
+    }
+
+    #[test]
+    fn command_lookup_redirects_are_still_checked() {
+        let cmd = "command -v node > .git/config";
+        assert!(ro(cmd).is_some());
+        assert!(build(cmd, CWD).is_some());
+        assert!(ro("command -v node > out.txt").is_some());
+    }
 }

@@ -295,6 +295,21 @@ fn env_uses_split_string(rest: &[String]) -> bool {
     })
 }
 
+/// Is `rest` (the words after a `command` builtin) a `command -v`/`-V`
+/// lookup? Every leading flag must be made of `p`, `v` and `V` only
+/// (case-sensitive), with a `v` or `V` in at least one. A lookup only
+/// prints how its arguments would resolve and runs none of them.
+fn command_is_lookup(rest: &[String]) -> bool {
+    let mut lookup = false;
+    for flag in rest.iter().map_while(|w| w.strip_prefix('-')) {
+        if flag.is_empty() || !flag.chars().all(|c| matches!(c, 'p' | 'v' | 'V')) {
+            return false;
+        }
+        lookup |= flag.contains(['v', 'V']);
+    }
+    lookup
+}
+
 /// The value of `env`'s `-S`/`--split-string` flag, in whichever of
 /// its glued (`-Scmd`, `--split-string=cmd`) or separate-word
 /// (`-S cmd`, `--split-string cmd`) forms it was given.
@@ -329,6 +344,18 @@ fn env_split_string_value(rest: &[String]) -> Option<String> {
 /// to check, and treating it as the command would be just as wrong, so
 /// neither is guessed at.
 fn skip_wrapper_args(base: &str, words: &[String], mut i: usize) -> Result<usize, ()> {
+    // `command` gets no `WrapperFlags` table: that matching ignores case
+    // and accepts glued text (`-P`, `-px`), which must fail closed here.
+    if base == "command" {
+        while i < words.len() && words[i] == "-p" {
+            i += 1;
+        }
+        return if words.get(i).is_some_and(|w| w.starts_with('-')) {
+            Err(())
+        } else {
+            Ok(i)
+        };
+    }
     let flags = wrapper_flags(base);
     while i < words.len() && words[i].starts_with('-') {
         let name = flag_name(&words[i]);
@@ -357,7 +384,9 @@ fn skip_wrapper_args(base: &str, words: &[String], mut i: usize) -> Result<usize
 /// doesn't recognise), `Err(())` — as opposed to simply no command
 /// being present at all (a bare assignment, or an empty command),
 /// which is `Ok`-less but not an error: callers tell the two apart
-/// with `command_index`/`wrapper_without_target`.
+/// with `command_index`/`wrapper_without_target`. `env -S` and a
+/// `command -v`/`-V` lookup are not skipped: there the wrapper is itself
+/// the command.
 fn locate_command(words: &[String]) -> Result<Option<usize>, ()> {
     let mut i = 0;
     let mut saw_wrapper = false;
@@ -377,6 +406,14 @@ fn locate_command(words: &[String]) -> Result<Option<usize>, ()> {
         if base == "env" && env_uses_split_string(&words[i + 1..]) {
             return Ok(Some(i));
         }
+        // Exact word, not `base`: `./command` is somebody's script. Not
+        // behind `xargs`, whose `-I v` could rewrite the `-v` itself.
+        if words[i] == "command"
+            && command_is_lookup(&words[i + 1..])
+            && !words[..i].iter().any(|w| basename_noext(w) == "xargs")
+        {
+            return Ok(Some(i));
+        }
         if is_wrapper_word(&base) {
             saw_wrapper = true;
             i = skip_wrapper_args(&base, words, i + 1)?;
@@ -393,7 +430,9 @@ impl SimpleCommand {
     /// Index into `words` of the actual command, after leading env
     /// assignments and wrapper programs (`sudo`, `env`, `time`, `nohup`,
     /// `xargs`, `exec`, `command`, `builtin`, `nice`, `timeout`,
-    /// `stdbuf`) and PowerShell's `&`/`.` call operators.
+    /// `stdbuf`) and PowerShell's `&`/`.` call operators. For a
+    /// `command -v`/`-V` lookup this is `command` itself, with the
+    /// looked-up names as its arguments.
     pub fn command_index(&self) -> Option<usize> {
         locate_command(&self.words).unwrap_or(None)
     }
@@ -1898,6 +1937,65 @@ mod tests {
         let p = parse("sudo -i");
         assert_eq!(p.simple_commands[0].command_word(), None);
         assert!(p.simple_commands[0].wrapper_without_target());
+    }
+
+    // --- `command -v`/`-V` lookups and `command -p` ---
+
+    #[test]
+    fn command_lookup_is_its_own_command_word() {
+        let p = parse("command -v rm npm");
+        assert_eq!(
+            p.simple_commands[0].command_word().as_deref(),
+            Some("command")
+        );
+        assert_eq!(p.simple_commands[0].args(), &["-v", "rm", "npm"]);
+        assert!(!p.simple_commands[0].wrapper_without_target());
+    }
+
+    #[test]
+    fn command_lookup_combined_flag_forms() {
+        for cmd in [
+            "command -V rm",
+            "command -pv rm",
+            "command -vp rm",
+            "command -p -v rm",
+        ] {
+            let p = parse(cmd);
+            assert_eq!(
+                p.simple_commands[0].command_word().as_deref(),
+                Some("command"),
+                "{cmd}"
+            );
+        }
+    }
+
+    #[test]
+    fn command_dash_p_finds_inner_command() {
+        let p = parse("command -p rm -rf /outside");
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("rm"));
+        assert_eq!(p.simple_commands[0].args(), &["-rf", "/outside"]);
+    }
+
+    #[test]
+    fn command_unrecognised_flag_fails_closed() {
+        for cmd in [
+            "command -x rm",
+            "command -vx rm",
+            "command -P rm",
+            "command -px rm",
+            "command -- rm",
+            "command - rm",
+            "command -v -- rm",
+            "command -p",
+            "command",
+            "./command -v rm",
+            "command.sh -v rm",
+            "xargs -I v command -v rm",
+        ] {
+            let p = parse(cmd);
+            assert_eq!(p.simple_commands[0].command_word(), None, "{cmd}");
+            assert!(p.simple_commands[0].wrapper_without_target(), "{cmd}");
+        }
     }
 
     // --- `env -S` recurses like `eval` ---

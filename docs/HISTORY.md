@@ -13,6 +13,27 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.59 — 2026-12-23 — agent-guard allows `command -v` lookups
+
+**What changed:** `agent-guard` treats `command -v X` / `command -V X` (also
+`-pv`, `-p -v`) as a command of its own that only looks names up, and sees
+through `command -p X` to check `X`. Any other flag on `command` still fails
+closed, as does a lookup behind `xargs` (its `-I` can rewrite the flag), and
+redirects, `$(...)` and neighbouring commands are checked as
+before. `agents/src/opencode/permissions.toml` was checked and needs no change
+(it is allow-by-default and has no rule matching `command ...`), so OpenCode
+stays at v3.32. The live guard changes only after `install.*` is re-run. Backtick
+and process substitution (`<(...)`) and PowerShell `(...)` in a lookup's
+arguments are not inspected, the same gaps as for any other command.
+
+**Why:** the guard read `command` as a wrapper and `-v` as an unknown flag, so
+a harmless lookup was denied in all modes; it hit subagents in other repos
+often, and each denial made them stop and ask the user.
+
+**Measurement plan:** none, a false-positive fix.
+
+---
+
 ## 2026-12-22 — harness-cost: Opus 5.6 and Sonnet 5.6 pricing
 
 - Claude Code's `opus` and `sonnet` aliases resolve to 5.6 on the Anthropic API from v2.1.354 (https://code.claude.com/docs/en/model-config, checked 2026-12-22). `pricing.toml` had no 5.6 rows, so those calls would have been priced at $0.
