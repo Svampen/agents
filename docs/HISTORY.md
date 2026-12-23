@@ -13,22 +13,30 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
-## Roster v5.59 — 2026-12-23 — agent-guard allows `command -v` lookups
+## Roster v5.59 — 2026-12-23 — agent-guard allows `command -v` lookups and bare `env`
 
 **What changed:** `agent-guard` treats `command -v X` / `command -V X` (also
 `-pv`, `-p -v`) as a command of its own that only looks names up, and sees
 through `command -p X` to check `X`. Any other flag on `command` still fails
 closed, as does a lookup behind `xargs` (its `-I` can rewrite the flag), and
-redirects, `$(...)` and neighbouring commands are checked as
-before. `agents/src/opencode/permissions.toml` was checked and needs no change
-(it is allow-by-default and has no rule matching `command ...`), so OpenCode
-stays at v3.32. The live guard changes only after `install.*` is re-run. Backtick
-and process substitution (`<(...)`) and PowerShell `(...)` in a lookup's
-arguments are not inspected, the same gaps as for any other command.
+redirects, `$(...)` and neighbouring commands are checked as before. `env` with
+only known flags and assignments lists the environment and is allowed, except
+behind another wrapper such as `xargs`. Only the bare word `env` qualifies, not
+a path to it; unknown flags and `env -S` are unchanged. Both exceptions also
+require the original text to match the parsed words literally (letters, digits
+and `_-=./:+`; for a lookup, up to its flags), because review found inputs where
+the tokenizer loses or hides a command the shell runs (`env A=\' rm -rf .git`,
+`env <<E rm -rf .git`). After `env`, only complete `>` redirects may follow.
+`agents/src/opencode/permissions.toml` was checked and needs no change (it is
+allow-by-default and has no rule matching `command ...` or `env ...`), so
+OpenCode stays at v3.32. The live guard changes only after `install.*` is
+re-run. Backtick and process substitution (`<(...)`) and PowerShell `(...)` in a
+lookup's arguments are not inspected, the same gaps as for any other command.
 
 **Why:** the guard read `command` as a wrapper and `-v` as an unknown flag, so
 a harmless lookup was denied in all modes; it hit subagents in other repos
-often, and each denial made them stop and ask the user.
+often, and each denial made them stop and ask the user. `env | cut -d= -f1` was
+the same false positive, denied as a wrapper without a target.
 
 **Measurement plan:** none, a false-positive fix.
 

@@ -295,19 +295,106 @@ fn env_uses_split_string(rest: &[String]) -> bool {
     })
 }
 
-/// Is `rest` (the words after a `command` builtin) a `command -v`/`-V`
-/// lookup? Every leading flag must be made of `p`, `v` and `V` only
-/// (case-sensitive), with a `v` or `V` in at least one. A lookup only
-/// prints how its arguments would resolve and runs none of them.
-fn command_is_lookup(rest: &[String]) -> bool {
-    let mut lookup = false;
-    for flag in rest.iter().map_while(|w| w.strip_prefix('-')) {
-        if flag.is_empty() || !flag.chars().all(|c| matches!(c, 'p' | 'v' | 'V')) {
+/// Characters that mean only themselves in every shell this hook sees.
+fn is_inert(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "_-=./:+".contains(c)
+}
+
+/// If `raw` (a simple command's original text) literally starts with
+/// `words`, separated by blanks and made of inert characters only,
+/// return what follows them.
+///
+/// `words` alone can't prove that a command runs nothing: the tokenizer
+/// drops redirects, empty words and the rest of a heredoc's line, and
+/// misreads some escapes, so a word a real shell would run may be
+/// missing (`env <<E rm -rf .git`) or hidden inside another one
+/// (`env A=\' rm -rf .git`). Matching the text itself rules all of that
+/// out for the matched part.
+fn strip_literal_words<'a>(raw: &'a str, words: &[String]) -> Option<&'a str> {
+    const BLANK: [char; 2] = [' ', '\t'];
+    // `strip_grouping_tokens` has already removed these from `words`.
+    let mut rest = raw.trim_start_matches(['(', '{', ' ', '\t']);
+    for word in words {
+        let placeholder = word.contains("__SUBSH__") || word.contains("__HERESTR__");
+        if placeholder || !word.chars().all(is_inert) {
+            return None;
+        }
+        rest = rest.strip_prefix(word.as_str())?;
+        if !rest.is_empty() && !rest.starts_with(BLANK) {
+            return None;
+        }
+        rest = rest.trim_start_matches(BLANK);
+    }
+    Some(rest)
+}
+
+/// Is `s` nothing but complete, plain output redirects (`>f`, `2>> f`,
+/// `&>f`, `2>&1`)? One without a target (`env >`) is not: the parser
+/// cuts `env >| x rm` at the `|`, so what follows would be lost.
+fn only_plain_redirects(s: &str) -> bool {
+    const BLANK: [char; 2] = [' ', '\t'];
+    let mut rest = s.trim_start_matches(BLANK);
+    while !rest.is_empty() {
+        let op = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+        let op = op.strip_prefix('&').unwrap_or(op);
+        let Some(after) = op.strip_prefix(">>").or_else(|| op.strip_prefix('>')) else {
+            return false;
+        };
+        let after = after.trim_start_matches(BLANK);
+        let (target, tail) = after.split_at(after.find(BLANK).unwrap_or(after.len()));
+        let name = target.strip_prefix('&').unwrap_or(target);
+        let placeholder = name.contains("__SUBSH__") || name.contains("__HERESTR__");
+        if name.is_empty() || placeholder || !name.chars().all(is_inert) {
             return false;
         }
-        lookup |= flag.contains(['v', 'V']);
+        rest = tail.trim_start_matches(BLANK);
     }
-    lookup
+    true
+}
+
+/// Does the `env` at `words[i]` have only flags followed by assignments
+/// after it, so that it runs nothing and just lists the environment?
+/// Apart from the words, `raw` may hold only plain `>` redirects.
+///
+/// Deliberately not `skip_wrapper_args`/`ENV_FLAGS`: that matching
+/// ignores case and accepts glued text, so `env -iSreboot` (a cluster
+/// hiding `-S`) would look like a listing.
+fn env_only_lists(words: &[String], i: usize, raw: &str) -> bool {
+    if !strip_literal_words(raw, words).is_some_and(only_plain_redirects) {
+        return false;
+    }
+    let mut rest = words[i + 1..].iter().peekable();
+    while let Some(flag) = rest.next_if(|w| w.starts_with('-')) {
+        match flag.as_str() {
+            "-i" | "--ignore-environment" => {}
+            "-u" | "--unset" | "-C" | "--chdir" => {
+                if rest.next().is_none() {
+                    return false;
+                }
+            }
+            f if f.len() > 2 && (f.starts_with("-u") || f.starts_with("-C")) => {}
+            f if f.starts_with("--unset=") || f.starts_with("--chdir=") => {}
+            _ => return false,
+        }
+    }
+    rest.all(|w| is_env_assignment(w))
+}
+
+/// Is the `command` at `words[i]` a `command -v`/`-V` lookup? Every
+/// leading flag must be made of `p`, `v` and `V` only (case-sensitive),
+/// with a `v` or `V` in at least one. A lookup only prints how its
+/// arguments would resolve and runs none of them, so those may be
+/// anything; everything up to the flags must be literal in `raw`, or
+/// the flag could belong to a command the tokenizer lost.
+fn command_is_lookup(words: &[String], i: usize, raw: &str) -> bool {
+    let flags: Vec<&str> = words[i + 1..]
+        .iter()
+        .map_while(|w| w.strip_prefix('-'))
+        .collect();
+    let known = |f: &&str| !f.is_empty() && f.chars().all(|c| matches!(c, 'p' | 'v' | 'V'));
+    flags.iter().all(known)
+        && flags.iter().any(|f| f.contains(['v', 'V']))
+        && strip_literal_words(raw, &words[..=i + flags.len()]).is_some()
 }
 
 /// The value of `env`'s `-S`/`--split-string` flag, in whichever of
@@ -384,10 +471,10 @@ fn skip_wrapper_args(base: &str, words: &[String], mut i: usize) -> Result<usize
 /// doesn't recognise), `Err(())` — as opposed to simply no command
 /// being present at all (a bare assignment, or an empty command),
 /// which is `Ok`-less but not an error: callers tell the two apart
-/// with `command_index`/`wrapper_without_target`. `env -S` and a
-/// `command -v`/`-V` lookup are not skipped: there the wrapper is itself
-/// the command.
-fn locate_command(words: &[String]) -> Result<Option<usize>, ()> {
+/// with `command_index`/`wrapper_without_target`. `env -S`, an `env`
+/// that only lists the environment and a `command -v`/`-V` lookup are
+/// not skipped: there the wrapper is itself the command.
+fn locate_command(words: &[String], raw: &str) -> Result<Option<usize>, ()> {
     let mut i = 0;
     let mut saw_wrapper = false;
     while i < words.len() && is_env_assignment(&words[i]) {
@@ -406,10 +493,15 @@ fn locate_command(words: &[String]) -> Result<Option<usize>, ()> {
         if base == "env" && env_uses_split_string(&words[i + 1..]) {
             return Ok(Some(i));
         }
+        // Not behind another wrapper or call operator: `xargs env` gets
+        // its command from stdin, and `. env` sources a file.
+        if words[i] == "env" && !saw_wrapper && env_only_lists(words, i, raw) {
+            return Ok(Some(i));
+        }
         // Exact word, not `base`: `./command` is somebody's script. Not
         // behind `xargs`, whose `-I v` could rewrite the `-v` itself.
         if words[i] == "command"
-            && command_is_lookup(&words[i + 1..])
+            && command_is_lookup(words, i, raw)
             && !words[..i].iter().any(|w| basename_noext(w) == "xargs")
         {
             return Ok(Some(i));
@@ -432,19 +524,20 @@ impl SimpleCommand {
     /// `xargs`, `exec`, `command`, `builtin`, `nice`, `timeout`,
     /// `stdbuf`) and PowerShell's `&`/`.` call operators. For a
     /// `command -v`/`-V` lookup this is `command` itself, with the
-    /// looked-up names as its arguments.
+    /// looked-up names as its arguments; likewise `env` itself when it
+    /// only lists the environment.
     pub fn command_index(&self) -> Option<usize> {
-        locate_command(&self.words).unwrap_or(None)
+        locate_command(&self.words, &self.raw).unwrap_or(None)
     }
 
     /// True when this command consists *only* of wrapper words/call
     /// operators (and possibly env assignments) with nothing left over
-    /// for them to wrap — e.g. a bare `sudo` or `env` with no command
-    /// after it. Callers should deny rather than silently allow this:
+    /// for them to wrap — e.g. a bare `sudo` or `xargs env` with no
+    /// command after it. Callers should deny rather than silently allow this:
     /// an empty `command_word()` here isn't "no command", it's a
     /// wrapper whose target this parser couldn't identify.
     pub fn wrapper_without_target(&self) -> bool {
-        locate_command(&self.words).is_err()
+        locate_command(&self.words, &self.raw).is_err()
     }
 
     pub fn command_word(&self) -> Option<String> {
@@ -1853,10 +1946,10 @@ mod tests {
     }
 
     #[test]
-    fn env_with_no_target_is_reported() {
+    fn env_with_no_target_is_its_own_command_word() {
         let p = parse("env -i FOO=bar");
-        assert_eq!(p.simple_commands[0].command_word(), None);
-        assert!(p.simple_commands[0].wrapper_without_target());
+        assert_eq!(p.simple_commands[0].command_word().as_deref(), Some("env"));
+        assert!(!p.simple_commands[0].wrapper_without_target());
     }
 
     #[test]
@@ -1991,6 +2084,23 @@ mod tests {
             "./command -v rm",
             "command.sh -v rm",
             "xargs -I v command -v rm",
+        ] {
+            let p = parse(cmd);
+            assert_eq!(p.simple_commands[0].command_word(), None, "{cmd}");
+            assert!(p.simple_commands[0].wrapper_without_target(), "{cmd}");
+        }
+    }
+
+    #[test]
+    fn env_unsafe_forms_are_not_listings() {
+        for cmd in [
+            "env -u",
+            "env -U X",
+            r#"env "-iSrm x""#,
+            "env -u $X",
+            "xargs env",
+            ". env",
+            "./env",
         ] {
             let p = parse(cmd);
             assert_eq!(p.simple_commands[0].command_word(), None, "{cmd}");
