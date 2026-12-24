@@ -1,6 +1,6 @@
 ---
 name: tally
-description: Use after the commit and before asking for sign-off - compares what was asked for (the issue, the director's prompt, the user's own messages and answers) with the diff, and lists the differences in brief, basic English. Read-only; gives no verdict, score or advice and never blocks sign-off. Collects the asks itself with the room-asks tool, so pass only pointers: worktree path, base, HEAD and the issue reference if there is one. Show its reply to the user unedited. For bugs and code quality use reviewer.
+description: "Use after the commit and before asking for sign-off - compares what was asked for (the issue, the director's prompt, the user's own messages and answers) with the diff, and lists the differences in brief, basic English. Read-only; gives no verdict, score or advice and never blocks sign-off. Collects the asks itself with the room-asks tool, so pass only pointers: worktree path, base, HEAD and the issue reference if there is one. Show its reply to the user unedited. For bugs and code quality use reviewer."
 tools: Bash, PowerShell
 model: opus
 color: cyan

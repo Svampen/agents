@@ -1,6 +1,6 @@
 // Roster mod: Hindsight (personal and team) recall default and spawn checks for coder/scribe.
 
-export const ROSTER_VERSION = '5.61';
+export const ROSTER_VERSION = '5.62';
 
 const RECALL_MAX_TOKENS = 1500;
 const RECALL_TOOLS = ['mcp__hindsight__recall', 'mcp__hindsight-team__recall'];

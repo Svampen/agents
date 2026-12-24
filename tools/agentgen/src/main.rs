@@ -86,7 +86,14 @@ fn render(t: &Template) -> String {
     for (k, v) in &t.frontmatter {
         out.push_str(k);
         out.push_str(": ");
-        out.push_str(v);
+        // Free text such as "a: b" is invalid as a plain YAML scalar, and
+        // Claude Code silently skips the file; a JSON string is valid YAML.
+        // Other keys stay raw: `hooks` and `skills` must remain structures.
+        if k == "description" {
+            out.push_str(&serde_json::Value::String(v.clone()).to_string());
+        } else {
+            out.push_str(v);
+        }
         out.push('\n');
     }
     out.push_str("---\n");
@@ -868,6 +875,113 @@ fn main() -> Result<()> {
 mod tests {
     use super::*;
     use std::io::Read as _;
+
+    /// Parses the YAML frontmatter of a generated agent file.
+    fn frontmatter(file: &str, text: &str) -> serde_json::Value {
+        let (yaml, _) = text
+            .strip_prefix("---\n")
+            .and_then(|r| r.split_once("\n---\n"))
+            .unwrap_or_else(|| panic!("{file}: no frontmatter"));
+        serde_saphyr::from_str(yaml).unwrap_or_else(|e| panic!("{file}: invalid YAML: {e}"))
+    }
+
+    #[test]
+    fn claude_frontmatter_is_valid_yaml() {
+        let agents = repo_root().unwrap().join("agents");
+        let src = agents.join("src");
+        let roles = load_roles(&src).unwrap();
+        let variants = load_variants(&src, &roles).unwrap();
+        let check = |file: &str, stem: &str, text: &str| {
+            // The source frontmatter, with the variant applied if it is one.
+            let variant = variants.iter().find(|v| v.name == stem);
+            let from = variant.map_or(stem, |v| v.from.as_str());
+            let role = roles
+                .get(from)
+                .unwrap_or_else(|| panic!("{file}: no source"));
+            let mut source = Template {
+                frontmatter: role.claude_frontmatter(),
+                body: String::new(),
+            };
+            if let Some(v) = variant {
+                source = apply(&source, v);
+            }
+            let expected: BTreeMap<String, String> = source.frontmatter.into_iter().collect();
+
+            let fm = frontmatter(file, text);
+            let fm = fm
+                .as_object()
+                .unwrap_or_else(|| panic!("{file}: frontmatter is not a mapping"));
+            assert_eq!(
+                fm.keys().collect::<std::collections::BTreeSet<_>>(),
+                expected.keys().collect(),
+                "{file}: keys"
+            );
+            for (key, want) in &expected {
+                let got = &fm[key];
+                if key == "hooks" {
+                    let want: serde_json::Value = serde_json::from_str(want).unwrap();
+                    assert_eq!(got, &want, "{file}: {key}");
+                } else if let Some(list) = want.strip_prefix('[').and_then(|w| w.strip_suffix(']'))
+                {
+                    let want: Vec<&str> = list.split(',').map(str::trim).collect();
+                    assert_eq!(got, &serde_json::json!(want), "{file}: {key}");
+                } else {
+                    // YAML types numbers and booleans; compare their text.
+                    let got = match got {
+                        serde_json::Value::Number(n) => n.to_string(),
+                        serde_json::Value::Bool(b) => b.to_string(),
+                        other => other
+                            .as_str()
+                            .unwrap_or_else(|| panic!("{file}: {key} is {other}"))
+                            .to_owned(),
+                    };
+                    assert_eq!(&got, want, "{file}: {key}");
+                }
+            }
+        };
+
+        let generated = generate(&src).unwrap();
+        for (stem, text) in &generated {
+            check(&format!("generated {stem}.md"), stem, text);
+        }
+
+        let mut on_disk = Vec::new();
+        for entry in fs::read_dir(agents.join("claude")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|e| e != "md") {
+                continue;
+            }
+            let stem = path.file_stem().unwrap().to_str().unwrap().to_owned();
+            let text = fs::read_to_string(&path).unwrap();
+            check(&format!("agents/claude/{stem}.md"), &stem, &text);
+            on_disk.push(stem);
+        }
+        on_disk.sort();
+        assert_eq!(on_disk, generated.keys().cloned().collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn variant_description_override_round_trips() {
+        let description = r#"a: "quoted" back\slash # not a comment"#;
+        let base = Template {
+            frontmatter: vec![
+                ("name".to_owned(), "a".to_owned()),
+                ("description".to_owned(), "plain".to_owned()),
+            ],
+            body: "body\n".to_owned(),
+        };
+        let variant = Variant {
+            name: "a-opus".to_owned(),
+            from: "a".to_owned(),
+            harnesses: default_harnesses(),
+            set: BTreeMap::from([("description".to_owned(), description.to_owned())]),
+            unset: Vec::new(),
+        };
+        let text = render(&apply(&base, &variant));
+        let fm = frontmatter("a-opus.md", &text);
+        assert_eq!(fm["name"], "a-opus");
+        assert_eq!(fm["description"], description);
+    }
 
     #[test]
     fn bundle_zip_has_expected_entries_and_modes() {

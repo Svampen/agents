@@ -1,6 +1,6 @@
 ---
 name: researcher
-description: Use proactively for questions answered outside the repository - which model, library, release or checkpoint fits a need, what upstream docs, changelogs, issues or PRs say, whether a feature or bug exists in a given version, comparing options found on the web, Hugging Face or GitHub. Read-only; searches, fetches and queries public APIs, then returns a sourced answer that separates verified facts from claims. Give it ONE question and what the answer is for. Use explore for facts inside the codebase and analyst for judgment about the code.
+description: "Use proactively for questions answered outside the repository - which model, library, release or checkpoint fits a need, what upstream docs, changelogs, issues or PRs say, whether a feature or bug exists in a given version, comparing options found on the web, Hugging Face or GitHub. Read-only; searches, fetches and queries public APIs, then returns a sourced answer that separates verified facts from claims. Give it ONE question and what the answer is for. Use explore for facts inside the codebase and analyst for judgment about the code."
 tools: Read, Glob, Grep, WebSearch, WebFetch, Bash, PowerShell
 model: sonnet
 color: pink

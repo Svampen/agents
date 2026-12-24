@@ -13,6 +13,29 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.62 — 2026-12-24 — tally loads: descriptions are quoted
+
+**What changed:** agentgen writes `description` in the Claude agent files as
+a double-quoted string, also when a variant overrides it. A new test parses
+the frontmatter of every generated Claude file as YAML and compares every key
+with the source. No prompt changed, and the OpenCode output, which
+was already quoted, is the same. Installed files change only after `install.*`
+is re-run or the linked checkout is updated.
+
+**Why:** v5.61's `tally` never loaded as a subagent in Claude Code: the
+orchestrator got "Agent type 'tally' not found". Its description contained
+"pointers: worktree path", and a colon plus space is invalid in an unquoted
+YAML value. Claude Code skipped the file and said so only in the debug log. The
+three director files had the same flaw but loaded, because Claude Code
+2.1.357 tolerates it in a file without a `hooks` line; tally has one.
+
+**Measured:** with all generated files in an isolated config (Claude Code
+2.1.357, Windows), the `init` event listed 17 of the 18 agents before, `tally`
+missing, and all 18 after. The new test fails on the v5.61 `tally.md`. One real
+launch from `orchestrator-opus` with the new files: tally started, its guard
+hook ran before each of its five commands, and it returned its reply. The
+session cost $0.28. Not tried on Linux.
+
 ## Roster v5.61 / OpenCode v3.33 — 2026-12-24 — tally: asked versus done before sign-off
 
 **What changed:** a new role, `tally` (opus on Claude Code, the

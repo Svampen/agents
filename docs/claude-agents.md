@@ -68,6 +68,28 @@ What the docs say about main-session mode:
 | `background`, `isolation: worktree`, `experimental` | see docs | not used here yet |
 | `hooks` | `PreToolUse` etc. | used for agent-guard, see below |
 
+### Invalid frontmatter
+
+Per https://code.claude.com/docs/en/sub-agents (read 2026-12-24), Claude
+Code skips a file whose YAML does not parse and writes the error to the
+debug log (`--debug`); nothing is shown in the session. The page says
+nothing about quoting `description`.
+
+Tested on 2.1.357 (2026-12-24), it is more lenient than that. With an
+unquoted `description` containing a colon plus space, an agent without
+`hooks` still loads, but one with `hooks` is dropped: the debug log says
+`Invalid hooks in agent '<name>'`, expected a record, received a string.
+The same director file loads without a `hooks` line and is dropped with
+one. `claude plugin validate <dir>/agents`, which the page recommends for
+finding such files, passed the broken file, also with `--strict`. The
+guard here is the agentgen test that parses every generated file as YAML.
+
+To see which agents load, without logging in or spending tokens: copy the
+files to `<dir>/agents` for an empty `<dir>`, run
+`CLAUDE_CONFIG_DIR=<dir> claude -p hi --agent orchestrator-opus
+--output-format stream-json --verbose` and read `agents` in the `init`
+event.
+
 Built-in tool names, per https://code.claude.com/docs/en/tools-reference
 (verified 2026-09-15): `AskUserQuestion`, `SendMessage`, `TaskCreate`,
 `TaskUpdate`, `TaskList`, `TaskGet`, `TaskStop`, `Monitor`,
@@ -143,7 +165,11 @@ The frontmatter fields: `name`, `description`, `color`, `mode`,
 `[opencode]` extras.
 
 The emitted Claude frontmatter has the keys `name`, `description`,
-`tools`, `model`, `color`, `hooks`, in that order. The `tools` line is
+`tools`, `model`, `color`, `hooks`, in that order. `description` is
+always written as a double-quoted string, because it is free text and a
+colon plus space is invalid in an unquoted YAML value (see "Invalid
+frontmatter" below); the other values are written as they are. The
+`tools` line is
 built in this order: the role's tool ids mapped to Claude names, with
 the id `shell` standing for `Bash, PowerShell` at that position; then
 `mcp__plugin_skein_api__<verb>` for each `skein` entry; then

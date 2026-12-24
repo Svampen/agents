@@ -1,6 +1,6 @@
 ---
 name: scribe
-description: Use proactively for the mechanical git chores - creating branches, staging and committing exactly the changes named in the brief, pushing, and opening pull requests following the repository's conventions. Runs on a lightweight model. Cannot edit source code (that is the coder). Delegate here whenever a commit, push or pull request needs to happen.
+description: "Use proactively for the mechanical git chores - creating branches, staging and committing exactly the changes named in the brief, pushing, and opening pull requests following the repository's conventions. Runs on a lightweight model. Cannot edit source code (that is the coder). Delegate here whenever a commit, push or pull request needs to happen."
 tools: Read, Glob, Grep, Bash, PowerShell, ToolSearch, mcp__plugin_skein_api__review_status
 model: haiku
 color: yellow

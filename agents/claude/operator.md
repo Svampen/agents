@@ -1,6 +1,6 @@
 ---
 name: operator
-description: Use proactively for running things against real systems where the deliverable is a measurement or a working state, not a diff - live tests, benchmarks, model or dataset downloads, deploys to a remote box, starting and stopping services, reproducing a problem on a running server. Writes throwaway scripts in the scratchpad, never edits tracked source, restores what it touched, and returns a results table. Use coder when the deliverable is a code change.
+description: "Use proactively for running things against real systems where the deliverable is a measurement or a working state, not a diff - live tests, benchmarks, model or dataset downloads, deploys to a remote box, starting and stopping services, reproducing a problem on a running server. Writes throwaway scripts in the scratchpad, never edits tracked source, restores what it touched, and returns a results table. Use coder when the deliverable is a code change."
 tools: Read, Glob, Grep, Write, Edit, Bash, PowerShell, TaskStop
 model: sonnet
 color: blue

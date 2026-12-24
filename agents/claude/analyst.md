@@ -1,6 +1,6 @@
 ---
 name: analyst
-description: Use proactively for judgment questions about existing code - security and risk analysis, design-conformance checks, "is this safe / correct / as designed" - where the answer needs reasoning, not just finding. Read-only, never edits. Give it ONE narrow question with the criteria for a finding; it returns evidence-backed findings with calibrated severity, and says plainly when something is by design. Stronger model than explore; use explore for plain fact-finding, researcher for facts outside the repository, and reviewer for a diff.
+description: "Use proactively for judgment questions about existing code - security and risk analysis, design-conformance checks, \"is this safe / correct / as designed\" - where the answer needs reasoning, not just finding. Read-only, never edits. Give it ONE narrow question with the criteria for a finding; it returns evidence-backed findings with calibrated severity, and says plainly when something is by design. Stronger model than explore; use explore for plain fact-finding, researcher for facts outside the repository, and reviewer for a diff."
 tools: Read, Glob, Grep, Bash, PowerShell, WebFetch
 model: sonnet
 color: red
