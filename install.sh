@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Link ~/.claude/agents to this repo's agents/claude, then build
-# agent-guard into agents/claude/bin, where the agents' PreToolUse hooks
-# call it as ~/.claude/agents/bin/agent-guard. Re-running is safe.
+# agent-guard and room-asks into agents/claude/bin: the agents' PreToolUse
+# hooks call ~/.claude/agents/bin/agent-guard, and the tally agent runs
+# ~/.claude/agents/bin/room-asks. Re-running is safe.
 # An existing real directory is moved aside to agents.bak-<timestamp>.
 # Also links ~/.config/opencode/agents -> agents/opencode/agents, same way, and
 # removes a question-guard.js plugin link left by an earlier version (v5.30).
@@ -51,8 +52,18 @@ if command -v cargo >/dev/null 2>&1; then
     mkdir -p "$target/bin"
     cp "$repo/target/release/agent-guard" "$target/bin/agent-guard"
     echo "installed: $target/bin/agent-guard"
+
+    # room-asks: built after the guard, so a failure here never leaves the guard missing.
+    # It only warns: the plugin install below must still run.
+    if cargo build --release -p room-asks --manifest-path "$repo/Cargo.toml" &&
+        cp "$repo/target/release/room-asks" "$target/bin/room-asks"; then
+        echo "installed: $target/bin/room-asks"
+    else
+        echo "WARNING: room-asks NOT installed, so the tally agent cannot collect the asks" >&2
+    fi
 else
     echo "WARNING: cargo not found: agent-guard NOT installed, so the agents' command guard is inactive" >&2
+    echo "WARNING: cargo not found: room-asks NOT installed, so the tally agent cannot collect the asks" >&2
 fi
 
 # roster mod (Claude Code plugin): local marketplace in plugins/. Both

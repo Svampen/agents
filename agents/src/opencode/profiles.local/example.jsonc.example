@@ -38,6 +38,7 @@
     "coder": { "model": "selfhosted/my-model" },
     "scribe": { "model": "selfhosted/my-model" },
     "reviewer": { "model": "selfhosted/my-model" },
+    "tally": { "model": "selfhosted/my-model" },
     "analyst": { "model": "selfhosted/my-model" },
     "researcher": { "model": "selfhosted/my-model" },
     "operator": { "model": "selfhosted/my-model" },

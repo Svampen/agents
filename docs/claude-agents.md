@@ -132,13 +132,13 @@ style is a project's `docs/design/architecture.md` (Mermaid) and
 
 ## How the Claude files are generated
 
-Source: `agents/src/roles/<role>.md`, one per role (9), shared with
+Source: `agents/src/roles/<role>.md`, one per role (11), shared with
 OpenCode, and `agents/src/variants.toml` for model/effort variants. A
 role is TOML frontmatter (`+++`) plus a body written with tags
 (`{{tool:read}}`, `{{skein:x}}`, `{{harness}}`, `{{agent}}` (the output agent's own name), `{{#claude}}...{{/claude}}`)
 that render per harness; a harness-only tool in shared text is an error.
 The frontmatter fields: `name`, `description`, `color`, `mode`,
-`tools` (tool ids), `shell` (`none|readonly|build|git|full`),
+`tools` (tool ids), `shell` (`none|readonly|build|git|full|tally`),
 `subagents`, `skein`, `hindsight`, `hindsight_team`, `mcp`, plus `[claude]` (`model`) and
 `[opencode]` extras.
 
@@ -151,7 +151,7 @@ the id `shell` standing for `Bash, PowerShell` at that position; then
 `mcp__hindsight-team__<verb>` for each `hindsight_team` entry; then
 `mcp__<server>__*` for each `mcp` entry; then
 `Agent(a, b, ...)` from `subagents`. A role with shell policy
-`readonly`, `build` or `git` also gets the one-line `hooks` entry that
+`readonly`, `build`, `git` or `tally` also gets the one-line `hooks` entry that
 runs `agent-guard <policy>` (see Command guard); `full` and `none` get
 none. Variants stamp `model`/`effort` from `variants.toml`;
 `orchestrator-*` and `director-*` and `liaison-fable` are Claude-only,
@@ -260,6 +260,7 @@ ship stale output.
 | coder | sonnet | substantial or parallel implementation, runs build/tests; also gets the `pixellab`, `retrodiffusion`, `godot`, `miro` and `elevenlabs` project MCP servers and the claude.ai Miro connector |
 | scribe | haiku | branches, commits, PRs; cannot edit source |
 | reviewer | sonnet | read-only review of a diff, structured report |
+| tally | opus | asked versus done: compares the collected asks with the diff before sign-off; shell only, read-only, no verdict; color cyan (shared with explore) |
 | researcher | sonnet | facts outside the repo (docs, releases, models, upstream issues); read-only, sourced answer |
 | operator | sonnet | live tests, benchmarks, downloads, deploys; scratchpad scripts, no tracked edits, restores state |
 
@@ -391,6 +392,85 @@ Permissions: no change. The director's shell mode is `full` (no
 agent-guard hook), and the scribe's `git` guard still denies
 `git worktree remove` and `git branch -D`, by design; the director runs
 these removals itself.
+
+## Tally and room-asks
+
+Picture: [tally.html](explainers/tally.html).
+
+**What it is.** Just before sign-off, `tally` tells the user in short,
+basic English how the diff differs from what was asked: missing or partly
+done, done but not asked for, and can't tell from the diff. It gives no
+verdict, light, score or suggested action, never blocks sign-off and fixes
+nothing. The orchestrator shows its reply to the user unedited. Reviewer
+asks whether the code is right; tally asks whether it is what was asked
+for. Role text: `agents/src/roles/tally.md`, and "Tally before sign-off" in
+`orchestrator.md`.
+
+**Flow.**
+
+1. Once the work is committed, the orchestrator launches tally with
+   pointers only: worktree path, base, HEAD and the issue reference if
+   there is one. So the agent being checked neither picks nor rewords the
+   asks.
+2. Tally runs `~/.claude/agents/bin/room-asks --dir "<worktree>"`, reading
+   every page (`--page <n>`), and reads the issue itself with `gh`, `glab`
+   or `tea`.
+3. Tally reads the diff, and only the diff.
+4. The orchestrator puts the reply in its message word for word. The user
+   decides; a fix starts only when the user asks.
+
+**room-asks** (`tools/room-asks`) reads the session stores only through
+Skein's `skein-harness` crate (the input reader added in
+timeloop-vault/skein#1128). It prints to stdout and writes no files: the
+director's messages, the user's messages and slash commands with
+arguments or an image, the user's answers with their questions, and review
+comments, in time order. A prompt a program sent (`promptSource` `sdk`, for
+example `claude -p`) is labelled "The user, sent through a program". Exit codes: 0 ok, 1 error, 2 nothing found, 3 several sessions
+and no way to tell which (rerun with `--session <id>`). A `WARNING:` line
+says when something could not be read, or when other or older sessions are
+involved.
+
+**What it can and cannot see.**
+
+- Sessions started in that folder, Claude Code and OpenCode v2 main
+  sessions; not subagent sessions.
+- In a linked worktree (or a removed folder) all of the folder's sessions;
+  in a main checkout only the running Claude Code session, else exit 3.
+- Director messages and review comments only as far as a session read them
+  with the Skein tools. There is a director only in a linked worktree or a
+  removed folder, when the folder's earliest session is among those used
+  and starts with Skein's mail nudge; it is the sender of the earliest mail.
+  Mail from other rooms, or all mail when there is no director, is left out
+  and counted.
+- Not images, and not what was said in another room and never sent to this
+  one. For Claude Code the number of images is shown. For OpenCode the
+  reader gets no attachments: a message without text says it may have been
+  an image, and an image sent with text leaves no trace.
+- Not OpenCode v1 sessions; a warning says how many of the folder's were
+  not read.
+- Skein's automatic nudges and harness-made rows are left out.
+
+**Known limits.**
+
+- A diff cannot show test results, behaviour on another machine or what was
+  already there. Those points belong under "Can't tell".
+- Tally can misread an ask or a diff. It is a second pair of eyes, not
+  proof.
+- A prompt the user typed that starts with `<` can be missing when Claude
+  Code recorded no origin for it (decided in `skein-harness`).
+- The preview text of an option the user picked is not included:
+  `skein-harness` does not return it.
+- That the reply is shown unedited rests on the orchestrator's prompt;
+  nothing enforces it.
+- The `tally` shell allow-list (see Command guard) is a guard against
+  accidents, not a sandbox.
+
+**Why one agent and no verdict.** In earlier experiments with a prototype,
+the single light was always red and the single suggested action was
+`comment` in 68 of 72 runs. The per-point list and the unasked list were
+useful. Points a diff cannot show gave false alarms, and README or test
+wording taken as behaviour gave a false `met`. Hence one agent, three
+groups and no verdict.
 
 ## MCP tool search (verified 2026-11-30 from https://code.claude.com/docs/en/mcp)
 
@@ -662,6 +742,7 @@ PowerShell command. The binary is built from `tools/agent-guard` by
 | `readonly` | reviewer, analyst (+opus), researcher | any write outside temp/scratchpad: rm/mv/cp/mkdir/redirects and PowerShell equivalents, every git write subcommand |
 | `git` | scribe | deletes, `git init`, `clean`, `reset --hard`, `stash`, force push, forced branch deletes (`-D`, `-df`, `--delete --force`; `branch -d` is allowed), discarding checkouts |
 | `build` | coder, operator | the unrecoverable only: anything touching `.git`, `rm -rf .`/`~`/`/`, `git init` over an existing repo, `clean -x/-d`, `reset --hard`, force push |
+| `tally` | tally | everything but an allow-list: `room-asks` (any path), `git diff`/`rev-parse`/`merge-base`, `gh`/`glab issue view`, `tea issue <number>`, `head`/`tail`/`wc`/`grep` without a file operand, `cd`; one plain command per call (pipes, `&&`, `;`): no brackets, braces, backticks, `<`, `$` (but PowerShell `>$null`), line breaks, tabs or unusual characters; no unquoted `*`, `?` or `[`; no `--help`/`-h` on git; no file redirects |
 
 Why these mechanics (docs, code.claude.com/docs/en/hooks and
 /sub-agents, and tests 2026-09-14):

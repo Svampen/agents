@@ -18,6 +18,7 @@
     "coder": { "model": "openrouter/anthropic/claude-sonnet-5" },
     "scribe": { "model": "openrouter/anthropic/claude-haiku-4.5" },
     "reviewer": { "model": "openrouter/anthropic/claude-sonnet-5" },
+    "tally": { "model": "openrouter/anthropic/claude-opus-5" },
     "analyst": { "model": "openrouter/anthropic/claude-sonnet-5" },
     "researcher": { "model": "openrouter/anthropic/claude-sonnet-5" },
     "operator": { "model": "openrouter/anthropic/claude-sonnet-5" },

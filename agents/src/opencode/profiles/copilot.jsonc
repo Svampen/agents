@@ -19,6 +19,7 @@
     "coder": { "model": "github-copilot/claude-sonnet-5.5" },
     "scribe": { "model": "github-copilot/claude-haiku-4.5" },
     "reviewer": { "model": "github-copilot/claude-sonnet-5.5" },
+    "tally": { "model": "github-copilot/claude-opus-5.5" },
     "analyst": { "model": "github-copilot/claude-sonnet-5.5" },
     "researcher": { "model": "github-copilot/claude-sonnet-5.5" },
     "operator": { "model": "github-copilot/claude-sonnet-5.5" },

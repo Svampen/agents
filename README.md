@@ -20,6 +20,7 @@ on cheaper models for the heavy lifting is where the saving is.
 | coder | substantial implementation |
 | scribe | git chores |
 | reviewer | fresh-eyes review of a change |
+| tally | before sign-off: how the diff differs from what was asked; no verdict ([picture](docs/explainers/tally.html)) |
 | analyst | judgment calls and diagnosis |
 | researcher | outside research |
 | operator | running things |
@@ -33,6 +34,7 @@ flowchart TD
     O --> C[coder]
     O --> S[scribe]
     O --> R[reviewer]
+    O --> T[tally]
     O --> A[analyst]
     O --> Re[researcher]
     O --> Op[operator]
@@ -55,9 +57,9 @@ a prototype, not a production app, and its builds are unsigned.
 - **The orchestrator and the subagents can be used without it.** In a Skein room
   some of them also get its review tools, and the orchestrator its messaging and
   room tools.
-- **`tools/harness-cost` needs Skein's source to build, not the app.** It uses the
-  `skein-harness` crate from the Skein repo to read session stores; cargo
-  fetches it.
+- **`tools/harness-cost` and `tools/room-asks` need Skein's source to build, not
+  the app.** They use the `skein-harness` crate from the Skein repo to read
+  session stores; cargo fetches it.
 
 ## Layout
 
@@ -68,6 +70,7 @@ a prototype, not a production app, and its builds are unsigned.
     tools/agentgen/      Rust CLI: agents/src -> the generated trees, plus install bundles
     tools/agent-guard/   Rust PreToolUse hook that blocks state-changing shell commands per role
     tools/harness-cost/  Rust CLI: usage reports and per-run post-mortems
+    tools/room-asks/     Rust CLI: prints what a folder's sessions were asked, for tally
     plugins/roster/      Claude Code plugin with in-process hooks (recall default, spawn checks)
     skills/illustrate/   agent skill for diagrams in docs
     docs/                claude-agents.md, opencode-agents.md, HISTORY.md
@@ -123,11 +126,11 @@ the config merge order.
 
 ### Without Rust
 
-    cargo run -p agentgen -- bundle --guard <path-to-agent-guard> --platform <label>
+    cargo run -p agentgen -- bundle --guard <path-to-agent-guard> --room-asks <path> --platform <label>
     cargo run -p agentgen -- bundle-opencode
 
 `bundle` zips a self-contained Claude Code install package into `dist/` (the
-agents plus a prebuilt `agent-guard` for that OS); `bundle-opencode` zips the
+agents plus prebuilt `agent-guard` and `room-asks` binaries for that OS); `bundle-opencode` zips the
 OpenCode Copilot bundle. Someone else can unzip and install without a clone or
 a toolchain. See `docs/opencode-agents.md` (Bundle).
 

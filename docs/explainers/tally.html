@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tally: asked versus done, before you sign off</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #fbfaf7;
+    --fg: #1f2328;
+    --muted: #57606a;
+    --accent: #0b5fc4;
+    --accent-2: #b35900;
+    --surface: #ffffff;
+    --border: #c9ced6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c;
+      --fg: #e6e8eb;
+      --muted: #a3acb8;
+      --accent: #6cb0ff;
+      --accent-2: #ffb454;
+      --surface: #1d2229;
+      --border: #3a424d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 2rem 1rem 4rem;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 1.125rem;
+    line-height: 1.6;
+    text-align: left;
+  }
+  main { max-width: 64rem; margin: 0 auto; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 .25rem; }
+  h2 { font-size: 1.4rem; margin: 2.5rem 0 1rem; }
+  .lede { color: var(--muted); margin: 0 0 1rem; }
+  .scene {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    align-items: start;
+  }
+  @media (min-width: 52rem) {
+    .scene { grid-template-columns: 3fr 2fr; }
+  }
+  figure {
+    margin: 0;
+    padding: 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: .75rem;
+  }
+  figure svg { width: 100%; height: auto; display: block; color: var(--fg); }
+  figcaption { margin-top: .75rem; font-weight: 600; }
+  .source { margin: .5rem 0 0; font-size: .9rem; color: var(--muted); }
+  ol.steps { margin: 0; padding-left: 1.5rem; }
+  ol.steps li { margin-bottom: .9rem; padding-left: .25rem; }
+  ol.steps li::marker { color: var(--accent); font-weight: 700; }
+  .prose p { margin: 0 0 .9rem; }
+  code { font: .92em ui-monospace, Consolas, monospace; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); }
+  th, td { text-align: left; padding: .55rem .75rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-size: .95rem; }
+  .risk {
+    margin-top: 1.5rem;
+    padding: 1rem 1.25rem;
+    background: var(--surface);
+    border: 2px solid var(--accent-2);
+    border-radius: .75rem;
+  }
+  .risk h3 { margin: 0 0 .4rem; font-size: 1.1rem; color: var(--accent-2); }
+  .risk p { margin: 0; }
+
+  /* Box, badge and arrow styling: variables and currentColor only. */
+  .box { fill: var(--surface); stroke: var(--accent); stroke-width: 2.5; }
+  .box-l { fill: var(--surface); stroke: var(--accent-2); stroke-width: 2.5; }
+  .zone { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 7 5; }
+  .badge { fill: var(--accent); }
+  .badge-n { fill: var(--bg); font: 700 14px system-ui, sans-serif; text-anchor: middle; }
+  .label { fill: currentColor; font: 600 16px system-ui, sans-serif; text-anchor: middle; }
+  .sub { fill: var(--muted); font: 13px system-ui, sans-serif; text-anchor: middle; }
+  .sub-l { fill: var(--muted); font: 13px system-ui, sans-serif; text-anchor: start; }
+  .msg { fill: currentColor; font: 12px ui-monospace, Consolas, monospace; text-anchor: start; }
+  .arrow { stroke: var(--accent-2); stroke-width: 3; fill: none; }
+  .read { stroke: var(--accent); stroke-width: 3; fill: none; stroke-dasharray: 8 5; }
+  .plain { stroke: var(--muted); stroke-width: 2; fill: none; }
+  .life { stroke: var(--border); stroke-width: 2; stroke-dasharray: 4 4; }
+  .mk { fill: var(--accent-2); }
+  .mk2 { fill: var(--accent); }
+  .no { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+  @media (min-width: 40rem) { .no { grid-template-columns: 1fr 1fr; } }
+  .no li { background: var(--surface); border: 2px solid var(--accent-2); border-radius: .75rem; padding: .75rem 1rem; }
+  pre { margin: 0; padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: .75rem; white-space: pre-wrap; font: .95rem/1.6 ui-monospace, Consolas, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tally: asked versus done, before you sign off</h1>
+  <p class="lede">A short list of how the diff differs from what was asked. You read it and decide.</p>
+
+  <h2>Where the two sides come from</h2>
+  <section class="scene">
+    <div>
+      <figure>
+        <svg viewBox="0 0 800 590" role="img" aria-label="The asks from the director and you pass through room-asks to tally, tally reads the issue and the diff itself, and its reply is shown to you unedited so that you decide.">
+          <defs>
+            <marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path class="mk" d="M0 0 L10 5 L0 10 z"/>
+            </marker>
+            <marker id="headr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path class="mk2" d="M0 0 L10 5 L0 10 z"/>
+            </marker>
+          </defs>
+
+          <rect class="box" x="560" y="10" width="230" height="64" rx="14"/>
+          <text class="label" x="675" y="38">Orchestrator</text>
+          <text class="sub" x="675" y="60">passes pointers only</text>
+
+          <rect class="box" x="10" y="115" width="200" height="66" rx="12"/>
+          <text class="label" x="110" y="143">Director</text>
+          <text class="sub" x="110" y="165">messages to the room</text>
+          <rect class="box" x="10" y="205" width="200" height="66" rx="12"/>
+          <text class="label" x="110" y="233">You</text>
+          <text class="sub" x="110" y="255">messages, answers, comments</text>
+          <rect class="box" x="10" y="305" width="200" height="66" rx="12"/>
+          <text class="label" x="110" y="333">Issue</text>
+          <text class="sub" x="110" y="355">when there is one</text>
+
+          <rect class="box" x="280" y="160" width="180" height="70" rx="14"/>
+          <text class="label" x="370" y="190">room-asks</text>
+          <text class="sub" x="370" y="212">word for word</text>
+
+          <rect class="box" x="280" y="400" width="180" height="66" rx="12"/>
+          <text class="label" x="370" y="428">The diff</text>
+          <text class="sub" x="370" y="450">base...HEAD, nothing else</text>
+
+          <rect class="box-l" x="580" y="190" width="200" height="90" rx="14"/>
+          <text class="label" x="680" y="228">Tally</text>
+          <text class="sub" x="680" y="252">read only</text>
+
+          <rect class="box-l" x="580" y="380" width="200" height="62" rx="12"/>
+          <text class="label" x="680" y="408">Short list</text>
+          <text class="sub" x="680" y="429">no verdict, no advice</text>
+
+          <rect class="box" x="580" y="515" width="200" height="62" rx="12"/>
+          <text class="label" x="680" y="543">You decide</text>
+          <text class="sub" x="680" y="564">before sign-off</text>
+
+          <line class="arrow" x1="680" y1="74" x2="680" y2="186" marker-end="url(#head)"/>
+          <line class="read" x1="212" y1="148" x2="276" y2="184" marker-end="url(#headr)"/>
+          <line class="read" x1="212" y1="236" x2="276" y2="208" marker-end="url(#headr)"/>
+          <line class="read" x1="462" y1="196" x2="576" y2="218" marker-end="url(#headr)"/>
+          <line class="read" x1="212" y1="336" x2="576" y2="256" marker-end="url(#headr)"/>
+          <line class="read" x1="462" y1="420" x2="600" y2="284" marker-end="url(#headr)"/>
+          <line class="arrow" x1="680" y1="282" x2="680" y2="376" marker-end="url(#head)"/>
+          <line class="arrow" x1="680" y1="444" x2="680" y2="511" marker-end="url(#head)"/>
+
+          <circle class="badge" cx="680" cy="130" r="13"/><text class="badge-n" x="680" y="135">1</text>
+          <circle class="badge" cx="519" cy="207" r="13"/><text class="badge-n" x="519" y="212">2</text>
+          <circle class="badge" cx="394" cy="296" r="13"/><text class="badge-n" x="394" y="301">3</text>
+          <circle class="badge" cx="531" cy="352" r="13"/><text class="badge-n" x="531" y="357">4</text>
+          <circle class="badge" cx="680" cy="330" r="13"/><text class="badge-n" x="680" y="335">5</text>
+          <circle class="badge" cx="680" cy="478" r="13"/><text class="badge-n" x="680" y="483">6</text>
+        </svg>
+        <figcaption>The asks and the diff meet in tally. The agent being checked chooses neither.</figcaption>
+      </figure>
+      <p class="source">Source. Renders: "Tally and room-asks" in docs/claude-agents.md, agents/src/roles/tally.md and tools/room-asks. Non-normative: the text there is authoritative.</p>
+    </div>
+    <ol class="steps">
+      <li><strong>Start.</strong> When the work is committed, the orchestrator starts tally with the folder, base, HEAD and issue number. It does not describe the work or choose what was asked.</li>
+      <li><strong>Collect.</strong> Tally runs <code>room-asks</code>. It returns the director's messages, your messages, your answers with their questions, and your review comments, in order. It warns when something could not be read.</li>
+      <li><strong>Issue.</strong> Tally reads the issue itself with <code>gh</code>, <code>glab</code> or <code>tea</code>.</li>
+      <li><strong>Work.</strong> Tally reads the diff. It does not open other files, run tests or trust commit messages.</li>
+      <li><strong>Reply.</strong> A few lines in basic English, in up to three groups.</li>
+      <li><strong>Decide.</strong> You see the reply word for word. You sign off, or ask for a change.</li>
+    </ol>
+  </section>
+
+  <h2>What the reply looks like</h2>
+  <p class="prose">The example below is invented.</p>
+  <pre>Tally for a1b2c3d: 4 asks, 2 done
+
+Missing or partly done
+- You asked for a way to turn reminders off. The diff has none.
+
+Done, but not asked for
+- Old reminders are now deleted after 30 days.
+
+Can't tell from the diff
+- The director: "Check that it works on a small screen."</pre>
+
+  <h2>What does not happen</h2>
+  <ul class="no">
+    <li><strong>No verdict.</strong> No light, score or suggested action.</li>
+    <li><strong>No block.</strong> You can sign off whatever it says. If it fails, you get one line about that.</li>
+    <li><strong>No fix.</strong> Nothing is changed until you ask.</li>
+    <li><strong>No picking.</strong> The orchestrator does not choose or reword the asks, and does not edit the reply.</li>
+  </ul>
+
+  <div class="risk">
+    <h3>What it cannot see</h3>
+    <p>A diff cannot show test results or behaviour on another machine. Images are not read. Director messages and review comments count only if a session read them, and director messages only in a room's own worktree. Older OpenCode (v1) sessions are not read. Tally can also be wrong, so treat it as a second pair of eyes.</p>
+  </div>
+</main>
+</body>
+</html>

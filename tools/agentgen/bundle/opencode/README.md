@@ -2,7 +2,7 @@
 
 An OpenCode agent roster installed as global agent files: three primary agents
 (orchestrator, director, liaison) that delegate to explore, researcher, analyst, coder,
-operator, scribe and reviewer subagents, all on GitHub Copilot models. Installing it
+operator, scribe, reviewer and tally subagents, all on GitHub Copilot models. Installing it
 and running the orchestrator and subagents needs `opencode` on your PATH and
 nothing else.
 
@@ -115,10 +115,19 @@ three primary agents, orchestrator, director and liaison.
 
 ## Models
 
-orchestrator, director and liaison: `github-copilot/claude-opus-5.5`. coder, reviewer,
-analyst, researcher and operator: `claude-sonnet-5.5`. explore and scribe:
+orchestrator, director, liaison and tally: `github-copilot/claude-opus-5.5`. coder,
+reviewer, analyst, researcher and operator: `claude-sonnet-5.5`. explore and scribe:
 `claude-haiku-4.5`. If a model is missing from the picker, an organization
 admin may need to enable it in the Copilot policy settings.
+
+## Tally needs room-asks
+
+`tally` compares what was asked for with the diff. It collects the asks with
+`room-asks`, which it expects at `~/.claude/agents/bin/room-asks`
+(`room-asks.exe` on Windows). This bundle ships no binaries: build it from the
+agents repo (`cargo build --release -p room-asks`) and copy it there from
+`target/release/`. Without it, tally says it could not collect the asks;
+nothing else breaks.
 
 ## In Skein
 

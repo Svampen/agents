@@ -13,6 +13,51 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.61 / OpenCode v3.33 — 2026-12-24 — tally: asked versus done before sign-off
+
+**What changed:** a new role, `tally` (opus on Claude Code, the
+orchestrator's model in OpenCode), lists in basic English how the diff
+differs from what was asked: missing or partly done, done but not asked for,
+and can't tell from the diff. No verdict, light, score or suggested action;
+it never blocks sign-off and fixes nothing. The orchestrator runs it on the
+committed work before asking for sign-off, passes pointers only and shows
+the reply unedited. A new tool, `tools/room-asks`, prints the director's and
+user's messages, answers with their questions and review comments, reading
+session stores only through `skein-harness` (reader added in
+timeloop-vault/skein#1128); tally reads the issue itself. A new allow-list
+shell policy, `tally`, exists in agent-guard and in OpenCode. The newer
+`skein-harness` needs rusqlite 0.41, so `harness-cost` moved from 0.34 to
+0.41. The live guard and binaries change only after `install.*` is re-run.
+Picture: `docs/explainers/tally.html`.
+
+**Why:** the user signs off without an easy way to see whether the diff is
+what was asked for; reviewer checks that the code is right. The pointers-only
+brief keeps the checked agent from choosing the asks. In earlier
+experiments with a prototype, the single light was always red and the single
+suggested action was `comment` in 68 of 72 runs, while the per-point and
+unasked lists were useful. Points a diff cannot show gave false alarms, and
+README or test wording taken as behaviour gave a false `met`. Hence one
+agent, three groups and no verdict. On 2026-12-24 the user decided to leave
+test results and work steps out of tally's reply, because a diff never shows
+them and the line appeared in every reply, and to count review comments as
+asks, because they are the user's own words.
+
+**Measured:** two rounds on finished rooms, 13 runs, `claude-opus-5-6`, Claude Code
+only. The collector was checked by hand against four sessions (three with 4
+entries, one with 19): no message missing, cut, repeated or mislabelled; the
+preview text of a picked option is not shown. Round 1 (three small rooms, two
+runs each): every reply had the right shape and counts that added up, real gaps
+were found, but each one also listed "tests pass" under "can't tell", one listed
+a reporting step as an ask and one gave a made-up example. The prompt now leaves
+out checks and work steps, merges the details of one feature, and wants proof
+for examples. Round 2: that noise was gone; both planted gaps (work left out, an
+unrelated commit) were named; the three small rooms had one unclear line and no wrong one. In a
+large room (about 2,800 lines) one line was wrong in both runs: an answer that
+only reported what the user saw was read as an ask. The prompt now covers that;
+this last change was not re-measured. Still open: the number of asks varies by a
+few between runs, and some technical words remain. Cost per run: $0.07-0.20 for a
+small room, $0.37-0.92 for the large one, 9-26 seconds. OpenCode was not tried.
+
 ## Roster v5.60 — 2026-12-23 — agent-guard reads quotes, redirects, heredocs and comments like the shell does
 
 **What changed:** the `agent-guard` parser now knows which shell it reads. In

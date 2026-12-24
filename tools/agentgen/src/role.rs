@@ -16,6 +16,7 @@ pub enum Shell {
     Build,
     Git,
     Full,
+    Tally,
 }
 
 impl Shell {
@@ -27,6 +28,7 @@ impl Shell {
             Shell::Build => "build",
             Shell::Git => "git",
             Shell::Full => "full",
+            Shell::Tally => "tally",
         }
     }
 
@@ -36,6 +38,7 @@ impl Shell {
             Shell::Readonly => Some("readonly"),
             Shell::Build => Some("build"),
             Shell::Git => Some("git"),
+            Shell::Tally => Some("tally"),
             Shell::None | Shell::Full => None,
         }
     }

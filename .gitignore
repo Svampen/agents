@@ -1,5 +1,5 @@
 target/
-# agent-guard binary, built and placed by install.ps1 / install.sh
+# agent-guard and room-asks binaries, built and placed by install.ps1 / install.sh
 agents/claude/bin/
 # agentgen bundle output (cargo run -p agentgen -- bundle)
 dist/

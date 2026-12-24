@@ -49,6 +49,9 @@ pub struct SimpleCommand {
     /// Parallel to `words`: the word with those backslashes kept, for
     /// messages.
     pub words_spelled: Vec<String>,
+    /// Parallel to `words`: does the word hold a glob character (`*`, `?`,
+    /// `[`) outside any quoting or escape, which the shell may expand?
+    pub words_unquoted_glob: Vec<bool>,
     /// Targets of `>`/`>>` (and fd-prefixed/`*>` variants) redirects.
     pub redirect_targets: Vec<String>,
     /// Parallel to `redirect_targets`; same meaning as
@@ -85,6 +88,7 @@ impl Default for SimpleCommand {
             words: Vec::new(),
             words_unquoted_backslash: Vec::new(),
             words_spelled: Vec::new(),
+            words_unquoted_glob: Vec::new(),
             redirect_targets: Vec::new(),
             redirect_unquoted_backslash: Vec::new(),
             redirect_spelled: Vec::new(),
@@ -1629,6 +1633,8 @@ struct WordBuf {
     spelled: String,
     /// See `SimpleCommand::words_unquoted_backslash`.
     backslash: bool,
+    /// See `SimpleCommand::words_unquoted_glob`.
+    glob: bool,
     /// Did the first/last character come from inside quotes or an escape?
     leading_quoted: bool,
     trailing_quoted: bool,
@@ -1678,6 +1684,7 @@ impl WordBuf {
             self.push(&span.text, true);
             *i = span.end;
         } else {
+            self.glob |= matches!(c, '*' | '?' | '[');
             self.push(c.encode_utf8(&mut [0; 4]), false);
             *i += 1;
         }
@@ -1698,8 +1705,9 @@ fn read_word(chars: &[char], i: &mut usize, dialect: Dialect) -> WordBuf {
 #[derive(Default)]
 struct Tokens {
     words: Vec<String>,
-    /// Per word: `words_unquoted_backslash` and the spelling.
-    words_backslash: Vec<(bool, String)>,
+    /// Per word: `words_unquoted_backslash`, the spelling and
+    /// `words_unquoted_glob`.
+    words_backslash: Vec<(bool, String, bool)>,
     words_leading_quoted: Vec<bool>,
     words_trailing_quoted: Vec<bool>,
     redirects: Vec<String>,
@@ -1712,7 +1720,8 @@ impl Tokens {
         let word = std::mem::take(cur);
         if !word.text.is_empty() {
             self.words.push(word.text);
-            self.words_backslash.push((word.backslash, word.spelled));
+            self.words_backslash
+                .push((word.backslash, word.spelled, word.glob));
             self.words_leading_quoted.push(word.leading_quoted);
             self.words_trailing_quoted.push(word.trailing_quoted);
         }
@@ -1840,11 +1849,19 @@ pub fn parse_reading(raw: &str, dialect: Dialect, skip_comments: bool) -> Parsed
             sep_before = sep_after;
             continue;
         }
-        let (words_unquoted_backslash, words_spelled) = tokens.words_backslash.into_iter().unzip();
+        let mut words_unquoted_backslash = Vec::new();
+        let mut words_spelled = Vec::new();
+        let mut words_unquoted_glob = Vec::new();
+        for (backslash, spelled, glob) in tokens.words_backslash {
+            words_unquoted_backslash.push(backslash);
+            words_spelled.push(spelled);
+            words_unquoted_glob.push(glob);
+        }
         let mut sc = SimpleCommand {
             words: tokens.words,
             words_unquoted_backslash,
             words_spelled,
+            words_unquoted_glob,
             redirect_targets: tokens.redirects,
             redirect_unquoted_backslash: tokens.redirects_backslash,
             redirect_spelled: tokens.redirects_spelled,

@@ -1,0 +1,17 @@
+[package]
+name = "room-asks"
+version = "0.1.0"
+description = "Prints, word for word, what a room was asked to do: the director's messages, the user's prompts, answers and review comments."
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# All store reading (paths, JSONL rows, opencode db) lives in Skein's crate.
+skein-harness = { git = "https://github.com/timeloop-vault/skein.git", branch = "main" }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+jiff = "0.2"
+serde_json = "1"
+
+[dev-dependencies]
+rusqlite = { version = "0.41", features = ["bundled"] }

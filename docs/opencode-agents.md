@@ -1,8 +1,9 @@
 # OpenCode agents
 
 Same roster as Claude Code (director, orchestrator, explore, researcher,
-analyst, coder, operator, scribe, reviewer, liaison: 10 roles, plus the variants `analyst-opus`,
-`orchestrator-opus`, `director-opus` and `liaison-opus`),
+analyst, coder, operator, scribe, reviewer, tally, liaison: 11 roles, plus
+the variants `analyst-opus`, `orchestrator-opus`, `director-opus` and
+`liaison-opus`),
 generated from the same sources and switchable between providers.
 
 Verified against https://opencode.ai/docs/agents/, /docs/permissions/,
@@ -50,7 +51,7 @@ sources, not the output.
 |---|---|
 | `agents/src/roles/<role>.md` (shared with Claude Code) | `agents/opencode/prompts/<agent>.md` (body rendered for OpenCode) and each agent's permission map |
 | `agents/src/variants.toml` | variant agents; only those listing `opencode` in `harnesses` (today `analyst-opus`, `orchestrator-opus`, `director-opus`, `liaison-opus`); `effort` becomes `"variant"` on that agent |
-| `agents/src/opencode/permissions.toml` | the named bash policies (`full`, `readonly`, `build`, `git`) and the global `external_directory` |
+| `agents/src/opencode/permissions.toml` | the named bash policies (`full`, `readonly`, `build`, `git`, `tally`) and the global `external_directory` |
 | `agents/src/opencode/profiles/<p>.jsonc` | the hand-set base of a profile: header comments, `$schema`, `default_agent`, `small_model`, `provider`, and `agent.<role>.model` only (`variant` comes from `variants.toml` effort) |
 | `agents/src/opencode/profiles.local/<p>.jsonc` (gitignored, machine-local; committed template `example.jsonc.example`) | the same kind of hand-set base, for a profile that stays on one machine; a name equal to a tracked profile is an error |
 | all of the above | `agents/opencode/profiles/<p>.jsonc`, the complete generated profile run by `oc` |
@@ -179,7 +180,7 @@ first.
 | local (author's, Spark) | spark/qwen3.8-27b | spark/qwen3.8-27b | spark/qwen3.8-27b |
 | 5090 (author's, local GPU) | rtx5090/qwen3.8-27b | rtx5090/qwen3.8-27b | rtx5090/qwen3.8-27b |
 
-`analyst-opus` takes the orchestrator's model in each profile. The `local`
+`analyst-opus` and `tally` take the orchestrator's model in each profile. The `local`
 and `5090` rows are the author's self-hosted profiles. They are not in the
 repo: they live only in the author's gitignored `profiles.local` folder. See
 "Self-hosted model profiles".
@@ -303,6 +304,19 @@ Skein's agent API reaches opencode as MCP tools named `skein_<verb>`
   director/Skein flow cannot run there until Skein supports it.
 - Rosters stay 1:1 across harnesses, the director to orchestrator flow
   included, each written natively per harness.
+
+## Tally
+
+`tally` and its collector `room-asks` work as on Claude Code; see
+[Tally and room-asks](claude-agents.md#tally-and-room-asks) and
+[tally.html](explainers/tally.html). Differences:
+
+- `tally` has not yet been run live in OpenCode (as of 2026-12-24).
+- `room-asks` reads OpenCode v2 sessions only, not v1.
+- The prompt calls the same binary as on Claude Code, at
+  `~/.claude/agents/bin/room-asks`.
+- The shell allow-list is globs, not agent-guard (see "Remaining
+  differences from the Claude roster").
 
 ## Hindsight
 
@@ -505,6 +519,18 @@ uses them (see the open item under OpenCode 2).
   the temp-dir exceptions, redirects (`>`), `cd` tracking, short-flag
   combinations (`rm -fr` vs `rm -rf`), and nested shells (`bash -c`,
   `eval`). It is a guard against accidents in both harnesses.
+- `tally` is the one allow-list (`"*": deny`, then allows, then denies),
+  mirroring agent-guard's `tally` mode. A redirect on a simple command is
+  part of the text OpenCode matches (read from the v1.18.35 and v2.5.1
+  sources, 2026-12-24), so it denies `*>*`, `2>&1` and `/dev/null`
+  included. In v1.18.35 a redirect on its own line or on a `{ }`/`( )`
+  group is not matched at all. A glob also cannot see file operands of
+  `head`/`tail`/`wc`/`grep`, `git diff` on paths outside the repository,
+  unquoted glob characters, or a quoted or split option (`--out"put"=x`); the collector is allowed
+  only by bare name or as `~/.claude/agents/bin/room-asks`, since a
+  wildcard path would also match another program's arguments. Brackets,
+  braces, backticks, `$`, `<` and the listed unusual spaces, dashes and
+  quotes are denied anywhere in a segment.
 - The coder preloads `illustrate` on Claude Code (`skills:`). OpenCode
   has no preload: it gets `permission.skill = {"*": deny, "illustrate":
   allow}` and loads the skill on demand with the `skill` tool.

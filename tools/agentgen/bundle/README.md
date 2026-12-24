@@ -2,7 +2,7 @@
 
 A self-contained bundle of a Claude Code agent roster: three main-session
 agents and a set of subagents they delegate to, plus the hook binary
-that enforces per-role command limits.
+that enforces per-role command limits and the collector that tally runs.
 
 - **orchestrator** — the default main-session agent for normal, terminal
   use. Talks to the user directly and delegates bulk reading,
@@ -19,6 +19,11 @@ that enforces per-role command limits.
   tests/benchmarks/deploys, risk and design judgment, implementation,
   git chores, and structured code review, each running in its own
   fresh context.
+- **tally** — a read-only subagent (opus) that compares what was asked
+  for with the diff and lists the differences, before you sign off.
+- **room-asks** — a binary tally runs to collect, word for word, what was
+  asked. If it is missing or fails, tally says it could not collect the
+  asks.
 - **agent-guard** — a hook binary each subagent's PreToolUse hook calls
   before a shell command runs. It blocks state-changing commands that
   are out of scope for that subagent's role (for example, a reviewer

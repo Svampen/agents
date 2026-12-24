@@ -357,3 +357,94 @@ build = [
   ["zsh -s*", "deny"],
 ]
 
+# Tally only reads: an allow-list, unlike the others. Mirrors agent-guard's `tally` mode.
+# "*>*" denies a redirect on a simple command, /dev/null and 2>&1 included, as a glob cannot
+# tell them from a file write. In v1.18.35 a redirect on its own line or on a { }/( ) group
+# is not matched at all. The collector is allowed only as the tally prompt writes it, or by bare
+# name: "*" also spans spaces and quotes, so no wildcard path. "?/" matches "~/", which
+# cannot be written here because OpenCode expands a leading "~" in a pattern.
+# The last denies are agent-guard's raw-text check, as far as a list of globs can say it.
+# Not mirrored: file operands of head/tail/wc/grep, `git diff` outside the repository,
+# unquoted glob characters, a quoted or split option (--out"put"=x), a quoted path ending
+# in "\", and unusual characters not listed (other control, invisible and symbol
+# characters).
+tally = [
+  ["*", "deny"],
+  ["room-asks", "allow"],
+  ["room-asks *", "allow"],
+  ["?/.claude/agents/bin/room-asks", "allow"],
+  ["?/.claude/agents/bin/room-asks *", "allow"],
+  ["git diff *", "allow"],
+  ["git rev-parse *", "allow"],
+  ["git merge-base *", "allow"],
+  ["git --no-pager diff *", "allow"],
+  ["git --no-pager rev-parse *", "allow"],
+  ["git --no-pager merge-base *", "allow"],
+  ["git -P diff *", "allow"],
+  ["git -P rev-parse *", "allow"],
+  ["git -P merge-base *", "allow"],
+  ["gh issue view *", "allow"],
+  ["glab issue view *", "allow"],
+  ["tea issues 0*", "allow"],
+  ["tea issues 1*", "allow"],
+  ["tea issues 2*", "allow"],
+  ["tea issues 3*", "allow"],
+  ["tea issues 4*", "allow"],
+  ["tea issues 5*", "allow"],
+  ["tea issues 6*", "allow"],
+  ["tea issues 7*", "allow"],
+  ["tea issues 8*", "allow"],
+  ["tea issues 9*", "allow"],
+  ["tea issue 0*", "allow"],
+  ["tea issue 1*", "allow"],
+  ["tea issue 2*", "allow"],
+  ["tea issue 3*", "allow"],
+  ["tea issue 4*", "allow"],
+  ["tea issue 5*", "allow"],
+  ["tea issue 6*", "allow"],
+  ["tea issue 7*", "allow"],
+  ["tea issue 8*", "allow"],
+  ["tea issue 9*", "allow"],
+  ["head *", "allow"],
+  ["tail *", "allow"],
+  ["wc *", "allow"],
+  ["grep *", "allow"],
+  ["cd *", "allow"],
+  ["*>*", "deny"],
+  ["git * --o", "deny"],
+  ["git * --o=*", "deny"],
+  ["git * --ou*", "deny"],
+  ["git * --ext*", "deny"],
+  ["git * --textc*", "deny"],
+  ["git * --no-i*", "deny"],
+  ["gh issue view* --web*", "deny"],
+  ["gh issue view* -w*", "deny"],
+  ["gh issue view* -?w*", "deny"],
+  ["glab issue view* --web*", "deny"],
+  ["glab issue view* -w*", "deny"],
+  ["glab issue view* -?w*", "deny"],
+  ["git * -O*", "deny"],
+  ["git * --help*", "deny"],
+  ["git * -h", "deny"],
+  ["git * -h *", "deny"],
+  # PowerShell: "a,--flag", stop-parsing and literal double quotes.
+  ["git *,*-*", "deny"],
+  ["*--%*", "deny"],
+  ["git *\"\"*", "deny"],
+  ["git *'*\"*", "deny"],
+  # Brackets (function definitions, substitutions), backticks, "$" and "<".
+  ["*(*", "deny"], ["*)*", "deny"], ["*{*", "deny"], ["*}*", "deny"],
+  ["*`*", "deny"], ["*$*", "deny"], ["*<*", "deny"],
+  # Control characters, non-ASCII spaces, invisible characters.
+  ["*\t*", "deny"], ["*\r*", "deny"], ["*\n*", "deny"], ["*\u000B*", "deny"],
+  ["*\u000C*", "deny"], ["*\u0085*", "deny"], ["*\u00A0*", "deny"], ["*\u1680*", "deny"],
+  ["*\u2000*", "deny"], ["*\u2001*", "deny"], ["*\u2002*", "deny"], ["*\u2003*", "deny"],
+  ["*\u2004*", "deny"], ["*\u2005*", "deny"], ["*\u2006*", "deny"], ["*\u2007*", "deny"],
+  ["*\u2008*", "deny"], ["*\u2009*", "deny"], ["*\u200A*", "deny"], ["*\u200B*", "deny"],
+  ["*\u2028*", "deny"], ["*\u2029*", "deny"], ["*\u202F*", "deny"], ["*\u205F*", "deny"],
+  ["*\u3000*", "deny"], ["*\uFEFF*", "deny"],
+  # Typographic dashes and quotes.
+  ["*\u2013*", "deny"], ["*\u2014*", "deny"], ["*\u2015*", "deny"], ["*\u2018*", "deny"],
+  ["*\u2019*", "deny"], ["*\u201A*", "deny"], ["*\u201B*", "deny"], ["*\u201C*", "deny"],
+  ["*\u201D*", "deny"], ["*\u201E*", "deny"], ["*\u201F*", "deny"],
+]

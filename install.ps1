@@ -1,7 +1,8 @@
 # Link ~/.claude/agents to this repo's agents/claude via a directory
-# junction (no admin rights needed), then build agent-guard into
-# agents/claude/bin, where the agents' PreToolUse hooks call it as
-# ~/.claude/agents/bin/agent-guard. Re-running is safe. An existing real
+# junction (no admin rights needed), then build agent-guard and room-asks into
+# agents/claude/bin: the agents' PreToolUse hooks call
+# ~/.claude/agents/bin/agent-guard, and the tally agent runs
+# ~/.claude/agents/bin/room-asks. Re-running is safe. An existing real
 # directory is moved aside to agents.bak-<timestamp>, never deleted.
 # Also links ~/.config/opencode/agents -> agents/opencode/agents, same way, and
 # removes a question-guard.js plugin link left by an earlier version (v5.30).
@@ -67,8 +68,20 @@ if (Get-Command cargo -ErrorAction SilentlyContinue) {
     New-Item -ItemType Directory -Force -Path $bin | Out-Null
     Copy-Item (Join-Path $repo "target\release\agent-guard.exe") (Join-Path $bin "agent-guard.exe") -Force
     Write-Host "installed: $bin\agent-guard.exe"
+
+    # room-asks: built after the guard, so a failure here never leaves the guard missing.
+    # It only warns: the plugin install below must still run.
+    try {
+        cargo build --release -p room-asks --manifest-path (Join-Path $repo "Cargo.toml")
+        if ($LASTEXITCODE -ne 0) { throw "cargo build of room-asks failed" }
+        Copy-Item (Join-Path $repo "target\release\room-asks.exe") (Join-Path $bin "room-asks.exe") -Force
+        Write-Host "installed: $bin\room-asks.exe"
+    } catch {
+        Write-Warning "room-asks NOT installed, so the tally agent cannot collect the asks: $_"
+    }
 } else {
     Write-Warning "cargo not found: agent-guard NOT installed, so the agents' command guard is inactive"
+    Write-Warning "cargo not found: room-asks NOT installed, so the tally agent cannot collect the asks"
 }
 
 # roster mod (Claude Code plugin): local marketplace in plugins/. Both

@@ -13,9 +13,9 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
 
     agents/
       src/               # EDIT HERE: the single source for both harnesses
-        roles/           #   10 roles (orchestrator, director, liaison, explore, coder, scribe,
-                         #   reviewer, analyst, researcher, operator): TOML frontmatter
-                         #   + templated body, one file per role
+        roles/           #   11 roles (orchestrator, director, liaison, explore, coder, scribe,
+                         #   reviewer, tally, analyst, researcher, operator): TOML
+                         #   frontmatter + templated body, one file per role
         variants.toml    #   variants (orchestrator-fable/-opus, director-fable/-opus,
                          #   liaison-fable/-opus, analyst-opus ...) and which `harnesses` each is emitted for
         opencode/
@@ -46,6 +46,8 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
     tools/agentgen/      # Rust CLI: agents/src -> agents/claude + agents/opencode
     tools/agent-guard/   # Rust PreToolUse hook: per-role block of state-changing shell
                          #   commands; install.* builds it into agents/claude/bin
+    tools/room-asks/     # Rust CLI: prints what a folder's sessions were asked (tally's input), built on
+                         #   skein-harness; binary in agents/claude/bin
     docs/claude-agents.md    # the frontmatter contract as the docs state it, and the roster
     docs/opencode-agents.md  # same for OpenCode: fields, config merge order, provider setup
     docs/HISTORY.md      # roster versions with measured results, newest first
@@ -97,11 +99,12 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
 
     cargo run -p agentgen                                 # after editing agents/src
     cargo run -p agentgen -- --check                      # are all generated trees in sync?
-    cargo run -p agentgen -- bundle --guard <path-to-agent-guard> --platform <label>  # zip a self-contained install package into dist/
+    cargo run -p agentgen -- bundle --guard <path-to-agent-guard> --room-asks <path> --platform <label>  # zip a self-contained install package into dist/
     cargo run -p agentgen -- bundle-opencode              # zip the OpenCode Copilot bundle into dist/
     cargo run -p harness-cost -- claude report            # this month, by model
     cargo run -p harness-cost -- claude run               # last session's delegation tree
     cargo run -p harness-cost -- opencode report --days 7
+    cargo run -p room-asks -- --dir <folder>              # what that folder's sessions were asked
     claude plugin validate plugins/roster --strict        # the roster mod
     claude plugin test plugins/roster                     # its tests
     cargo test -p harness-cost

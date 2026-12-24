@@ -13,7 +13,8 @@
 //!
 //!   cargo run -p agentgen                     # regenerate agents/claude
 //!   cargo run -p agentgen -- --check          # exit 1 if agents/claude is stale
-//!   cargo run -p agentgen -- bundle //!       --guard <path-to-agent-guard> --platform <label> [--out <dir>]
+//!   cargo run -p agentgen -- bundle //!       --guard <path-to-agent-guard> --room-asks <path-to-room-asks>
+//!       --platform <label> [--out <dir>]
 //!                                              # zip a self-contained install package
 //!   cargo run -p agentgen -- bundle-opencode [--out <dir>] [--copilot-only]
 //!                                              # zip the OpenCode copilot roster as agent files
@@ -430,13 +431,14 @@ fn generate_agents(check: bool) -> Result<()> {
     Ok(())
 }
 
-/// Zips a self-contained install package: the generated agents, a
-/// prebuilt `agent-guard` binary and an installer/README, under a
+/// Zips a self-contained install package: the generated agents, prebuilt
+/// `agent-guard` and `room-asks` binaries and an installer/README, under a
 /// single top-level `claude-agents/` folder. Generates fresh in memory
 /// rather than requiring `agents/claude` on disk to be up to date
 /// (equivalent to `--check` passing, but simpler to run standalone).
 fn bundle(args: &[String]) -> Result<()> {
     let mut guard: Option<PathBuf> = None;
+    let mut room_asks: Option<PathBuf> = None;
     let mut platform: Option<String> = None;
     let mut out = PathBuf::from("dist");
 
@@ -447,6 +449,11 @@ fn bundle(args: &[String]) -> Result<()> {
                 i += 1;
                 let v = args.get(i).context("--guard requires a path")?;
                 guard = Some(PathBuf::from(v));
+            }
+            "--room-asks" => {
+                i += 1;
+                let v = args.get(i).context("--room-asks requires a path")?;
+                room_asks = Some(PathBuf::from(v));
             }
             "--platform" => {
                 i += 1;
@@ -463,50 +470,61 @@ fn bundle(args: &[String]) -> Result<()> {
         i += 1;
     }
     let guard = guard.context("bundle requires --guard <path-to-agent-guard-binary>")?;
+    let room_asks = room_asks.context("bundle requires --room-asks <path-to-room-asks-binary>")?;
     let platform = platform.context("bundle requires --platform <label>")?;
 
-    if !guard.is_file() {
-        bail!(
-            "--guard path does not exist or is not a file: {}",
-            guard.display()
-        );
-    }
-    let guard_bytes = fs::read(&guard).with_context(|| format!("read {}", guard.display()))?;
-    let guard_name = if guard
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
-    {
-        "agent-guard.exe"
-    } else {
-        "agent-guard"
-    };
+    let bins = [
+        read_binary("--guard", &guard, "agent-guard")?,
+        read_binary("--room-asks", &room_asks, "room-asks")?,
+    ];
 
     let root = repo_root()?;
     let src = root.join("agents").join("src");
     let outputs = generate(&src)?;
 
     let skills = read_skills(&root)?;
-    let zip_bytes = build_zip(&outputs, &guard_bytes, guard_name, &skills)?;
+    let zip_bytes = build_zip(&outputs, &bins, &skills)?;
 
     fs::create_dir_all(&out)?;
     let zip_path = out.join(format!("claude-agents-{platform}.zip"));
     fs::write(&zip_path, &zip_bytes)?;
 
     println!(
-        "wrote {} ({} agents, guard: {})",
+        "wrote {} ({} agents, binaries: {}, {})",
         zip_path.display(),
         outputs.len(),
-        guard_name
+        bins[0].0,
+        bins[1].0
     );
     Ok(())
+}
+
+/// Reads a prebuilt binary and names it as it ships in `bin/`: `stem`, plus
+/// `.exe` when the given file has that extension.
+fn read_binary(flag: &str, path: &Path, stem: &str) -> Result<(String, Vec<u8>)> {
+    if !path.is_file() {
+        bail!(
+            "{flag} path does not exist or is not a file: {}",
+            path.display()
+        );
+    }
+    let bytes = fs::read(path).with_context(|| format!("read {}", path.display()))?;
+    let exe = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("exe"));
+    let name = if exe {
+        format!("{stem}.exe")
+    } else {
+        stem.to_string()
+    };
+    Ok((name, bytes))
 }
 
 /// Builds the bundle zip's bytes in memory so it can be unit-tested
 /// without touching the filesystem.
 fn build_zip(
     outputs: &BTreeMap<String, String>,
-    guard_bytes: &[u8],
-    guard_name: &str,
+    bins: &[(String, Vec<u8>)],
     skills: &BTreeMap<String, Vec<u8>>,
 ) -> Result<Vec<u8>> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -537,8 +555,10 @@ fn build_zip(
 
     add_skills(&mut zip, "claude-agents", skills, dir_opts, file_opts)?;
 
-    zip.start_file(format!("claude-agents/agents/bin/{guard_name}"), exec_opts)?;
-    zip.write_all(guard_bytes)?;
+    for (name, bytes) in bins {
+        zip.start_file(format!("claude-agents/agents/bin/{name}"), exec_opts)?;
+        zip.write_all(bytes)?;
+    }
 
     zip.start_file("claude-agents/install.sh", exec_opts)?;
     zip.write_all(INSTALL_SH.as_bytes())?;
@@ -856,10 +876,10 @@ mod tests {
             "coder".to_string(),
             "---\nname: coder\n---\nbody\n".to_string(),
         );
-        let guard_bytes = b"fake-binary";
+        let bins =
+            ["agent-guard.exe", "room-asks.exe"].map(|n| (n.to_string(), b"fake-binary".to_vec()));
 
-        let bytes =
-            build_zip(&outputs, guard_bytes, "agent-guard.exe", &test_skills()).expect("build_zip");
+        let bytes = build_zip(&outputs, &bins, &test_skills()).expect("build_zip");
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("read back the zip");
 
         let names: Vec<String> = (0..zip.len())
@@ -867,6 +887,7 @@ mod tests {
             .collect();
         assert!(names.contains(&"claude-agents/agents/coder.md".to_string()));
         assert!(names.contains(&"claude-agents/agents/bin/agent-guard.exe".to_string()));
+        assert!(names.contains(&"claude-agents/agents/bin/room-asks.exe".to_string()));
         assert!(names.contains(&"claude-agents/install.sh".to_string()));
         assert!(names.contains(&"claude-agents/README.md".to_string()));
         assert!(names.contains(&"claude-agents/skills/illustrate/SKILL.md".to_string()));
@@ -888,6 +909,12 @@ mod tests {
             .unwrap();
         assert_eq!(guard.unix_mode(), Some(0o100_755));
         drop(guard);
+
+        let asks = zip
+            .by_name("claude-agents/agents/bin/room-asks.exe")
+            .unwrap();
+        assert_eq!(asks.unix_mode(), Some(0o100_755));
+        drop(asks);
 
         let root_dir = zip.by_name("claude-agents/").unwrap();
         assert_eq!(root_dir.unix_mode(), Some(0o40_755));
@@ -1081,9 +1108,15 @@ mod tests {
                 Some((c, rest)) => s.first() == Some(c) && glob(rest, &s[1..]),
             }
         }
+        // As in OpenCode, a trailing " *" is optional.
+        let matches = |p: &str| {
+            glob(p.as_bytes(), input.as_bytes())
+                || p.strip_suffix(" *")
+                    .is_some_and(|p| glob(p.as_bytes(), input.as_bytes()))
+        };
         rules
             .iter()
-            .filter(|(k, _)| glob(k.as_bytes(), input.as_bytes()))
+            .filter(|(k, _)| matches(k))
             .next_back()
             .and_then(|(_, v)| v.as_str().map(str::to_owned))
     }
@@ -1168,6 +1201,104 @@ mod tests {
         );
         assert_eq!(resolve(&reviewer, "git tag -l").as_deref(), Some("allow"));
         assert_eq!(resolve(&reviewer, "git tag v1").as_deref(), Some("deny"));
+        let tally = bash_of("tally");
+        for c in [
+            "room-asks",
+            "room-asks --dir /w/x",
+            "~/.claude/agents/bin/room-asks",
+            "git diff -- '*.rs'",
+            "git rev-parse --sq-quote x",
+            "~/.claude/agents/bin/room-asks --dir \"/w/x\" --page 2",
+            "git diff",
+            "git --no-pager diff --stat main...HEAD",
+            "git rev-parse HEAD",
+            "git merge-base main HEAD",
+            "gh issue view 1 --comments",
+            "glab issue view 1",
+            "tea issues 12 --comments",
+            "head -n 5",
+            "wc -l",
+            "cd /w/x",
+        ] {
+            assert_eq!(resolve(&tally, c).as_deref(), Some("allow"), "{c}");
+        }
+        for c in [
+            "gh issue comment 1 -b x",
+            "gh issue close 1",
+            "gh api -X POST repos/a/b/issues",
+            "gh issue view 1 --web",
+            "gh issue view 1 -w",
+            "cat file",
+            "git log",
+            "git commit -m x",
+            "git diff --output=x",
+            "git diff HEAD --outp x",
+            "git -c diff.external=x diff",
+            "GIT_EXTERNAL_DIFF=x git diff",
+            "git diff > f",
+            "room-asks > f",
+            "tee f",
+            "rm /w/.claude/agents/bin/room-asks",
+            "rm ~/.claude/agents/bin/room-asks",
+            "touch x",
+            "bash -c \"touch x\"",
+            "tea issues create",
+            "Out-File x",
+            "Remove-Item x",
+            // Wildcard paths would span a second program's arguments.
+            "\"touch\" \"x/.claude/agents/bin/room-asks\"",
+            "/home/u/anytool /home/u/.claude/agents/bin/room-asks y",
+            "/Users/u/anytool /Users/u/.claude/agents/bin/room-asks y",
+            "C:/Users/u/anytool C:/Users/u/.claude/agents/bin/room-asks y",
+            "/home/u/.claude/agents/bin/room-asks",
+            "$HOME/.claude/agents/bin/room-asks",
+            // Function definitions and the commands inside them.
+            "cd () { touch x; }",
+            "room-asks () { touch x; }",
+            "function cd { touch x; }",
+            "touch x",
+            "[[ -n x ]]",
+            "! git diff",
+            "coproc git diff",
+            "time git diff",
+            "exec touch x",
+            ". ./room-asks",
+            "source ./room-asks",
+            "alias git=touch",
+            "~+/git diff",
+            "/usr/bin/tou?h x/room-asks",
+            "\"cd\" x",
+            "g\"\"it diff",
+            "% Delete",
+            "& .\\git diff",
+            // Arguments that hold a second command or a hidden option.
+            "room-asks $(touch x)",
+            "git diff `touch x`",
+            "room-asks <(touch x)",
+            "git diff a\rRemove-Item x",
+            "git diff a\nRemove-Item x",
+            "git diff a\tx",
+            "git diff a\u{a0}--output=x",
+            "git diff a\u{3000}--output=x",
+            "git diff \u{2014}output=x",
+            "grep \u{2018}x\u{2019}",
+            "git diff a,--output=x",
+            "git diff --% x",
+            "git diff '\" --output=x \"'",
+            "git diff \"a\"\" --output=x \"\"b\"",
+            "git diff @{u}",
+            "git diff $X",
+            "git diff -O/etc/passwd",
+            "git diff --help",
+            "git diff -h",
+            "git rev-parse -h HEAD",
+            "git merge-base --help",
+            "git diff > nul",
+            "git diff >$null",
+            "head < f",
+        ] {
+            assert_eq!(resolve(&tally, c).as_deref(), Some("deny"), "{c}");
+        }
         assert_eq!(
             resolve(&bash_of("scribe"), "git commit -m x").as_deref(),
             Some("allow")
