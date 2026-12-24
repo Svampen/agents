@@ -56,11 +56,9 @@ pub struct Entry {
 #[derive(Debug, Default)]
 pub struct Report {
     pub entries: Vec<Entry>,
-    /// Messages from rooms other than the director; all of them when there
-    /// is no director.
+    /// Messages left out as coming from rooms other than the director. With
+    /// no director this is 0 and a warning counts them.
     pub other_mail: usize,
-    /// Whether a director was recognised.
-    pub director: bool,
     pub warnings: Vec<String>,
 }
 
@@ -245,7 +243,7 @@ impl Collector {
 
 /// `None` when the text is not the user's.
 fn user(text: &str, images: usize, program: bool) -> Option<Ask> {
-    (!nudge::is_skein_nudge(text) && !nudge::is_harness_block(text)).then(|| Ask::User {
+    (!nudge::is_skein_nudge(text) && !nudge::is_peer_message(text)).then(|| Ask::User {
         text: text.to_owned(),
         images,
         program,
@@ -290,6 +288,7 @@ fn opencode_answers(input: &Value, metadata: &Value) -> Vec<AnsweredQuestion> {
                 .filter_map(|a| a.as_str().map(str::to_owned))
                 .collect(),
             notes: None,
+            preview: None,
         })
         .collect()
 }
@@ -307,16 +306,16 @@ fn starts_with_mail(session: &Session) -> bool {
             } => {
                 let from_user = prompt_source.as_deref() == Some("sdk")
                     || matches!(origin_kind.as_deref(), None | Some("human"));
-                (from_user && !nudge::is_harness_block(text)).then_some(text.as_str())
+                (from_user && !nudge::is_peer_message(text)).then_some(text.as_str())
             }
             InputKind::QueuedPrompt { text, .. } => {
-                (!nudge::is_harness_block(text)).then_some(text.as_str())
+                (!nudge::is_peer_message(text)).then_some(text.as_str())
             }
             InputKind::Command { .. } | InputKind::QuestionAnswer { .. } => Some(""),
             InputKind::ToolResult { .. } | InputKind::Compaction => None,
         }),
         Content::OpenCode(messages) => messages.iter().find_map(|m| match &m.kind {
-            MessageKind::User { text } if !nudge::is_harness_block(text) => Some(text.as_str()),
+            MessageKind::User { text } if !nudge::is_peer_message(text) => Some(text.as_str()),
             _ => None,
         }),
     };
@@ -376,6 +375,14 @@ pub fn assemble(sessions: &[Session], from_start: bool) -> Report {
     c.entries
         .dedup_by(|a, b| a.ask == Ask::Compaction && b.ask == Ask::Compaction);
 
+    // Without a director, what was left out may be what was asked.
+    if director.is_none() && other_mail > 0 {
+        c.warnings.push(format!(
+            "messages from rooms left out because no director could be recognised: \
+             {other_mail}; they may include the director's."
+        ));
+        other_mail = 0;
+    }
     if unreadable_rows > 0 {
         c.warnings.insert(
             0,
@@ -385,7 +392,6 @@ pub fn assemble(sessions: &[Session], from_start: bool) -> Report {
     Report {
         entries: c.entries,
         other_mail,
-        director: director.is_some(),
         warnings: c.warnings,
     }
 }

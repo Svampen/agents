@@ -440,8 +440,9 @@ involved.
   with the Skein tools. There is a director only in a linked worktree or a
   removed folder, when the folder's earliest session is among those used
   and starts with Skein's mail nudge; it is the sender of the earliest mail.
-  Mail from other rooms, or all mail when there is no director, is left out
-  and counted.
+  With a director, mail from other rooms is left out and counted. With no
+  director recognised, all mail is left out and a `WARNING:` line on every
+  page gives the count and says it may include the director's.
 - Not images, and not what was said in another room and never sent to this
   one. For Claude Code the number of images is shown. For OpenCode the
   reader gets no attachments: a message without text says it may have been
@@ -456,10 +457,6 @@ involved.
   already there. Those points belong under "Can't tell".
 - Tally can misread an ask or a diff. It is a second pair of eyes, not
   proof.
-- A prompt the user typed that starts with `<` can be missing when Claude
-  Code recorded no origin for it (decided in `skein-harness`).
-- The preview text of an option the user picked is not included:
-  `skein-harness` does not return it.
 - That the reply is shown unedited rests on the orchestrator's prompt;
   nothing enforces it.
 - The `tally` shell allow-list (see Command guard) is a guard against

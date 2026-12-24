@@ -163,6 +163,13 @@ fn messages(mail: &[Value]) -> String {
     json!({"messages": mail}).to_string()
 }
 
+fn left_out_warning(count: usize) -> String {
+    format!(
+        "WARNING: messages from rooms left out because no director could be recognised: \
+         {count}; they may include the director's.\n"
+    )
+}
+
 /// The entry header lines of one page, told apart by the page's own mark.
 fn headers(page: &str) -> Vec<&str> {
     let mark = mark_of(page);
@@ -355,6 +362,54 @@ fn question_answers_declined_and_unanswered() {
 }
 
 #[test]
+fn a_typed_prompt_starting_with_a_tag_is_printed_and_harness_rows_are_not() {
+    let home = Home::new();
+    // As the harness records a prompt it names no origin for.
+    let bare = |text: &str| json!({"type": "user", "message": {"content": text}});
+    let pasted = "<div>a</div> fix this <br>";
+    let quoted = "<system-reminder>quoted</system-reminder> why this <br>";
+    let peer = "<agent-message from=\"x\">peer-words</agent-message>";
+    home.session(&[
+        bare(pasted),
+        prompt(quoted),
+        bare("<bash-stdout>shell-words</bash-stdout><bash-stderr></bash-stderr>"),
+        bare("<system-reminder>\nharness-words\n</system-reminder>"),
+        bare(peer),
+        bare(&format!("Another Claude session sent a message:\n{peer}")),
+    ]);
+
+    let out = home.out();
+    assert_eq!(texts(&out), [pasted, quoted]);
+    assert!(!out.contains("-words"), "{out}");
+}
+
+#[test]
+fn the_preview_of_a_picked_option_is_printed_whole_under_its_answer() {
+    let home = Home::new();
+    let questions = json!([
+        {"question": "Which layout?", "options": [{"label": "rows"}]},
+        {"question": "Which size?", "options": [{"label": "huge"}]},
+    ]);
+    let preview = format!("+---+\n|   |\n+---+\n{}", "é🦀".repeat(300));
+    let mut answered = result("a", "User has answered", false);
+    answered["toolUseResult"] = json!({"questions": questions,
+        "answers": {"Which layout?": "rows", "Which size?": "huge"},
+        "annotations": {"Which layout?": {"preview": preview, "notes": "this one"}}});
+    home.session(&[
+        call("a", "AskUserQuestion", json!({"questions": questions})),
+        answered,
+    ]);
+
+    assert_eq!(
+        texts(&home.out()),
+        [format!(
+            "Question: Which layout?\nAnswer: rows\nPreview of the picked option:\n\
+             {preview}\nNotes: this one\nQuestion: Which size?\nAnswer: huge"
+        )]
+    );
+}
+
+#[test]
 fn director_mail_once_and_other_rooms_counted() {
     let home = Home::new();
     let first = mail("m1", "dir", "build the parser", 0);
@@ -385,6 +440,8 @@ fn director_mail_once_and_other_rooms_counted() {
         )]
     );
     assert!(out.contains("Messages from other rooms, left out: 1\n"));
+    assert!(out.starts_with("Complete as far as the session files show.\n"));
+    assert!(!out.contains("WARNING"), "{out}");
     for hidden in ["peer chatter", "outbound reply", "Call read_messages"] {
         assert!(!out.contains(hidden), "{hidden}");
     }
@@ -416,9 +473,7 @@ fn mail_has_no_director_without_the_first_session_of_a_worktree() {
         assert_eq!(code, 0);
         assert!(!out.contains("peer says"), "{out}");
         assert!(!out.contains("The director ("), "{out}");
-        assert!(
-            out.contains("No director recognised here; messages from rooms, all left out: 1\n")
-        );
+        assert!(out.contains(&left_out_warning(1)), "{out}");
     }
 }
 
@@ -534,18 +589,25 @@ fn opencode_empty_text_and_unread_v1_sessions() {
 #[test]
 fn a_room_the_user_started_has_no_director() {
     let home = Home::new();
-    let mut rows = vec![prompt("start here"), prompt(NUDGE)];
+    let long = "word\n".repeat(6000);
+    let mut rows = vec![prompt(&long), prompt(NUDGE)];
     rows.extend(tool(
         "a",
         MAIL_TOOL,
-        &messages(&[mail("m1", "dir", "later mail", 9)]),
+        &messages(&[
+            mail("m1", "dir", "later mail", 9),
+            mail("m2", "peer", "more mail", 10),
+        ]),
     ));
     home.session(&rows);
 
-    let out = home.out();
-    assert_eq!(texts(&out), ["start here"]);
-    assert!(out.contains("messages from rooms, all left out: 1\n"));
-    assert!(!out.contains("later mail"));
+    let pages = home.pages();
+    assert!(pages.len() > 1);
+    for page in pages {
+        assert!(page.starts_with(&left_out_warning(2)), "{page}");
+        assert!(!page.contains("Complete as far"));
+        assert!(!page.contains("later mail") && !page.contains("more mail"));
+    }
 }
 
 #[test]
@@ -886,7 +948,7 @@ fn anything_the_user_did_before_the_nudge_means_no_director() {
 
         let out = home.out();
         assert!(!out.contains("peer says"), "{before:?}\n{out}");
-        assert!(out.contains("messages from rooms, all left out: 1\n"));
+        assert!(out.contains(&left_out_warning(1)), "{out}");
     }
 }
 

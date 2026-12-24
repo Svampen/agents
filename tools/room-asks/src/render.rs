@@ -56,12 +56,11 @@ pub fn header(
     let _ = writeln!(out, "Sessions: {}", named.join(", "));
     let _ = writeln!(out, "Entries: {}", report.asks());
     if report.other_mail > 0 {
-        let label = if report.director {
-            "Messages from other rooms, left out"
-        } else {
-            "No director recognised here; messages from rooms, all left out"
-        };
-        let _ = writeln!(out, "{label}: {}", report.other_mail);
+        let _ = writeln!(
+            out,
+            "Messages from other rooms, left out: {}",
+            report.other_mail
+        );
     }
     let _ = writeln!(
         out,
@@ -169,6 +168,10 @@ fn block(entry: &Entry, zone: &TimeZone, tag: &str) -> String {
                 }
                 for answer in &q.answers {
                     let _ = writeln!(out, "Answer: {answer}");
+                }
+                if let Some(preview) = &q.preview {
+                    out.push_str("Preview of the picked option:\n");
+                    push_text(&mut out, preview);
                 }
                 if let Some(notes) = &q.notes {
                     let _ = writeln!(out, "Notes: {notes}");

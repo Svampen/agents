@@ -509,7 +509,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 [[package]]
 name = "skein-harness"
 version = "0.1.0"
-source = "git+https://github.com/timeloop-vault/skein.git?branch=main#aa97c3030ec25b177b8101dd4a850b86789689ea"
+source = "git+https://github.com/timeloop-vault/skein.git?branch=main#49cb4c6faad40a1121993df488c53cf9d7c7ad3a"
 dependencies = [
  "rusqlite",
  "serde",
@@ -522,7 +522,7 @@ dependencies = [
 [[package]]
 name = "skein-proto"
 version = "0.1.0"
-source = "git+https://github.com/timeloop-vault/skein.git?branch=main#aa97c3030ec25b177b8101dd4a850b86789689ea"
+source = "git+https://github.com/timeloop-vault/skein.git?branch=main#49cb4c6faad40a1121993df488c53cf9d7c7ad3a"
 dependencies = [
  "serde",
  "serde_json",

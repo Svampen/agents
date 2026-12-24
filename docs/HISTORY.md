@@ -24,7 +24,8 @@ committed work before asking for sign-off, passes pointers only and shows
 the reply unedited. A new tool, `tools/room-asks`, prints the director's and
 user's messages, answers with their questions and review comments, reading
 session stores only through `skein-harness` (reader added in
-timeloop-vault/skein#1128); tally reads the issue itself. A new allow-list
+timeloop-vault/skein#1128 and extended in
+timeloop-vault/skein#1131); tally reads the issue itself. A new allow-list
 shell policy, `tally`, exists in agent-guard and in OpenCode. The newer
 `skein-harness` needs rusqlite 0.41, so `harness-cost` moved from 0.34 to
 0.41. The live guard and binaries change only after `install.*` is re-run.
@@ -45,7 +46,8 @@ asks, because they are the user's own words.
 **Measured:** two rounds on finished rooms, 13 runs, `claude-opus-5-6`, Claude Code
 only. The collector was checked by hand against four sessions (three with 4
 entries, one with 19): no message missing, cut, repeated or mislabelled; the
-preview text of a picked option is not shown. Round 1 (three small rooms, two
+preview text of a picked option was not shown in the trial and is included
+since. Round 1 (three small rooms, two
 runs each): every reply had the right shape and counts that added up, real gaps
 were found, but each one also listed "tests pass" under "can't tell", one listed
 a reporting step as an ask and one gave a made-up example. The prompt now leaves
