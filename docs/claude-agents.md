@@ -330,13 +330,42 @@ could relay a yes for those three actions. Accepted for a single-user
 trial, which is why the exception is that narrow. Unmeasured so far.
 Picture: [liaison.html](explainers/liaison.html).
 
+### Room modes: guided and autonomous (roster v5.63)
+
+Picture: [room-modes.html](explainers/room-modes.html). Role text:
+"Autonomous rooms" in `director.md` and `orchestrator.md`.
+
+The brief names the mode; no mode named means guided. The director proposes it
+with a one-line reason and the user can switch it before go.
+
+| | Guided (default) | Autonomous |
+|---|---|---|
+| For | any work, also when the design is open | settled design only |
+| Before go | proposal | proposal plus ready check: machines, logins, tools, test slots, design, limits |
+| Small points | asked in the decision pass before `review` | decided by the room and logged |
+| Stops for | open points and the Safety list | security boundary, scope or settled design, credentials, irreversible or other Safety-list actions, a limit |
+| Sign-off | approves the commit; landing needs a further yes | approves and lands that exact commit |
+| Archiving | asked after landing | standing yes given with the go |
+
+The landing yes is the user's own sign-off, given after the room said in its
+own pane that signing off lands that commit. A director's message cannot give
+it: `landing: your turn — <task>`, its answer to the room's
+`landing: ready — <task>`, only sets the order, so main does not move under a
+signed commit. Skein does not wake a room on sign-off, so the user also presses
+"Nudge: land" in the review pane or writes to the room. A new commit makes the
+sign-off stale, and then nothing lands. The standing yes for archiving comes
+only from the user in the director's room, never through a liaison.
+
 ### Director: archive and sweep (roster v5.53)
 
 When the director archives a finished room (it reported `done`, or
 `landed` with no remaining work), its question offers three options:
 (1) archive, remove the room's worktree and delete its merged branch
 (recommended); (2) archive only; (3) keep open. One yes may cover a batch
-of rooms.
+of rooms. For an autonomous room that landed, the standing yes given with the
+go replaces the question (option 1): the same checks run, plus
+`git merge-base --is-ancestor <branch> main` before `close_room`, and a failed
+check before archiving brings the question back.
 
 Before asking, the director runs read-only checks in its own room:
 `git worktree list --porcelain` once (a room qualifies for removal only if
@@ -376,7 +405,8 @@ never happens on a relayed yes.
 flowchart TD
     A["Room reports done, or landed with no work left"] --> B["get_room: sign-off approved, not stale"]
     B --> P["Checks: linked worktree on room branch, clean tree"]
-    P --> C{"Ask: which option?"}
+    P -->|"guided, or a check failed"| C{"Ask: which option?"}
+    P -->|"autonomous with standing yes, branch on main"| E
     C -->|"3 keep open"| Z1["End"]
     C -->|"2 archive only, or room not qualifying or dirty"| D["close_room"]
     D --> Z2["End"]

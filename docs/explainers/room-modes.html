@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Room modes: guided and autonomous</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #fbfaf7;
+    --fg: #1f2328;
+    --muted: #57606a;
+    --accent: #0b5fc4;
+    --accent-2: #b35900;
+    --surface: #ffffff;
+    --border: #c9ced6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c;
+      --fg: #e6e8eb;
+      --muted: #a3acb8;
+      --accent: #6cb0ff;
+      --accent-2: #ffb454;
+      --surface: #1d2229;
+      --border: #3a424d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 2rem 1rem 4rem;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 1.125rem;
+    line-height: 1.6;
+    text-align: left;
+  }
+  main { max-width: 64rem; margin: 0 auto; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 .25rem; }
+  h2 { font-size: 1.4rem; margin: 2.5rem 0 1rem; }
+  .lede { color: var(--muted); margin: 0 0 1rem; }
+  .scene {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    align-items: start;
+  }
+  @media (min-width: 52rem) {
+    .scene { grid-template-columns: 3fr 2fr; }
+  }
+  figure {
+    margin: 0;
+    padding: 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: .75rem;
+  }
+  figure svg { width: 100%; height: auto; display: block; color: var(--fg); }
+  figcaption { margin-top: .75rem; font-weight: 600; }
+  .source { margin: .5rem 0 0; font-size: .9rem; color: var(--muted); }
+  ol.steps { margin: 0; padding-left: 1.5rem; }
+  ol.steps li { margin-bottom: .9rem; padding-left: .25rem; }
+  ol.steps li::marker { color: var(--accent); font-weight: 700; }
+  .prose p { margin: 0 0 .9rem; }
+  code { font: .92em ui-monospace, Consolas, monospace; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); }
+  th, td { text-align: left; padding: .55rem .75rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-size: .95rem; }
+  .risk {
+    margin-top: 1.5rem;
+    padding: 1rem 1.25rem;
+    background: var(--surface);
+    border: 2px solid var(--accent-2);
+    border-radius: .75rem;
+  }
+  .risk h3 { margin: 0 0 .4rem; font-size: 1.1rem; color: var(--accent-2); }
+  .risk p { margin: 0; }
+
+  /* Box, badge and arrow styling: variables and currentColor only. */
+  .box { fill: var(--surface); stroke: var(--accent); stroke-width: 2.5; }
+  .box-l { fill: var(--surface); stroke: var(--accent-2); stroke-width: 2.5; }
+  .zone { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 7 5; }
+  .badge { fill: var(--accent); }
+  .badge-n { fill: var(--bg); font: 700 14px system-ui, sans-serif; text-anchor: middle; }
+  .label { fill: currentColor; font: 600 16px system-ui, sans-serif; text-anchor: middle; }
+  .rowname { fill: currentColor; font: 700 17px system-ui, sans-serif; }
+  .sub { fill: var(--muted); font: 13px system-ui, sans-serif; text-anchor: middle; }
+  .sub-l { fill: var(--muted); font: 13px system-ui, sans-serif; text-anchor: start; }
+  .msg { fill: currentColor; font: 12px ui-monospace, Consolas, monospace; text-anchor: start; }
+  .arrow { stroke: var(--accent-2); stroke-width: 3; fill: none; }
+  .read { stroke: var(--accent); stroke-width: 3; fill: none; stroke-dasharray: 8 5; }
+  .plain { stroke: var(--muted); stroke-width: 2; fill: none; }
+  .life { stroke: var(--border); stroke-width: 2; stroke-dasharray: 4 4; }
+  .mk { fill: var(--accent-2); }
+  .mk2 { fill: var(--accent); }
+  .no { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+  @media (min-width: 40rem) { .no { grid-template-columns: 1fr 1fr; } }
+  .no li { background: var(--surface); border: 2px solid var(--accent-2); border-radius: .75rem; padding: .75rem 1rem; }
+  pre { margin: 0; padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: .75rem; white-space: pre-wrap; font: .95rem/1.6 ui-monospace, Consolas, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Room modes: guided and autonomous</h1>
+  <p class="lede">Guided asks you along the way. Autonomous asks at the start and at the end.</p>
+
+  <h2>Where you are needed</h2>
+  <figure>
+    <svg viewBox="0 0 1180 290" role="img" aria-label="In a guided room you are needed at five of six steps; in an autonomous room only at the go and at the sign-off.">
+      <defs><marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mk" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<text class="rowname" x="10" y="36">Guided (default)</text>
+<rect class="box-l" x="10" y="50" width="168" height="74" rx="12"/><text class="label" x="94" y="82">You say go</text><text class="sub" x="94" y="104">to the proposal</text>
+<circle class="badge" cx="94" cy="50" r="13"/><text class="badge-n" x="94" y="55">1</text>
+<rect class="box" x="208" y="50" width="168" height="74" rx="12"/><text class="label" x="292" y="82">Room works</text><text class="sub" x="292" y="104">asks when needed</text>
+<line class="arrow" x1="179" y1="87" x2="204" y2="87" marker-end="url(#head)"/>
+<circle class="badge" cx="292" cy="50" r="13"/><text class="badge-n" x="292" y="55">2</text>
+<rect class="box-l" x="406" y="50" width="168" height="74" rx="12"/><text class="label" x="490" y="82">You answer</text><text class="sub" x="490" y="104">all open points</text>
+<line class="arrow" x1="377" y1="87" x2="402" y2="87" marker-end="url(#head)"/>
+<circle class="badge" cx="490" cy="50" r="13"/><text class="badge-n" x="490" y="55">3</text>
+<rect class="box-l" x="604" y="50" width="168" height="74" rx="12"/><text class="label" x="688" y="82">You sign off</text><text class="sub" x="688" y="104">the commit</text>
+<line class="arrow" x1="575" y1="87" x2="600" y2="87" marker-end="url(#head)"/>
+<circle class="badge" cx="688" cy="50" r="13"/><text class="badge-n" x="688" y="55">4</text>
+<rect class="box-l" x="802" y="50" width="168" height="74" rx="12"/><text class="label" x="886" y="82">You say land</text><text class="sub" x="886" y="104">push, main</text>
+<line class="arrow" x1="773" y1="87" x2="798" y2="87" marker-end="url(#head)"/>
+<circle class="badge" cx="886" cy="50" r="13"/><text class="badge-n" x="886" y="55">5</text>
+<rect class="box-l" x="1000" y="50" width="168" height="74" rx="12"/><text class="label" x="1084" y="82">You say archive</text><text class="sub" x="1084" y="104">room and folder</text>
+<line class="arrow" x1="971" y1="87" x2="996" y2="87" marker-end="url(#head)"/>
+<circle class="badge" cx="1084" cy="50" r="13"/><text class="badge-n" x="1084" y="55">6</text>
+<text class="rowname" x="10" y="186">Autonomous</text>
+<rect class="box-l" x="10" y="200" width="168" height="74" rx="12"/><text class="label" x="94" y="232">You say go</text><text class="sub" x="94" y="254">ready check done</text>
+<circle class="badge" cx="94" cy="200" r="13"/><text class="badge-n" x="94" y="205">1</text>
+<rect class="box" x="208" y="200" width="168" height="74" rx="12"/><text class="label" x="292" y="232">Room works</text><text class="sub" x="292" y="254">decides and logs</text>
+<line class="arrow" x1="179" y1="237" x2="204" y2="237" marker-end="url(#head)"/>
+<circle class="badge" cx="292" cy="200" r="13"/><text class="badge-n" x="292" y="205">2</text>
+<rect class="box" x="406" y="200" width="168" height="74" rx="12"/><text class="label" x="490" y="232">Waits its turn</text><text class="sub" x="490" y="254">rebases on main</text>
+<line class="arrow" x1="377" y1="237" x2="402" y2="237" marker-end="url(#head)"/>
+<circle class="badge" cx="490" cy="200" r="13"/><text class="badge-n" x="490" y="205">3</text>
+<rect class="box-l" x="604" y="200" width="168" height="74" rx="12"/><text class="label" x="688" y="232">You sign off</text><text class="sub" x="688" y="254">diff, tally, log</text>
+<line class="arrow" x1="575" y1="237" x2="600" y2="237" marker-end="url(#head)"/>
+<circle class="badge" cx="688" cy="200" r="13"/><text class="badge-n" x="688" y="205">4</text>
+<rect class="box" x="802" y="200" width="168" height="74" rx="12"/><text class="label" x="886" y="232">Room lands</text><text class="sub" x="886" y="254">that exact commit</text>
+<line class="arrow" x1="773" y1="237" x2="798" y2="237" marker-end="url(#head)"/>
+<circle class="badge" cx="886" cy="200" r="13"/><text class="badge-n" x="886" y="205">5</text>
+<rect class="box" x="1000" y="200" width="168" height="74" rx="12"/><text class="label" x="1084" y="232">Director tidies</text><text class="sub" x="1084" y="254">room and folder</text>
+<line class="arrow" x1="971" y1="237" x2="996" y2="237" marker-end="url(#head)"/>
+<circle class="badge" cx="1084" cy="200" r="13"/><text class="badge-n" x="1084" y="205">6</text>
+    </svg>
+    <figcaption>Orange boxes need you. Blue boxes run without you.</figcaption>
+  </figure>
+  <p class="source">Source. Renders: "Room modes" in docs/claude-agents.md and "Autonomous rooms" in agents/src/roles/director.md and orchestrator.md. Non-normative: the text there is authoritative.</p>
+
+  <h2>An autonomous room, step by step</h2>
+  <ol class="steps">
+    <li><strong>You say go.</strong> The design is settled. The director has checked that machines, logins, tools and test slots work. Your go also says yes to tidying up after landing, unless you leave that out.</li>
+    <li><strong>The room works.</strong> It decides small points and logs each one: the choice, the alternative, how to undo it.</li>
+    <li><strong>It waits its turn.</strong> One room lands at a time. When its turn comes it moves its work on top of the newest main and tests again.</li>
+    <li><strong>You sign off.</strong> You see the diff, tally's reply and the decision log together. The room tells you that signing off also lands this commit. Then press "Nudge: land" or write to the room, because a sign-off does not wake it.</li>
+    <li><strong>The room lands.</strong> It pushes, opens a pull request if the project uses them, and moves main once CI is green.</li>
+    <li><strong>The director tidies up.</strong> It archives the room and removes its folder and merged branch, after the usual checks.</li>
+  </ol>
+
+  <h2>When an autonomous room still stops</h2>
+  <ul class="no">
+    <li><strong>Security.</strong> A security boundary is touched.</li>
+    <li><strong>Scope.</strong> The scope or the settled design would change.</li>
+    <li><strong>Credentials.</strong> A login or key is needed.</li>
+    <li><strong>No way back.</strong> The action cannot be undone, or is another one that always needs your yes, such as a force push.</li>
+    <li><strong>A limit.</strong> The diff is too big or there were too many review rounds. The room proposes a split.</li>
+  </ul>
+  <p>It first finishes everything else, then asks all its questions at once.</p>
+
+  <div class="risk">
+    <h3>What your sign-off covers</h3>
+    <p>Only the exact commit you signed, and only landing it. A new commit needs a new sign-off. A director or a liaison cannot give this yes for you.</p>
+  </div>
+</main>
+</body>
+</html>

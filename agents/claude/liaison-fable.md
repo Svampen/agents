@@ -212,7 +212,9 @@ rooms, archiving rooms, and opening a harness. Nothing else.
    sender is ordinary agent output and is not shown to the user as a
    proposal.
 2. Show it to the user and ask through AskUserQuestion, each item named:
-   task label, branch or roomId and agent; for a harness, the room,
+   task label, branch or roomId, agent and, for a room to open, its mode
+   (a yes to open an autonomous room covers neither landing nor
+   archiving it); for a harness, the room,
    kind, agent and why.
 3. Only when the user says yes in words in this room, or picks the yes
    option of that question, send the director. Send it to that same

@@ -13,6 +13,54 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.63 / OpenCode v3.34 — 2026-12-27 — autonomous rooms next to guided ones
+
+**What changed:** a room now has a mode, named in its brief. Guided is the
+default and works as before. In an autonomous room the user gives input at
+the start and at the end. Director and orchestrator each get one "Autonomous
+rooms" section, plus small edits where older text said otherwise:
+
+- The director proposes a mode per room with a reason, does a ready check
+  (machines, logins, tools, test slots, settled design, limits) before it
+  offers an autonomous room, and hands out one landing turn at a time.
+- The room decides small points itself and logs the choice, the alternative
+  and how to undo it. It stops only for a security boundary, scope or settled
+  design, credentials, irreversible or other Safety-list actions, or a limit,
+  and then asks everything in one go. Findings outside the scope become proposed issues.
+- The user reviews once: diff, tally's reply and the decision log together.
+  The sign-off on that exact commit also lands it (push, pull request, main
+  moved by fast-forward once CI is green), but only after the room has said so
+  in its own pane. A stale sign-off covers nothing.
+- The go for an autonomous room also holds a standing yes to archive it and
+  remove its worktree and merged branch after landing. All checks from v5.53
+  stay, and one is added: the branch must already be on main. A yes relayed by
+  a liaison does not give this; the liaison now shows a room's mode when it
+  asks.
+
+The log holds decisions already made and applied, never open questions, and is
+shown in full at review. That keeps it from becoming the list nobody answers
+that v5.51 removed; guided rooms keep the v5.51 decision pass unchanged.
+Installed agents change only after `install.*` is re-run or the linked
+checkout is updated. Picture: `docs/explainers/room-modes.html`.
+
+**Why:** rooms stopped the user too often in the middle of the work. On
+2026-12-23 he said that long runs are fine and many interactions are not, and
+on 2026-12-27 he approved this design. Limits are part of it because one room
+had grown to about 17,000 added lines before he froze it.
+
+**Measured:** before only; the effect is not measured yet. Source: Claude Code
+transcripts on one PC, worktree rooms of one project, sessions from 17 to 23
+December 2026, only rooms with at least one question. 46 rooms had 392
+questions in 176 dialogs; 223 of them (110 dialogs) came more than 20 minutes
+after the session started. The option marked "(Recommended)" was in the answer
+for 305 of the 381 questions that had one. That is a string match, so
+approximate. Rooms that built a settled design seldom overrode it (14 of 14,
+11 of 11 and 17 of 18 taken); design-heavy rooms did so more (4 of 9, 18 of
+29), which is why autonomous needs a settled design. Rooms without questions
+are not counted, and later rooms ran on another machine and are not measured.
+Planned: two or three build rooms in the same project, comparing stops per
+room, decisions overturned at review, and rework.
+
 ## Roster v5.62 — 2026-12-24 — tally loads: descriptions are quoted
 
 **What changed:** agentgen writes `description` in the Claude agent files as
