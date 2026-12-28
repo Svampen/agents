@@ -13,11 +13,11 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
 
     agents/
       src/               # EDIT HERE: the single source for both harnesses
-        roles/           #   11 roles (orchestrator, director, liaison, explore, coder, scribe,
+        roles/           #   10 roles (orchestrator, director, explore, coder, scribe,
                          #   reviewer, tally, analyst, researcher, operator): TOML
                          #   frontmatter + templated body, one file per role
         variants.toml    #   variants (orchestrator-fable/-opus, director-fable/-opus,
-                         #   liaison-fable/-opus, analyst-opus ...) and which `harnesses` each is emitted for
+                         #   analyst-opus ...) and which `harnesses` each is emitted for
         opencode/
           permissions.toml  # bash policies mirroring agent-guard modes, global permission
           profiles/      #   copilot/openrouter plus optional self-hosted-model profiles .jsonc,

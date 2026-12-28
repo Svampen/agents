@@ -13,7 +13,6 @@
   "agent": {
     "orchestrator": { "model": "openrouter/anthropic/claude-opus-5" },
     "director": { "model": "openrouter/anthropic/claude-opus-5" },
-    "liaison": { "model": "openrouter/anthropic/claude-opus-5" },
     "explore": { "model": "openrouter/anthropic/claude-haiku-4.5" },
     "coder": { "model": "openrouter/anthropic/claude-sonnet-5" },
     "scribe": { "model": "openrouter/anthropic/claude-haiku-4.5" },
@@ -24,7 +23,6 @@
     "operator": { "model": "openrouter/anthropic/claude-sonnet-5" },
     "orchestrator-opus": { "model": "openrouter/anthropic/claude-opus-5" },
     "director-opus": { "model": "openrouter/anthropic/claude-opus-5" },
-    "liaison-opus": { "model": "openrouter/anthropic/claude-opus-5" },
     "analyst-opus": { "model": "openrouter/anthropic/claude-opus-5" }
   }
 }

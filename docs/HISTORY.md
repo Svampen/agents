@@ -13,6 +13,37 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.64 / OpenCode v3.35 — 2026-12-28 — liaison dropped, room links in the director
+
+**What changed:** the liaison role, its variants (`liaison-fable`,
+`liaison-opus`), its explainer and the director's relayed-yes exception are
+gone. Opening a room, archiving a room and opening a harness now need the
+user's yes in the director's own room, with no exception. Two rules that lived
+only in the liaison parts are kept in the director: never open rooms in another
+repository, and fast-forward main before deleting a merged branch.
+
+The director now gives Skein's full link, exactly as Skein returned it, next to
+the task label whenever it points the user to a room, TL;DR, questions and
+tables included, and a harness link when one harness is meant. It never builds
+or shortens a link, and falls back to label and branch if Skein returns none.
+This is in the director only: the user decided not to add it to the
+orchestrator.
+
+A gitignored OpenCode profile base in `agents/src/opencode/profiles.local/`
+that still names `liaison` or `liaison-opus` under `agent` keeps working:
+`agentgen` drops those entries from the generated config without a warning,
+and `--check` passes. Remove the two lines at leisure.
+
+**Why:** the user never used the liaison. It may come back; the last commit that
+contains it is 9aa2384. For the links: the user works in Skein and got links
+only sometimes, because the prompt never mentioned them. Checked on Skein
+0.5.26: `list_rooms` and `get_room` return the room's `url`, `list_harnesses`
+a link per harness, `open_harness` none; the `create_room` description says it
+returns `url` and `harnessUrl`.
+
+**Measured:** not measured. Installed agents change only after `install.*` is
+re-run or the linked checkout is updated.
+
 ## Roster v5.63 / OpenCode v3.34 — 2026-12-27 — autonomous rooms next to guided ones
 
 **What changed:** a room now has a mode, named in its brief. Guided is the

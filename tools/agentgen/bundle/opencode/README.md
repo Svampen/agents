@@ -1,14 +1,14 @@
 # OpenCode agents (GitHub Copilot)
 
-An OpenCode agent roster installed as global agent files: three primary agents
-(orchestrator, director, liaison) that delegate to explore, researcher, analyst, coder,
+An OpenCode agent roster installed as global agent files: two primary agents
+(orchestrator, director) that delegate to explore, researcher, analyst, coder,
 operator, scribe, reviewer and tally subagents, all on GitHub Copilot models. Installing it
 and running the orchestrator and subagents needs `opencode` on your PATH and
 nothing else.
 
 [Skein](https://github.com/timeloop-vault/skein) is optional. It is a desktop IDE
 (a prototype) that runs coding agents in rooms, each pinned to a folder and a
-task. Only the director and liaison need it, because they work through its
+task. Only the director needs it, because it works through its
 tools; the orchestrator and the subagents work without it. The Skein notes below
 apply only if you use it.
 
@@ -111,11 +111,11 @@ approach.
     oc
 
 Then, once, type `/connect` and choose GitHub Copilot. Tab switches between the
-three primary agents, orchestrator, director and liaison.
+two primary agents, orchestrator and director.
 
 ## Models
 
-orchestrator, director, liaison and tally: `github-copilot/claude-opus-5.5`. coder,
+orchestrator, director and tally: `github-copilot/claude-opus-5.5`. coder,
 reviewer, analyst, researcher and operator: `claude-sonnet-5.5`. explore and scribe:
 `claude-haiku-4.5`. If a model is missing from the picker, an organization
 admin may need to enable it in the Copilot policy settings.
@@ -132,8 +132,7 @@ nothing else breaks.
 ## In Skein
 
 - Pick agent `director` for a main-branch room and `orchestrator` for worktree
-  rooms. Pick `liaison` in a room of its own as the single contact for all
-  directors (it has no shell and cannot notify; it tells you in chat).
+  rooms.
 - Skein's own agent API (the `skein_*` tools) is injected automatically.
 - Add `OPENCODE_ENABLE_EXA=1` to Skein's extra environment settings so the
   researcher's websearch works.

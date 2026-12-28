@@ -14,7 +14,6 @@
   "agent": {
     "orchestrator": { "model": "github-copilot/claude-opus-5.5" },
     "director": { "model": "github-copilot/claude-opus-5.5" },
-    "liaison": { "model": "github-copilot/claude-opus-5.5" },
     "explore": { "model": "github-copilot/claude-haiku-4.5" },
     "coder": { "model": "github-copilot/claude-sonnet-5.5" },
     "scribe": { "model": "github-copilot/claude-haiku-4.5" },
@@ -25,7 +24,6 @@
     "operator": { "model": "github-copilot/claude-sonnet-5.5" },
     "orchestrator-opus": { "model": "github-copilot/claude-opus-5.5" },
     "director-opus": { "model": "github-copilot/claude-opus-5.5" },
-    "liaison-opus": { "model": "github-copilot/claude-opus-5.5" },
     "analyst-opus": { "model": "github-copilot/claude-opus-5.5" }
   }
 }

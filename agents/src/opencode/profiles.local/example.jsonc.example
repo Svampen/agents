@@ -33,7 +33,6 @@
   "agent": {
     "orchestrator": { "model": "selfhosted/my-model" },
     "director": { "model": "selfhosted/my-model" },
-    "liaison": { "model": "selfhosted/my-model" },
     "explore": { "model": "selfhosted/my-model" },
     "coder": { "model": "selfhosted/my-model" },
     "scribe": { "model": "selfhosted/my-model" },
@@ -44,7 +43,6 @@
     "operator": { "model": "selfhosted/my-model" },
     "orchestrator-opus": { "model": "selfhosted/my-model" },
     "director-opus": { "model": "selfhosted/my-model" },
-    "liaison-opus": { "model": "selfhosted/my-model" },
     "analyst-opus": { "model": "selfhosted/my-model" }
   }
 }

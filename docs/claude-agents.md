@@ -154,7 +154,7 @@ style is a project's `docs/design/architecture.md` (Mermaid) and
 
 ## How the Claude files are generated
 
-Source: `agents/src/roles/<role>.md`, one per role (11), shared with
+Source: `agents/src/roles/<role>.md`, one per role (10), shared with
 OpenCode, and `agents/src/variants.toml` for model/effort variants. A
 role is TOML frontmatter (`+++`) plus a body written with tags
 (`{{tool:read}}`, `{{skein:x}}`, `{{harness}}`, `{{agent}}` (the output agent's own name), `{{#claude}}...{{/claude}}`)
@@ -180,8 +180,8 @@ the id `shell` standing for `Bash, PowerShell` at that position; then
 `readonly`, `build`, `git` or `tally` also gets the one-line `hooks` entry that
 runs `agent-guard <policy>` (see Command guard); `full` and `none` get
 none. Variants stamp `model`/`effort` from `variants.toml`;
-`orchestrator-*` and `director-*` and `liaison-fable` are Claude-only,
-`liaison-opus` and `analyst-opus` are in both rosters.
+`orchestrator-fable` and `director-fable` are Claude-only,
+`orchestrator-opus`, `director-opus` and `analyst-opus` are in both rosters.
 
 The `mcp` field (verified 2026-11-30) lists whole project MCP servers by
 their exact `.mcp.json` key; the roster does not configure the servers.
@@ -277,9 +277,6 @@ ship stale output.
 | director | inherits (pick with `/model`) | main session for a Skein main-branch room; plans with the user, opens worktree rooms via `create_room`, tracks them via Skein's room listing and mail, archives finished rooms via `close_room` on the user's yes, opens harnesses in rooms it created on the user's yes and closes ones it opened; no Edit/Write/LSP, writes no code itself |
 | director-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
 | director-opus | opus, effort high | same body, stamped from `variants.toml` |
-| liaison | inherits (pick with `/model`) | main session of its own Skein room; the user's single contact for all directors, a peer beside them; answers status from Skein's read verbs, passes requests to the owning repo's director, never creates or archives rooms or harnesses, never answers a director's question for the user; no shell, files, web or subagents; color pink (shared with researcher, the color set is exhausted) |
-| liaison-fable | fable, effort xhigh | same body, stamped from `variants.toml` |
-| liaison-opus | opus, effort high | same body, stamped from `variants.toml` |
 | explore | haiku | fact-finding, one narrow question, read-only, short summary |
 | analyst | sonnet | judgment: risk, security, design-conformance; read-only, may run tests |
 | analyst-opus | opus | same body, stamped from `variants.toml`, for questions that warrant it |
@@ -289,46 +286,6 @@ ship stale output.
 | tally | opus | asked versus done: compares the collected asks with the diff before sign-off; shell only, read-only, no verdict; color cyan (shared with explore) |
 | researcher | sonnet | facts outside the repo (docs, releases, models, upstream issues); read-only, sourced answer |
 | operator | sonnet | live tests, benchmarks, downloads, deploys; scratchpad scripts, no tracked edits, restores state |
-
-### Liaison and the relayed yes (roster v5.42)
-
-The liaison is a trial for long-lived per-repo directors that talk to each
-other with one user contact and no top layer. Its tools are
-`AskUserQuestion`, `PushNotification` (Claude only), the Skein read verbs
-plus `send_message`/`read_messages`, and Hindsight recall/retain: no
-shell (so no agent-guard hook), no file tools, no web, no subagents.
-Rooms keep one owner, the repo's director, so the liaison asks it instead
-of creating anything. It finds directors by the `agent` field in
-`list_harnesses` (`director` or `director-*`).
-
-Directors push one line (`liaison: <blocked|review|landed|done|waiting> — <task label> — room <roomId>`) to
-each known liaison when they tell the user about a room's `blocked`,
-`review`, `landed` or `done`, or ask the user something. To keep the
-cost down a director looks liaisons up with one `list_harnesses` call at
-the start of work and after a compaction only; a liaison that starts
-later announces itself with one `liaison: online` line. A per-turn
-`list_harnesses` would stay in the director's long-lived context (the
-result covers every room on the machine); one hello per liaison session
-costs each director a single turn.
-
-A yes relayed by a liaison counts as the user's yes for exactly three
-director actions: opening rooms, archiving rooms, opening a harness. The
-director first checks that the message's sending room has a harness with
-a `liaison`/`liaison-*` agent in `list_harnesses`, and acts only on items
-it proposed itself (`liaison: proposal — <open rooms|archive rooms|open harness>`) that the
-relayed yes (`liaison: relayed yes — ...`) lists, replying
-`liaison: done — ...` or `liaison: refused — <reason>`. A proposal is
-used once.
-Merge, push, pull request, sign-off and everything else still need the
-user's yes in the room concerned; "continuing in a fresh harness" is not
-covered. The fast-forward of main that belongs to an open-rooms proposal
-is covered when the proposal named it.
-
-Known risk: the check rests on the agent name Skein reports. Anything
-able to start a harness with a `liaison-*` agent name on the machine
-could relay a yes for those three actions. Accepted for a single-user
-trial, which is why the exception is that narrow. Unmeasured so far.
-Picture: [liaison.html](explainers/liaison.html).
 
 ### Room modes: guided and autonomous (roster v5.63)
 
@@ -354,7 +311,7 @@ it: `landing: your turn — <task>`, its answer to the room's
 signed commit. Skein does not wake a room on sign-off, so the user also presses
 "Nudge: land" in the review pane or writes to the room. A new commit makes the
 sign-off stale, and then nothing lands. The standing yes for archiving comes
-only from the user in the director's room, never through a liaison.
+only from the user in the director's own room.
 
 ### Director: archive and sweep (roster v5.53)
 
@@ -395,11 +352,9 @@ On option 1, per room, in order, stopping that room at the first failure:
 Any refusal or failed check, including a lingering Windows file lock, stops
 that room's remaining steps, is reported to the user, and is never retried
 or forced. A room left archived with its worktree is picked up by a later
-`worktree-sweep`. Other rooms in the batch continue. A liaison's relayed yes
-covers archiving only. The director then runs the checks above and asks the
-user in its own room whether to remove the worktree and branch; on a yes
-there it runs steps 3 to 6, fast-forwarding main first if it moved. Removal
-never happens on a relayed yes.
+`worktree-sweep`. Other rooms in the batch continue. Removing a worktree
+needs the user's explicit yes to the removal itself, in the director's own
+room; a yes to archiving alone does not cover it.
 
 ```mermaid
 flowchart TD
@@ -422,14 +377,9 @@ flowchart TD
     F -->|"no"| S
     G -->|"no"| S
     H -->|"refused"| S
-    R["Relayed yes from liaison"] -.-> D
-    D -.->|"after relayed yes"| Q["Ask in director room: remove?"]
-    Q -.->|"yes, then step 3"| F
 ```
 
 Picture of the flow above; renders this section, which is authoritative.
-The relayed yes (dashed edge) reaches only archive only; removal then needs
-the user's yes in the director's own room.
 
 Verified from Skein's source (as read in Skein's source on 2026-12-09):
 archiving only flags the room archived; the worktree, branch and record
@@ -620,7 +570,6 @@ tools and neither harness documents image results in subagents.
 |---|---|
 | orchestrator (+ variants) | `list_comments`, `get_comment`, `get_diff`, `reply`, `mark_addressed`, `review_status`, `send_message`, `read_messages`, `message_history`, `find_rooms_for_path`, `list_rooms`, `get_room`, `list_harnesses`, `skein_info`, `open_harness` and `close_harness` (both own room only), the nine design-pane verbs (`list_design_harnesses`, `get_design_state`, `open_design_entry`, `set_design_device`, `show_element`, `invoke_element`, `show_changes`, `get_design_screenshot`, `show_design_pane`; `show_design_pane` and `reveal` only on user request), plus `Skill` for the skein-review skill |
 | director (+ variants) | `create_room`, `close_room`, `open_harness` and `close_harness` (both rooms it created), `list_rooms`, `get_room`, `list_harnesses`, `skein_info`, `send_message`, `read_messages`, `message_history`, `review_status`, `find_rooms_for_path` |
-| liaison (+ variants) | `list_rooms`, `get_room`, `list_harnesses`, `find_rooms_for_path`, `message_history`, `read_messages`, `send_message`, `skein_info`; no `create_room`, `close_room`, `open_harness`, `close_harness` or `review_status` |
 | scribe | `review_status`, the gate before push/PR |
 | coder | `get_comment`, `get_diff` |
 | reviewer | `list_comments`, `get_diff` |
@@ -695,7 +644,7 @@ found.
 ### Team bank (`hindsight-team`)
 
 Roles with `hindsight_team = ["recall", "retain"]` (orchestrator,
-director, liaison, and their variants) also get
+director, and their variants) also get
 `mcp__hindsight-team__recall` and `mcp__hindsight-team__retain`, for a
 second Hindsight server that a team shares on a separate instance. The
 server is named `hindsight-team` and is configured per project (for
@@ -717,7 +666,6 @@ an absent server is skipped silently. The roster mod's recall default
 |---|---|
 | orchestrator (+ variants) | `recall`, `retain`; team: `recall`, `retain` |
 | director (+ variants) | `recall`, `retain`; team: `recall`, `retain` |
-| liaison (+ variants) | `recall`, `retain`; team: `recall`, `retain` |
 | explore | none |
 | analyst (+ opus) | none |
 | coder | none |

@@ -24,7 +24,7 @@ on cheaper models for the heavy lifting is where the saving is.
 | analyst | judgment calls and diagnosis |
 | researcher | outside research |
 | operator | running things |
-| director, liaison | optional tiers above the orchestrator for multi-room work in [Skein](#relationship-to-skein) |
+| director | optional tier above the orchestrator for multi-room work in [Skein](#relationship-to-skein) |
 
 ```mermaid
 flowchart TD
@@ -51,9 +51,8 @@ Work happens in rooms. Each room pins a folder and a task, and can run several
 agent sessions (Claude Code, OpenCode and others) on the same worktree. Skein is
 a prototype, not a production app, and its builds are unsigned.
 
-- **director and liaison need Skein.** They are written around its tools: the
-  director opens and tracks rooms, the liaison passes messages between you and
-  the directors.
+- **director needs Skein.** It is written around its tools: the director opens
+  and tracks rooms.
 - **The orchestrator and the subagents can be used without it.** In a Skein room
   some of them also get its review tools, and the orchestrator its messaging and
   room tools.
@@ -165,14 +164,14 @@ Both are optional. The role prompts only say how they degrade in some cases.
 
 - **Hindsight** (a memory MCP server providing `recall` and `retain`). For
   OpenCode, `agents/src/opencode/global.json` reads `HINDSIGHT_MCP_URL` and
-  `HINDSIGHT_API_KEY`. Without it, the orchestrator, director and liaison
+  `HINDSIGHT_API_KEY`. Without it, the orchestrator and director
   prompts say to carry on without the tools (the "Memory: Hindsight"
-  sections of `agents/src/roles/orchestrator.md`, `director.md` and
-  `liaison.md`), and `docs/opencode-agents.md` says the permission keys are
+  sections of `agents/src/roles/orchestrator.md` and `director.md`), and
+  `docs/opencode-agents.md` says the permission keys are
   inert and the prompts' Hindsight steps simply have no tool. Other roles never
   get Hindsight tools.
 - **[Skein](https://github.com/timeloop-vault/skein)** (rooms, review pane,
-  director and liaison). See [Relationship to Skein](#relationship-to-skein) for
+  director). See [Relationship to Skein](#relationship-to-skein) for
   what needs it. The orchestrator says that with no director (a room the user
   started) the director reporting rules do not apply (the "Working for a
   director" section of `orchestrator.md`). The prompts do not state what the
