@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Room stops: today and proposed</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #fbfaf7;
+    --fg: #1f2328;
+    --muted: #57606a;
+    --accent: #0b5fc4;
+    --accent-2: #b35900;
+    --surface: #ffffff;
+    --border: #c9ced6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c;
+      --fg: #e6e8eb;
+      --muted: #a3acb8;
+      --accent: #6cb0ff;
+      --accent-2: #ffb454;
+      --surface: #1d2229;
+      --border: #3a424d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 2rem 1rem 4rem;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 1.125rem;
+    line-height: 1.6;
+    text-align: left;
+  }
+  main { max-width: 64rem; margin: 0 auto; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 .25rem; }
+  h2 { font-size: 1.4rem; margin: 2.5rem 0 1rem; }
+  .lede { color: var(--muted); margin: 0 0 1rem; }
+  .scene {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    align-items: start;
+  }
+  @media (min-width: 52rem) {
+    .scene { grid-template-columns: 3fr 2fr; }
+  }
+  figure {
+    margin: 0;
+    padding: 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: .75rem;
+  }
+  figure svg { width: 100%; height: auto; display: block; color: var(--fg); }
+  figcaption { margin-top: .75rem; font-weight: 600; }
+  .source { margin: .5rem 0 0; font-size: .9rem; color: var(--muted); }
+  ol.steps { margin: 0; padding-left: 1.5rem; }
+  ol.steps li { margin-bottom: .9rem; padding-left: .25rem; }
+  ol.steps li::marker { color: var(--accent); font-weight: 700; }
+
+  /* Box, badge and arrow styling: variables and currentColor only. */
+  .box { fill: var(--surface); stroke: var(--accent); stroke-width: 2.5; }
+  .badge { fill: var(--accent); }
+  .badge-n { fill: var(--bg); font: 700 16px system-ui, sans-serif; text-anchor: middle; }
+  .label { fill: currentColor; font: 600 16px system-ui, sans-serif; text-anchor: middle; }
+  .arrow { stroke: var(--accent-2); color: var(--accent-2); stroke-width: 3; fill: none; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); }
+  th, td { text-align: left; padding: .45rem .75rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-size: .95rem; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin: 0 0 1rem; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: .75rem; padding: .75rem 1rem; }
+  .tile strong { display: block; font-size: 2rem; line-height: 1.2; }
+  .stop { fill: var(--surface); stroke: var(--accent-2); stroke-width: 3; }
+  .part { fill: var(--surface); stroke: var(--accent-2); stroke-width: 3; stroke-dasharray: 9 6; }
+  .gone { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 5 4; }
+  .stage { fill: currentColor; font: 700 16px system-ui, sans-serif; }
+  .col { fill: currentColor; font: 700 18px system-ui, sans-serif; }
+  .txt { fill: currentColor; font: 600 15px system-ui, sans-serif; }
+  .sub { fill: var(--muted); font: 13px system-ui, sans-serif; }
+  .mark { fill: currentColor; font: 700 14px system-ui, sans-serif; text-anchor: middle; }
+  .gmark { fill: var(--muted); font: 700 14px system-ui, sans-serif; text-anchor: middle; }
+  .life { stroke: var(--border); stroke-width: 3; }
+  .dot { fill: var(--muted); }
+  .no-in { fill: var(--accent-2); }
+  .yes-in { fill: var(--accent); }
+  .unk { fill: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Room stops: today and proposed</h1>
+  <p class="lede">Where a room waits for you, how often it did in 30 days, and which stops the proposal removes.</p>
+
+  <h2>The headline</h2>
+  <div class="tiles">
+    <div class="tile"><strong>6,266</strong>things you did, in 1,088 sessions over 30 days</div>
+    <div class="tile"><strong>62%</strong>carried no input (3,855 actions)</div>
+    <div class="tile"><strong>77%</strong>of question dialogs: every answer was the recommended one</div>
+  </div>
+  <figure>
+<svg viewBox="0 0 760 380" role="img" aria-label="Actions by cause group: sign-off and landing and opening and closing rooms are mostly without input.">
+<rect class="no-in" x="230" y="6" width="14" height="14"/><text class="sub" x="250" y="18">no input</text><rect class="yes-in" x="330" y="6" width="14" height="14"/><text class="sub" x="350" y="18">carried input</text><rect class="unk" x="460" y="6" width="14" height="14"/><text class="sub" x="480" y="18">unclear</text>
+<text class="txt" x="0" y="53">Design and scope questions</text>
+<rect class="no-in" x="230.0" y="36" width="236.2" height="22"/>
+<rect class="yes-in" x="466.2" y="36" width="152.9" height="22"/>
+<rect class="unk" x="619.2" y="36" width="0.8" height="22"/>
+<text class="sub" x="628.0" y="52">1,395 (845 no input)</text>
+<text class="txt" x="0" y="87">Opening and closing rooms</text>
+<rect class="no-in" x="230.0" y="70" width="322.9" height="22"/>
+<rect class="yes-in" x="552.9" y="70" width="42.2" height="22"/>
+<text class="sub" x="603.1" y="86">1,306 (1,155 no input)</text>
+<text class="txt" x="0" y="121">Sign-off and landing</text>
+<rect class="no-in" x="230.0" y="104" width="331.6" height="22"/>
+<rect class="yes-in" x="561.6" y="104" width="28.8" height="22"/>
+<rect class="unk" x="590.4" y="104" width="0.8" height="22"/>
+<text class="sub" x="599.2" y="120">1,292 (1,186 no input)</text>
+<text class="txt" x="0" y="155">Your own initiative</text>
+<rect class="no-in" x="230.0" y="138" width="4.5" height="22"/>
+<rect class="yes-in" x="234.5" y="138" width="157.7" height="22"/>
+<rect class="unk" x="392.2" y="138" width="8.9" height="22"/>
+<text class="sub" x="409.1" y="154">612 (16 no input)</text>
+<text class="txt" x="0" y="189">Only you can do it</text>
+<rect class="no-in" x="230.0" y="172" width="40.3" height="22"/>
+<rect class="yes-in" x="270.3" y="172" width="117.4" height="22"/>
+<rect class="unk" x="387.7" y="172" width="2.0" height="22"/>
+<text class="sub" x="397.6" y="188">571 (144 no input)</text>
+<text class="txt" x="0" y="223">Outward step, release</text>
+<rect class="no-in" x="230.0" y="206" width="80.8" height="22"/>
+<rect class="yes-in" x="310.8" y="206" width="24.0" height="22"/>
+<rect class="unk" x="334.8" y="206" width="0.6" height="22"/>
+<text class="sub" x="343.4" y="222">377 (289 no input)</text>
+<text class="txt" x="0" y="257">Agent or tool failure</text>
+<rect class="no-in" x="230.0" y="240" width="2.2" height="22"/>
+<rect class="yes-in" x="232.2" y="240" width="78.3" height="22"/>
+<rect class="unk" x="310.5" y="240" width="3.6" height="22"/>
+<text class="sub" x="322.2" y="256">301 (8 no input)</text>
+<text class="txt" x="0" y="291">File an issue or defer</text>
+<rect class="no-in" x="230.0" y="274" width="53.4" height="22"/>
+<rect class="yes-in" x="283.4" y="274" width="12.3" height="22"/>
+<text class="sub" x="303.7" y="290">235 (191 no input)</text>
+<text class="txt" x="0" y="325">Session steering</text>
+<rect class="no-in" x="230.0" y="308" width="2.5" height="22"/>
+<rect class="yes-in" x="232.5" y="308" width="40.3" height="22"/>
+<text class="sub" x="280.8" y="324">153 (9 no input)</text>
+<text class="txt" x="0" y="359">Unclear</text><rect class="unk" x="230" y="342" width="6.7" height="22"/><text class="sub" x="244.7" y="358">24</text>
+</svg>
+    <figcaption>Unit: actions (one dialog is one action). Landing and opening or closing rooms are mostly stops that bring nothing.</figcaption>
+  </figure>
+  <p class="source">Source. Renders: "Causes" in docs/interaction-deep-dive.md. Non-normative: the text is authoritative.</p>
+
+  <h2>One room, stop by stop</h2>
+  <figure>
+<svg viewBox="0 0 760 914" role="img" aria-label="Along one room's life there are eight stops for the user today; in the proposal four stay, two are mostly removed and two are removed.">
+<text class="col" x="186" y="26">Today</text><text class="col" x="476" y="26">Proposed</text>
+<line class="life" x1="214" y1="86" x2="214" y2="878"/>
+<line class="life" x1="504" y1="86" x2="504" y2="878"/>
+<circle class="badge" cx="16" cy="86" r="13"/><text class="badge-n" x="16" y="92">1</text>
+<text class="stage" x="36" y="91" style="font-size:14px">Plan and go</text>
+<circle class="stop" cx="214" cy="86" r="27"/><text class="mark" x="214" y="91">673</text>
+<text class="txt" x="249" y="83">One go for a batch of rooms</text>
+<text class="sub" x="249" y="102">room-opening questions</text>
+<circle class="stop" cx="504" cy="86" r="27"/><text class="mark" x="504" y="91">go</text>
+<text class="txt" x="539" y="83">One go for the whole plan</text>
+<text class="sub" x="539" y="102">P5, P4: later rooms and clean-up</text>
+<circle class="badge" cx="16" cy="158" r="13"/><text class="badge-n" x="16" y="164">2</text>
+<text class="stage" x="36" y="163" style="font-size:14px">Room opens</text>
+<circle class="dot" cx="214" cy="158" r="7"/><circle class="dot" cx="504" cy="158" r="7"/>
+<text class="sub" x="249" y="163">no stop</text><text class="sub" x="539" y="163">no stop</text>
+<circle class="badge" cx="16" cy="230" r="13"/><text class="badge-n" x="16" y="236">3</text>
+<text class="stage" x="36" y="235" style="font-size:14px">Work</text>
+<circle class="stop" cx="214" cy="230" r="27"/><text class="mark" x="214" y="235">571</text>
+<text class="txt" x="249" y="227">Only you can do it</text>
+<text class="sub" x="249" y="246">actions, asked as they come</text>
+<circle class="stop" cx="504" cy="230" r="27"/><text class="mark" x="504" y="235">571</text>
+<text class="txt" x="539" y="227">Stays, asked once</text>
+<text class="sub" x="539" y="246">P7: batch the hands-on steps</text>
+<circle class="badge" cx="16" cy="302" r="13"/><text class="badge-n" x="16" y="308">4</text>
+<text class="stage" x="36" y="307" style="font-size:14px">Questions: design</text>
+<circle class="stop" cx="214" cy="302" r="27"/><text class="mark" x="214" y="307">2,778</text>
+<text class="txt" x="249" y="299">Design and scope questions</text>
+<text class="sub" x="249" y="318">85% take the recommendation</text>
+<circle class="stop" cx="504" cy="302" r="27"/><text class="mark" x="504" y="307">fewer</text>
+<text class="txt" x="539" y="299">Real choices only</text>
+<text class="sub" x="539" y="318">P6: decide and log the rest</text>
+<circle class="badge" cx="16" cy="374" r="13"/><text class="badge-n" x="16" y="380">5</text>
+<text class="stage" x="36" y="379" style="font-size:14px">Questions: follow-ups</text>
+<circle class="stop" cx="214" cy="374" r="27"/><text class="mark" x="214" y="379">501</text>
+<text class="txt" x="249" y="371">File-or-defer questions</text>
+<text class="sub" x="249" y="390">92% take the recommendation</text>
+<circle class="stop gone" style="fill:var(--surface)" cx="504" cy="374" r="27"/><text class="gmark" x="504" y="379">501</text><line class="gone" x1="484" y1="392" x2="524" y2="356"/>
+<text class="sub" x="539" y="371" style="font-size:15px">Listed as proposed issues</text>
+<text class="sub" x="539" y="390">P6</text>
+<circle class="badge" cx="16" cy="446" r="13"/><text class="badge-n" x="16" y="452">6</text>
+<text class="stage" x="36" y="451" style="font-size:14px">Review report</text>
+<circle class="dot" cx="214" cy="446" r="7"/><circle class="dot" cx="504" cy="446" r="7"/>
+<text class="sub" x="249" y="451">no stop</text><text class="sub" x="539" y="451">no stop</text>
+<circle class="badge" cx="16" cy="518" r="13"/><text class="badge-n" x="16" y="524">7</text>
+<text class="stage" x="36" y="523" style="font-size:14px">Sign-off / OK</text>
+<circle class="stop" cx="214" cy="518" r="27"/><text class="mark" x="214" y="523">sign</text>
+<text class="txt" x="249" y="515">You sign off the commit</text>
+<text class="sub" x="249" y="534">not in the action count</text>
+<circle class="stop" cx="504" cy="518" r="27"/><text class="mark" x="504" y="523">OK</text>
+<text class="txt" x="539" y="515">OK in the room: one act</text>
+<text class="sub" x="539" y="534">P1: no sign-off to land</text>
+<circle class="badge" cx="16" cy="590" r="13"/><text class="badge-n" x="16" y="596">8</text>
+<text class="stage" x="36" y="595" style="font-size:14px">Land press</text>
+<circle class="stop" cx="214" cy="590" r="27"/><text class="mark" x="214" y="595">907</text>
+<text class="txt" x="249" y="587">You press the land button</text>
+<text class="sub" x="249" y="606">presses</text>
+<circle class="stop gone" style="fill:var(--surface)" cx="504" cy="590" r="27"/><text class="gmark" x="504" y="595">907</text><line class="gone" x1="484" y1="608" x2="524" y2="572"/>
+<text class="sub" x="539" y="587" style="font-size:15px">No press: the OK lands</text>
+<text class="sub" x="539" y="606">P1</text>
+<circle class="badge" cx="16" cy="662" r="13"/><text class="badge-n" x="16" y="668">9</text>
+<text class="stage" x="36" y="667" style="font-size:14px">Push / merge yes</text>
+<circle class="stop" cx="214" cy="662" r="27"/><text class="mark" x="214" y="667">462</text>
+<text class="txt" x="249" y="659">Landing questions</text>
+<text class="sub" x="249" y="678">87% take the recommendation</text>
+<circle class="part" cx="504" cy="662" r="27"/><text class="mark" x="504" y="667">462</text>
+<text class="txt" x="539" y="659">Mostly removed</text>
+<text class="sub" x="539" y="678">P1: the topic is wider than push</text>
+<circle class="badge" cx="16" cy="734" r="13"/><text class="badge-n" x="16" y="740">10</text>
+<text class="stage" x="36" y="739" style="font-size:14px">Landed</text>
+<circle class="dot" cx="214" cy="734" r="7"/><circle class="dot" cx="504" cy="734" r="7"/>
+<text class="sub" x="249" y="739">no stop</text><text class="sub" x="539" y="739">no stop</text>
+<circle class="badge" cx="16" cy="806" r="13"/><text class="badge-n" x="16" y="812">11</text>
+<text class="stage" x="36" y="811" style="font-size:14px">Archive question</text>
+<circle class="stop" cx="214" cy="806" r="27"/><text class="mark" x="214" y="811">951</text>
+<text class="txt" x="249" y="803">Room-closing questions</text>
+<text class="sub" x="249" y="822">one yes may cover a batch</text>
+<circle class="part" cx="504" cy="806" r="27"/><text class="mark" x="504" y="811">951</text>
+<text class="txt" x="539" y="803">Mostly removed</text>
+<text class="sub" x="539" y="822">P4: a failed check still asks</text>
+<circle class="badge" cx="16" cy="878" r="13"/><text class="badge-n" x="16" y="884">12</text>
+<text class="stage" x="36" y="883" style="font-size:14px">Closed</text>
+<circle class="dot" cx="214" cy="878" r="7"/><circle class="dot" cx="504" cy="878" r="7"/>
+<text class="sub" x="249" y="883">no stop</text><text class="sub" x="539" y="883">no stop</text>
+</svg>
+    <figcaption>Solid orange rings need you. Dashed orange rings are mostly removed. Grey, struck-through rings are removed. The proposed lane shows the state after P2; until then a sign-off to close a room remains.</figcaption>
+  </figure>
+  <p class="source">Source. Renders: "Proposed workflow" and "Questions" in docs/interaction-deep-dive.md. Non-normative: the text is authoritative. Ring numbers are 30-day counts over all sessions. 673, 2,778, 501, 462 and 951 are question counts, sorted into topics by keyword rules; one dialog can hold several questions. 907 and 571 are action counts. The proposals are decided or proposed, not yet built.</p>
+  <p><strong>Note:</strong> a sign-off is still needed to close a room until Skein changes (P2). Landing does not wait for it.</p>
+
+  <h2>The same, in words</h2>
+  <ol class="steps">
+    <li><strong>Plan and go.</strong> Today one go covers a batch of rooms; there were still 673 room-opening questions. Proposed: the go also covers rooms that wait behind others (P5), and their clean-up (P4).</li>
+    <li><strong>Room opens.</strong> No stop of its own: the go covers it.</li>
+    <li><strong>Work.</strong> Some steps only you can do: 571 actions. They stay. A room asks for them once, after finishing the rest (P7).</li>
+    <li><strong>Design questions.</strong> 2,778 design and scope questions. Proposed: rooms with a settled design decide small points and log them; real choices are still asked (P6).</li>
+    <li><strong>Follow-ups.</strong> 501 file-or-defer questions. Proposed: listed as proposed issues, never asked one by one (P6).</li>
+    <li><strong>Review report.</strong> The room says it is ready. Proposed: it has rebased and verified first, and names the commit (P1).</li>
+    <li><strong>Sign-off or OK.</strong> Today you sign off in the pane. Proposed: you say OK in the room, one act, and that commit lands (P1). A later pilot may let bug-fix rooms land on green (P3).</li>
+    <li><strong>Land press.</strong> 907 presses. Proposed: none, the OK lands (P1).</li>
+    <li><strong>Push or merge yes.</strong> 462 landing questions. Proposed: mostly removed, because the OK is the yes (P1). The keyword topic is wider than push and merge.</li>
+    <li><strong>Landed.</strong> The change is on main.</li>
+    <li><strong>Archive question.</strong> 951 room-closing questions. Proposed: mostly removed, because the go already said yes (P4). A failed check still asks.</li>
+    <li><strong>Closed.</strong> The room is archived.</li>
+  </ol>
+  <p>Security boundaries, credentials, force pushes, releases and publishing, depot submits, spend caps and live deploys still stop for you.</p>
+</main>
+</body>
+</html>
