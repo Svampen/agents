@@ -770,6 +770,18 @@ because the user gave a standing yes for it (P4).
 - **Undo:** delete the line.
 - **Measure:** the share of answers that take the recommended option, per
   topic, before and after; and decisions overturned at review.
+- **Keeping it current (a suggestion, added at the user's request on
+  2026-12-30):** the list should not stay a one-time look back. Whenever the
+  user picks an option other than the recommended one, writes an answer of
+  their own, or corrects the agent, the room proposes one standing-decision
+  line in its closing message, next to the decision log. The user accepts,
+  edits or drops it there, and an accepted line goes into the project's rules
+  or the room brief, as above. It is written separately, not into the commit
+  the user is saying OK to, so the OK on that commit still holds.
+  This adds a line to read at the end of a room and no question during the
+  work. Risk: the list grows, or two lines contradict each other; each line
+  names the case it came from, and the follow-up room should say how lines are
+  merged and retired. Not measured; no room proposes such lines today.
 
 P9 is not counted in the size-of-effect arithmetic below.
 
@@ -822,7 +834,7 @@ upper bound for those groups.
 | 5 | Tooling | this repository | The measuring tool (P8), in Rust; the session reader it builds on lives in the Skein repository. Small separate fix in the asks reader (`tools/room-asks`): it does not filter the newer land-button wording, so tally may read button presses as things the user asked for (seen in 27 presses of a 40-session sample; cause not confirmed). | None stated |
 | 6 | Project rules | each project's repository | For projects that squash-merge, state that the OK covers the squash of the reviewed head. Remove their own "sign-off before merge" lines where the user wants chat OK to apply. Say which rooms may later use "land on green". | After 1 |
 | 7 | Pilot of P3 | this repository and each project's repository | Bug-fix rooms in one fast-forward project, including the roster text for the level. | After 1 and 6, and after P1 has been measured |
-| 8 | Standing decisions (P9) | a private analysis, then each project's repository and this repository | Read the past overrides, group them into standing decisions with their cases, and have the user accept, edit or drop each line. Accepted lines go into project rules or brief rules. | Nothing |
+| 8 | Standing decisions (P9) | a private analysis, then each project's repository and this repository | Read the past overrides, group them into standing decisions with their cases, and have the user accept, edit or drop each line. Accepted lines go into project rules or brief rules. Also design how new overrides become proposed lines in a room's closing message, so the list stays current. | Nothing |
 | 9 | Workcell design note | the Workcell repository | A design note or issue with these suggestions: how an agent step signals "needs input"; the decision record as a run artefact shown in the pull request; the pull request description as the review surface; the coordinator's standing go; recording the proposed default and the outcome at each gate. | Nothing; follow-up 8 feeds its tier 1 content |
 
 ## What carries over to Workcell
