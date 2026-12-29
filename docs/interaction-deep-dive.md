@@ -30,6 +30,11 @@ The proposed workflow:
 5. A landed room can be closed without a sign-off (needs a Skein change).
 6. Later, and as a pilot only: some rooms land on green.
 
+Three tiers say what to ask (P9): almost never disagreed with, or decided in
+advance, no question; sometimes, and it can be undone, decide and log; often,
+or no undo and no standing decision, ask before. The other follow-ups mostly
+remove ceremony. P9 is meant to make the defaults match the user's choices.
+
 ## Data and exclusions
 
 | Source | Window | Content |
@@ -438,6 +443,12 @@ The user acts at three kinds of point:
 
 Everything else is decided by the agent, logged, and shown at the end.
 
+Which points are which can be sorted into three tiers. No question: the user
+almost never disagrees, or has given a standing decision in advance. Decide and
+log: the user sometimes disagrees and it can be undone. Ask before: the user
+disagrees often, or there is no undo and no standing decision. P9 describes them
+and how to fill them from past overrides.
+
 The diagram shows one room, guided today, from the director's plan
 to "landed and closed". Hexagons marked USER are the points where the user
 must act. The numbers match the steps below it.
@@ -712,6 +723,56 @@ No separate decision; proposed as before.
 - **Undo:** delete the tool.
 - **Measure:** its counts against the figures here.
 
+### P9. Standing decisions from past overrides
+
+No separate decision; added at the user's request on 2026-12-30.
+
+- **Reason:** the other follow-ups do not make the agent's default match
+  what the user would have chosen, and they do not find the cases where the
+  user disagrees. The user said that most of what is asked gets agreement. The
+  problem is finding what does not, or deciding things before they arise.
+- **What the data shows:** disagreement is not random.
+  - By question topic, the recommended option was taken 99% of the time for
+    closing a room, 92% for file or defer, 87% for landing and for opening a
+    room, 85% for design and scope, and 78% for access and manual steps.
+  - By room purpose, 77% of actions in bug-fix rooms carried no input, against
+    54% in research rooms and 45% in operations rooms.
+  - In the hand-read of 100 dialogs (one reader's judgment), the answers that
+    carried something were of three kinds: something only the user can see or
+    do; product or scope direction, often wanting more than the recommended
+    minimum or rejecting the framing; and now and then a better technical
+    route.
+
+Three tiers follow from that. This is a design rule, not a measurement.
+
+| Tier | When | What the agent does |
+|---|---|---|
+| 1 | The user almost never disagrees, or has given a standing decision in advance | No question |
+| 2 | The user sometimes disagrees, and a wrong default can be undone | Decide and log; the user reads the log afterwards |
+| 3 | The user disagrees often, or there is no undo and no standing decision from the user | Ask before. This should be a short list |
+
+Closing a room is the example of a step with no undo that is still tier 1,
+because the user gave a standing yes for it (P4).
+
+- **Raw material:** in the 1,088 kept sessions the user picked a listed option
+  other than the recommended one 398 times, wrote an own answer to a question
+  390 times, and sent 101 free-text corrections. Each is a stated preference
+  that today stays in a transcript. **They have not been analysed.**
+- **Change:** read those overrides, privately since they contain project
+  detail. Group them into a short list of standing decisions per project and
+  across projects, each with the cases it came from. The user accepts, edits or
+  drops each line. Accepted lines go into the project's rules or the room
+  brief, so that the agent's recommended option becomes the user's option.
+- **Where:** a private analysis first, then each project's repository and this
+  repository's brief rules (follow-up 8). Depends on nothing.
+- **Risk:** a preference read too broadly from a few cases becomes a wrong
+  default. Each line names its cases and stays the user's to accept.
+- **Undo:** delete the line.
+- **Measure:** the share of answers that take the recommended option, per
+  topic, before and after; and decisions overturned at review.
+
+P9 is not counted in the size-of-effect arithmetic below.
+
 ### What goes
 
 - The land-button press and the sign-off click, as steps needed to land (P1).
@@ -761,6 +822,95 @@ upper bound for those groups.
 | 5 | Tooling | this repository | The measuring tool (P8), in Rust; the session reader it builds on lives in the Skein repository. Small separate fix in the asks reader (`tools/room-asks`): it does not filter the newer land-button wording, so tally may read button presses as things the user asked for (seen in 27 presses of a 40-session sample; cause not confirmed). | None stated |
 | 6 | Project rules | each project's repository | For projects that squash-merge, state that the OK covers the squash of the reviewed head. Remove their own "sign-off before merge" lines where the user wants chat OK to apply. Say which rooms may later use "land on green". | After 1 |
 | 7 | Pilot of P3 | this repository and each project's repository | Bug-fix rooms in one fast-forward project, including the roster text for the level. | After 1 and 6, and after P1 has been measured |
+| 8 | Standing decisions (P9) | a private analysis, then each project's repository and this repository | Read the past overrides, group them into standing decisions with their cases, and have the user accept, edit or drop each line. Accepted lines go into project rules or brief rules. | Nothing |
+| 9 | Workcell design note | the Workcell repository | A design note or issue with these suggestions: how an agent step signals "needs input"; the decision record as a run artefact shown in the pull request; the pull request description as the review surface; the coordinator's standing go; recording the proposed default and the outcome at each gate. | Nothing; follow-up 8 feeds its tier 1 content |
+
+## What carries over to Workcell
+
+**Source and status.** A read of Workcell's public docs on 2026-12-30 (README,
+architecture, roadmap, reference workflow, decision records), not of its code.
+Workcell is early: its docs call it an early design with a first
+implementation, and most of its human interaction is designed, not built. So
+this section is design input, not a finding about Workcell.
+
+**Workcell as its docs describe it:**
+
+- A self-contained unit that takes one task and works through it with a
+  workflow defined up front in YAML, inside one container, started over a REST
+  API. One run per cell is the design; today one server can run many runs.
+- Steps are agent steps or command steps today. The design also has HTTP steps
+  (not built; they would open the pull request) and human gates. The only state is an append-only
+  event log.
+- A tool permission that would ask is a deny today, so an unattended run never
+  waits on a permission prompt.
+- Stopping for human input (an input-required state answered on the same task)
+  is designed and not built.
+- The reference workflow has a plan approval gate, on by default, and a human
+  decision when a loop reaches its cap. Both are design only.
+- Pushing a branch is built. Opening the draft pull request is design, not
+  built. In the design the cell never merges one; a human does, and review
+  happens on the pull request.
+- Open questions in its docs include: how an agent step signals "needs input"
+  versus "done"; what a cell does at a loop cap; and what agents that coordinate
+  several cells may decide alone.
+
+### Does not carry over
+
+- **The ceremony itself.** Sign-off, the land button, and opening and closing
+  rooms are 41% of the measured actions (2,598 of 6,266). They belong to rooms
+  and to this roster. A cell has no room to close and no pane to sign off in;
+  in the design, the container ends with the run. Follow-ups 1, 2, 4 and 6 are for the time
+  until then.
+- **Chat OK.** Chat is secondary in a cell. The one OK per task becomes merging
+  the pull request.
+- **The measuring method.** This analysis read what the user typed and
+  answered. In Workcell no human answer channel is built yet, so there are no
+  user actions to read back.
+
+### Carries over
+
+These are suggestions.
+
+- **The three tiers (P9).** A workflow defined up front is the natural place
+  for them: tier 1 becomes workflow inputs and configuration fixed before the
+  run; tier 2 becomes a decision record the run writes and the pull request
+  shows; tier 3 becomes a gate step. Because an ask is a deny and no input
+  channel is built yet, Workcell needs the user's decisions before the run even
+  more than rooms do. The standing-decision lists of follow-up 8 are that
+  content.
+- **Where gates earn their place.** Among the actions that carried input were
+  design and scope direction (547 of 1,395 actions), things
+  only the user can do (420 of 571) and failures the user had to catch or
+  unblock (280 of 301); new tasks and questions of the user's own were 564 more
+  (of 612). That supports the two gates the reference workflow
+  already has: plan approval, and a human decision when a loop runs out. It
+  also suggests plan approval could be off by default for bug-fix tasks, where
+  77% of the user's actions carried nothing (a suggestion; tasks are not
+  rooms).
+- **"Needs input" or "done".** In 77% of dialogs here every answer was the
+  recommended one. An agent step should signal "needs input" only for tier 3,
+  and otherwise decide, record the decision and finish.
+- **What the user reads at the end.** The user did not review in the pane (28
+  of 1,868 sign-offs show it), and reads the closing summary and the
+  asked-versus-done comparison. For Workcell the pull request is the review
+  surface, so the workflow should put those two and the decision record in the
+  pull request description. Workcell's reference workflow already designs an
+  asked-versus-done check posted to the pull request (posting is not built).
+- **The coordinator.** Room opening and closing is half of the director's stops
+  (1,247 of 2,482). The same would come back with an agent that starts cells
+  and asks before each. The rule decided here (P5) offers an answer to
+  Workcell's open question: one go covers a plan, and the coordinator starts
+  cells for it inside a cap, without new scope.
+- **Work that needs the user.** Things only the user can do are 9% of actions,
+  and 199 of 683 actions in operations rooms: hands-on tests, logins, devices.
+  A cell cannot do those today; a person's hands-on test or login still needs
+  the person. Such tasks should be split so the unattended
+  part runs in a cell and the hands-on part is asked once.
+- **One number worth logging.** The most useful single measure here was how
+  often the answer equalled the option the agent proposed. Workcell's approval
+  payload is still an open question. If each human gate records the proposed
+  default and whether the answer equalled it, the same measure exists there
+  without logging the text of the answer.
 
 ## Limits
 
