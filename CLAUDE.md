@@ -36,6 +36,9 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
                          #   copilot, since Skein overrides OPENCODE_CONFIG in rooms.
         profiles.local/  # GENERATED, gitignored: configs for the local bases; regenerate
                          #   after a fresh clone
+        agents.local/    # GENERATED, gitignored: global agent files per local base,
+                         #   linked by install.* --opencode-profile <name>; regenerate
+                         #   after every update
     plugins/
       .claude-plugin/  # local marketplace "agents-roster"; install.* adds it
       roster/          # Claude Code mod (in-process hooks): recall max_tokens default,

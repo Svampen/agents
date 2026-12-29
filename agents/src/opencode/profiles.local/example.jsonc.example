@@ -2,6 +2,8 @@
 // an OpenAI-compatible endpoint. Free, private, one model for every role.
 // Setup: copy this file to <name>.jsonc in this folder, run
 //        `cargo run -p agentgen`, then `oc <name>`.
+// Skein rooms: `install.* --opencode-profile <name>` (ps1: -OpenCodeProfile);
+//        read docs/opencode-agents.md, "Local models in Skein rooms", first.
 // Env:  LLM_BASE_URL   e.g. http://llm-host.example:8000/v1
 //       LLM_API_KEY    the server's key (never commit it)
 // A server on the same machine can instead use a fixed loopback URL such as

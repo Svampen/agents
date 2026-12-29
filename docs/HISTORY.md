@@ -13,6 +13,29 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.65 / OpenCode v3.36 — 2026-12-29 — local-model agent files for Skein rooms
+
+**What changed:** for each local base in
+`agents/src/opencode/profiles.local/`, `agentgen` now also writes a full set of
+global agent files to the gitignored `agents/opencode/agents.local/<name>/`.
+It is the Copilot set with a different `model` per agent. A removed or renamed
+base has its set deleted on the next run, and `--check` flags it.
+`install.sh --opencode-profile <name>` (`install.ps1 -OpenCodeProfile <name>`)
+links `~/.config/opencode/agents` to that set; a later plain run keeps the
+link, and `copilot` switches back. The provider must also be defined in the
+global `opencode.json`; see `docs/opencode-agents.md` (Local models in Skein
+rooms). The committed Copilot output is unchanged.
+
+**Why:** in Skein rooms `OPENCODE_CONFIG` is Skein's, so an `oc` profile never
+loads, and the global agent files pinned Copilot models. Reported, not
+reproduced here: on a Linux VM with OpenCode 2.7.0 that allows only a
+self-hosted provider, `explore` failed with "Model unavailable:
+github-copilot/claude-haiku-4.5", and setting models in the global config did
+not help. Dropping `model` from the shared files was rejected, because Copilot
+users would lose per-role models in rooms.
+
+**Measured:** not measured. The VM case is not yet re-tested.
+
 ## Roster v5.64 / OpenCode v3.35 — 2026-12-28 — liaison dropped, room links in the director
 
 **What changed:** the liaison role, its variants (`liaison-fable`,

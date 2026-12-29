@@ -6,6 +6,9 @@
 //!   agents/src/roles/<name>.md   role: TOML frontmatter (+++) + templated body
 //!   agents/src/variants.toml     extra variants derived from a role
 //!   agents/claude/<name>.md      generated; this is what ~/.claude/agents links to
+//!   agents/opencode/agents.local/<profile>/<name>.md
+//!                                generated, gitignored: global OpenCode agent files
+//!                                for each machine-local profile
 //!
 //! Every role is emitted under its own name, then each variant is
 //! emitted with the listed (rendered Claude) frontmatter keys replaced
@@ -358,11 +361,87 @@ fn render_global_agent_files(oc: &opencode::Generated) -> Result<BTreeMap<String
         .profiles
         .get(PROFILE_FILE)
         .with_context(|| format!("no generated profile {PROFILE_FILE}"))?;
-    let (files, _) = render_opencode_agents(profile, &oc.prompts)?;
+    render_agent_md_files(PROFILE_FILE, profile, &oc.prompts)
+}
+
+/// `<name>.md -> agent file` for one generated profile; `profile_file` is
+/// only used in error messages.
+fn render_agent_md_files(
+    profile_file: &str,
+    profile: &str,
+    prompts: &BTreeMap<String, String>,
+) -> Result<BTreeMap<String, String>> {
+    let (files, _) = render_opencode_agents(profile_file, profile, prompts)?;
     Ok(files
         .into_iter()
         .map(|(n, t)| (format!("{n}.md"), t))
         .collect())
+}
+
+/// Syncs `<dir>/<profile>/`, one set of global agent files per local
+/// profile. A directory whose profile is gone loses its `.md` files, and is
+/// then removed if nothing else is in it. That happens first: on a
+/// case-insensitive filesystem `Foo/`, left by `Foo.jsonc`, is also `foo/`.
+fn sync_local_agents(
+    dir: &Path,
+    local_profiles: &BTreeMap<String, String>,
+    prompts: &BTreeMap<String, String>,
+    check: bool,
+) -> Result<Vec<String>> {
+    const LABEL: &str = "agents/opencode/agents.local";
+    let mut sets = BTreeMap::new();
+    for (file, profile) in local_profiles {
+        let name = file.strip_suffix(".jsonc").unwrap_or(file);
+        let files = render_agent_md_files(&format!("profiles.local/{file}"), profile, prompts)?;
+        sets.insert(name, files);
+    }
+    let mut problems = Vec::new();
+    let mut found = Vec::new();
+    if dir.is_dir() {
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                found.push(entry.file_name().to_string_lossy().into_owned());
+            }
+        }
+    }
+    for name in found.iter().filter(|n| !sets.contains_key(n.as_str())) {
+        let path = dir.join(name);
+        let orphans = sync_tree(
+            &format!("{LABEL}/{name}"),
+            &path,
+            "md",
+            &BTreeMap::new(),
+            check,
+        )?;
+        problems.extend(orphans.iter().cloned());
+        if check {
+            continue;
+        }
+        if !orphans.is_empty() && fs::read_dir(&path)?.next().is_none() {
+            fs::remove_dir(&path)?;
+            continue;
+        }
+        // Kept for its other files. If it is also the directory of a
+        // profile renamed only in case, give it the new name, or the next
+        // run would take the new set for orphans.
+        let renamed = sets.keys().find(|n| {
+            n.eq_ignore_ascii_case(name) && !found.iter().any(|f| f == *n) && dir.join(n).exists()
+        });
+        if let Some(new) = renamed {
+            fs::rename(&path, dir.join(new))?;
+        }
+    }
+    for (name, files) in &sets {
+        problems.extend(sync_tree(
+            &format!("{LABEL}/{name}"),
+            &dir.join(name),
+            "md",
+            files,
+            check,
+        )?);
+    }
+    Ok(problems)
 }
 
 fn generate_agents(check: bool) -> Result<()> {
@@ -414,6 +493,12 @@ fn generate_agents(check: bool) -> Result<()> {
             check,
         )?);
     }
+    problems.extend(sync_local_agents(
+        &out.join("opencode").join("agents.local"),
+        &oc.local_profiles,
+        &oc.prompts,
+        check,
+    )?);
 
     let mut summary = format!(
         "{} claude agents, {} opencode prompts, {} opencode profiles",
@@ -422,7 +507,10 @@ fn generate_agents(check: bool) -> Result<()> {
         oc.profiles.len()
     );
     if !oc.local_profiles.is_empty() {
-        summary.push_str(&format!(" (+{} local)", oc.local_profiles.len()));
+        summary.push_str(&format!(
+            " (+{} local, each with agent files)",
+            oc.local_profiles.len()
+        ));
     }
     if check {
         if problems.is_empty() {
@@ -672,12 +760,13 @@ fn yaml_value(value: &serde_json::Value, indent: usize, out: &mut String) {
 /// Generates `(agent name, markdown file text)` for every agent in the
 /// profile, plus the top-level profile keys that were dropped.
 fn render_opencode_agents(
+    profile_file: &str,
     profile: &str,
     prompts: &BTreeMap<String, String>,
 ) -> Result<(AgentFiles, Vec<String>)> {
     const PREFIX: &str = "{file:../prompts/";
     let root: serde_json::Value = serde_json::from_str(&strip_jsonc_comments(profile))
-        .with_context(|| format!("parse {PROFILE_FILE}"))?;
+        .with_context(|| format!("parse {profile_file}"))?;
     let root = root.as_object().context("profile is not an object")?;
     let dropped: Vec<String> = root
         .keys()
@@ -686,13 +775,13 @@ fn render_opencode_agents(
         .collect();
     let global = match root.get("permission") {
         Some(serde_json::Value::Object(m)) => m.clone(),
-        Some(_) => bail!("{PROFILE_FILE}: top-level permission is not an object"),
+        Some(_) => bail!("{profile_file}: top-level permission is not an object"),
         None => JsonMap::new(),
     };
     let agents = root
         .get("agent")
         .and_then(|a| a.as_object())
-        .with_context(|| format!("{PROFILE_FILE}: no agent object"))?;
+        .with_context(|| format!("{profile_file}: no agent object"))?;
 
     let mut files = Vec::new();
     let mut missing = Vec::new();
@@ -742,7 +831,7 @@ fn render_opencode_agents(
     if !missing.is_empty() {
         missing.dedup();
         bail!(
-            "{PROFILE_FILE} references missing prompt files: {}",
+            "{profile_file} references missing prompt files: {}",
             missing.join(", ")
         );
     }
@@ -813,7 +902,7 @@ fn build_opencode_zip(
     skills: &BTreeMap<String, Vec<u8>>,
     copilot_only: bool,
 ) -> Result<(Vec<u8>, Vec<String>)> {
-    let (agents, dropped) = render_opencode_agents(profile, prompts)?;
+    let (agents, dropped) = render_opencode_agents(PROFILE_FILE, profile, prompts)?;
     let mut global: serde_json::Value =
         serde_json::from_str(OC_GLOBAL_JSON).context("global.json is not valid JSON")?;
     if copilot_only {
@@ -1135,7 +1224,7 @@ mod tests {
 
     #[test]
     fn opencode_frontmatter_and_body() {
-        let (files, _) = render_opencode_agents(TEST_PROFILE, &test_prompts()).unwrap();
+        let (files, _) = render_opencode_agents("t.jsonc", TEST_PROFILE, &test_prompts()).unwrap();
         let a = &files.iter().find(|(n, _)| n == "a").unwrap().1;
         assert!(
             a.starts_with(
@@ -1175,7 +1264,7 @@ mod tests {
             ("a.md".to_owned(), "body\n".to_owned()),
             ("a-opus.md".to_owned(), "body\n".to_owned()),
         ]);
-        let (files, _) = render_opencode_agents(&profile, &prompts).unwrap();
+        let (files, _) = render_opencode_agents("p.jsonc", &profile, &prompts).unwrap();
         assert!(!files[0].1.contains("variant"), "{}", files[0].1);
         assert!(
             files[1].1.contains("variant: high\n")
@@ -1187,7 +1276,7 @@ mod tests {
 
     #[test]
     fn opencode_every_profile_agent_yields_a_file() {
-        let (files, _) = render_opencode_agents(TEST_PROFILE, &test_prompts()).unwrap();
+        let (files, _) = render_opencode_agents("t.jsonc", TEST_PROFILE, &test_prompts()).unwrap();
         let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, ["a", "b"]);
         // b has no own permission: carries the global rules
@@ -1198,7 +1287,7 @@ mod tests {
 
     #[test]
     fn opencode_permission_merge_order() {
-        let (files, _) = render_opencode_agents(TEST_PROFILE, &test_prompts()).unwrap();
+        let (files, _) = render_opencode_agents("t.jsonc", TEST_PROFILE, &test_prompts()).unwrap();
         let a = &files[0].1;
         let pos = |needle: &str| {
             a.find(needle)
@@ -1247,11 +1336,9 @@ mod tests {
         assert!(problems.is_empty(), "{problems:?}");
     }
 
-    /// The committed example local profile must parse and render for the
-    /// real roster (all roles plus opencode variants), so it cannot rot
-    /// when a role is added.
-    #[test]
-    fn example_local_profile_renders_for_real_roster() {
+    /// The committed example local profile, rendered for the real roster
+    /// (all roles plus opencode variants).
+    fn example_local_profile() -> String {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../agents/src");
         let roles = load_roles(&src).unwrap();
         let mut agents: Vec<(String, &Role)> = roles.iter().map(|(n, r)| (n.clone(), r)).collect();
@@ -1269,9 +1356,116 @@ mod tests {
         let text =
             fs::read_to_string(oc.join("profiles.local").join("example.jsonc.example")).unwrap();
         let base = opencode::ProfileBase::parse(&text).unwrap();
-        let out = opencode::render_profile("example", &base, &agents, &efforts, &policies)
-            .unwrap_or_else(|e| panic!("example profile out of date: {e:#}"));
-        assert!(!out.is_empty());
+        opencode::render_profile("example", &base, &agents, &efforts, &policies)
+            .unwrap_or_else(|e| panic!("example profile out of date: {e:#}"))
+    }
+
+    /// The example must keep parsing and rendering, so it cannot rot when a
+    /// role is added.
+    #[test]
+    fn example_local_profile_renders_for_real_roster() {
+        assert!(!example_local_profile().is_empty());
+    }
+
+    #[test]
+    fn local_agent_files_differ_from_copilot_only_in_model() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../agents/src");
+        let generated = generate_opencode(&src).unwrap();
+        let copilot = render_global_agent_files(&generated).unwrap();
+        let local = render_agent_md_files(
+            "example.jsonc",
+            &example_local_profile(),
+            &generated.prompts,
+        )
+        .unwrap();
+        assert_eq!(
+            local.keys().collect::<Vec<_>>(),
+            copilot.keys().collect::<Vec<_>>()
+        );
+        for (name, text) in &local {
+            assert_eq!(
+                frontmatter(name, text)["model"],
+                "selfhosted/my-model",
+                "{name}"
+            );
+            let without_model = |t: &str| {
+                t.split('\n')
+                    .filter(|l| !l.starts_with("\"model\": "))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            };
+            assert_eq!(without_model(text), without_model(&copilot[name]), "{name}");
+        }
+    }
+
+    #[test]
+    fn local_agent_sets_are_synced_and_removed() {
+        let tmp = std::env::temp_dir().join(format!("agentgen-sets-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let profiles = BTreeMap::from([
+            ("p.jsonc".to_owned(), TEST_PROFILE.to_owned()),
+            ("q.jsonc".to_owned(), TEST_PROFILE.to_owned()),
+        ]);
+        let sync = |profiles: &BTreeMap<String, String>, check| {
+            sync_local_agents(&tmp, profiles, &test_prompts(), check).unwrap()
+        };
+
+        assert_eq!(sync(&profiles, false).len(), 4);
+        assert!(tmp.join("p").join("a.md").is_file() && tmp.join("q").join("b.md").is_file());
+        assert!(sync(&profiles, true).is_empty());
+
+        // Both profiles gone; only p holds a file agentgen did not write.
+        fs::write(tmp.join("p").join("notes.txt"), "mine").unwrap();
+        let none = BTreeMap::new();
+        let problems = sync(&none, true);
+        assert_eq!(problems.len(), 4, "{problems:?}");
+        assert!(problems.iter().all(|p| p.ends_with("(orphan)")));
+        assert!(tmp.join("p").join("a.md").is_file() && tmp.join("q").join("b.md").is_file());
+
+        assert_eq!(sync(&none, false).len(), 4);
+        assert!(!tmp.join("p").join("a.md").exists());
+        assert!(tmp.join("p").join("notes.txt").is_file());
+        assert!(!tmp.join("q").exists());
+        assert!(sync(&none, true).is_empty());
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    /// Passes on case-sensitive and case-insensitive filesystems alike.
+    #[test]
+    fn local_agent_sets_survive_a_case_only_rename() {
+        let tmp = std::env::temp_dir().join(format!("agentgen-case-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let profiles = |names: [&str; 2]| {
+            BTreeMap::from(names.map(|n| (format!("{n}.jsonc"), TEST_PROFILE.to_owned())))
+        };
+        let sync = |names, check| {
+            sync_local_agents(&tmp, &profiles(names), &test_prompts(), check).unwrap()
+        };
+        sync(["Foo", "Bar"], false);
+        fs::write(tmp.join("Bar").join("notes.txt"), "mine").unwrap();
+
+        sync(["foo", "bar"], false);
+        for name in ["foo", "bar"] {
+            for file in ["a.md", "b.md"] {
+                assert!(tmp.join(name).join(file).is_file(), "{name}/{file}");
+            }
+        }
+        assert!(tmp.join("Bar").join("notes.txt").is_file());
+        let problems = sync(["foo", "bar"], true);
+        assert!(problems.is_empty(), "{problems:?}");
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn no_local_profiles_creates_and_flags_nothing() {
+        let tmp = std::env::temp_dir().join(format!("agentgen-nosets-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        for check in [true, false] {
+            let problems =
+                sync_local_agents(&tmp, &BTreeMap::new(), &test_prompts(), check).unwrap();
+            assert!(problems.is_empty(), "{problems:?}");
+            assert!(!tmp.exists());
+        }
     }
 
     /// The generated copilot profile, as the bundle consumes it: every
@@ -1282,7 +1476,7 @@ mod tests {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../agents/src");
         let generated = generate_opencode(&src).unwrap();
         let profile = &generated.profiles["copilot.jsonc"];
-        let (files, _) = render_opencode_agents(profile, &generated.prompts).unwrap();
+        let (files, _) = render_opencode_agents(PROFILE_FILE, profile, &generated.prompts).unwrap();
         assert!(files.iter().any(|(n, _)| n == "analyst-opus"));
         let root: serde_json::Value = serde_json::from_str(&strip_jsonc_comments(profile)).unwrap();
         let global = root["permission"].as_object().unwrap().clone();

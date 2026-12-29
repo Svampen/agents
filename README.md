@@ -65,7 +65,7 @@ a prototype, not a production app, and its builds are unsigned.
     agents/src/          single source: roles/ (one file per role), variants.toml,
                          opencode/ (permissions, profiles, global config)
     agents/claude/       GENERATED Claude Code agents; ~/.claude/agents links here
-    agents/opencode/     GENERATED prompts/, agents/ and profiles/
+    agents/opencode/     GENERATED prompts/, agents/ and profiles/ (plus gitignored *.local/)
     tools/agentgen/      Rust CLI: agents/src -> the generated trees, plus install bundles
     tools/agent-guard/   Rust PreToolUse hook that blocks state-changing shell commands per role
     tools/harness-cost/  Rust CLI: usage reports and per-run post-mortems
@@ -122,6 +122,12 @@ ship; for a self-hosted model, copy the example in
 `docs/opencode-agents.md` for the profile format, provider setup (copilot needs
 a one-time `/connect`; openrouter needs `OPENROUTER_API_KEY` or `/connect`) and
 the config merge order.
+
+A profile does not load in Skein rooms. To run the roster on a self-hosted model
+there, define its provider in `~/.config/opencode/opencode.json`, run
+`cargo run -p agentgen`, then `./install.sh --opencode-profile <name>` (or
+`.\install.ps1 -OpenCodeProfile <name>`). See
+[Local models in Skein rooms](docs/opencode-agents.md#local-models-in-skein-rooms).
 
 ### Without Rust
 

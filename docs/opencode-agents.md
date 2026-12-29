@@ -55,6 +55,7 @@ sources, not the output.
 | `agents/src/opencode/profiles.local/<p>.jsonc` (gitignored, machine-local; committed template `example.jsonc.example`) | the same kind of hand-set base, for a profile that stays on one machine; a name equal to a tracked profile is an error |
 | all of the above | `agents/opencode/profiles/<p>.jsonc`, the complete generated profile run by `oc` |
 | local bases | `agents/opencode/profiles.local/<p>.jsonc` (gitignored, next to `prompts/` so `{file:../prompts/..}` resolves); not committed, so regenerate after a fresh clone. `--check` covers it only when local sources or this directory exist |
+| local bases | `agents/opencode/agents.local/<p>/*.md` (gitignored): a full set of global agent files, the same as the Copilot set except each agent's `model`. A removed or renamed base has its old set deleted on the next run, and `--check` flags it. No local bases: nothing is created or checked. Every `.md` file under `agents/opencode/agents.local` belongs to agentgen (hand edits are overwritten, extra or orphaned `.md` files are deleted), so to customise, edit the base or keep files elsewhere. See "Local models in Skein rooms" |
 
 Each role's tool ids map to permission keys. Every key a role does not
 declare is emitted as an explicit `deny`, because OpenCode defaults most
@@ -194,6 +195,8 @@ Self-hosted profiles are machine-specific and are not committed. Put them
 in `agents/src/opencode/profiles.local/`: copy `example.jsonc.example` to
 `<name>.jsonc`, run `cargo run -p agentgen`, then `oc <name>`. The generated
 config lands in the gitignored `agents/opencode/profiles.local/`.
+A profile does not load in Skein rooms; for those, see
+[Local models in Skein rooms](#local-models-in-skein-rooms).
 
 A profile for a self-hosted OpenAI-compatible server (llama.cpp, SGLang,
 vLLM) is a copy of an existing profile with:
@@ -248,7 +251,7 @@ OpenCode merges config sources in this order, later wins (verified
 | Source | `oc <profile>` | Skein room | Carries here |
 |---|---|---|---|
 | Global `opencode.json` | loaded | loaded | share, autoupdate, `mcp.hindsight`, `hindsight_*` deny, (copilot-only) `enabled_providers`; merged in by the bundle installer |
-| Global agent files (`~/.config/opencode/agents/`) | loaded | loaded | the roster: prompts and per-agent permissions; model only in the Copilot bundle |
+| Global agent files (`~/.config/opencode/agents/`) | loaded | loaded | the roster: prompts, per-agent permissions and each agent's `model` (Copilot, or a local set: see [Local models in Skein rooms](#local-models-in-skein-rooms)) |
 | Profile via `OPENCODE_CONFIG` (OpenCode 2: only with `--standalone`, which `oc` passes) | loaded | never (Skein overrides the variable) | provider, `small_model`, per-agent models, agent permissions, share, autoupdate |
 | Skein's `OPENCODE_CONFIG` file | not present | loaded | `mcp.skein` only |
 | Project `opencode.json` | loaded | loaded | whatever the project sets; wins over the above |
@@ -277,7 +280,9 @@ Skein's agent API reaches opencode as MCP tools named `skein_<verb>`
   therefore never loads in a Skein room; the agents come from the global
   agent files and the permission/share/autoupdate/Hindsight keys from the
   global `opencode.json`, both installed by the bundle (see Bundle and
-  Config layers). Skein does not touch `HOME`, `XDG_*` or
+  Config layers). A repo checkout can link the agent files instead, also
+  for self-hosted models (see
+  [Local models in Skein rooms](#local-models-in-skein-rooms)). Skein does not touch `HOME`, `XDG_*` or
   `OPENCODE_CONFIG_DIR`, and overlays the login-shell environment, so the
   env snippet reaches Skein harnesses when sourced from the shell
   profile; that is how `OPENCODE_ENABLE_EXA=1` gets to the researcher.
@@ -372,8 +377,9 @@ Verified 2026-10-14.
   orchestrator/director carry no variant, as in Claude where they follow
   the session. `-fable` stays Claude-only (Copilot fable availability unknown).
 - Skein rooms override `OPENCODE_CONFIG`, so OpenCode there runs on the
-  global agent files; the change reaches the user only after rebuilding and
-  reinstalling the `bundle-opencode` bundle.
+  global agent files; on a linked repo `cargo run -p agentgen` is enough to
+  deliver the change, while a bundle install needs the `bundle-opencode`
+  bundle rebuilt and reinstalled.
 - Unverified: whether `.md` frontmatter `variant` is honoured (verified only
   for `opencode.json` agent entries); whether Copilot's backend honours effort; whether
   OpenRouter exposes `high` for its opus model.
@@ -575,7 +581,7 @@ change does about each:
 | coder/operator asked or denied on `rm -r`, `chmod`, `pkill` | `build`: recursive rm asks (temp dirs and `./` allowed), `chmod -R`, chown, git push ask; pkill/killall stay denied, kill by PID allowed. `full`: plain rm/rmdir/chmod/kill/pkill allowed, recursive rm asks |
 | old read-only agent maps had `"*": "ask"` for bash | read-only roles now mirror agent-guard: `"*": allow` plus denies |
 | the bundle merged global `ask` patterns into build/git agents | agent keys replace global ones wholesale; each policy is complete per agent |
-| stale global agent files in Skein rooms | nothing automatic: reinstall the bundle after regenerating (`bundle-opencode`, then `install.sh` or `install.ps1`) |
+| stale global agent files in Skein rooms | nothing automatic. Linked repo: `cargo run -p agentgen`. Bundle install: reinstall the bundle after regenerating (`bundle-opencode`, then `install.sh` or `install.ps1`) |
 
 `external_directory` on Windows, from sst/opencode v1.18.35 source:
 `tool/external-directory.ts` L25-33 (the subject is the realpath'd
@@ -614,6 +620,49 @@ counts across profiles.
 ## Install by symlink
 
 `agentgen` also writes `agents/opencode/agents/*.md`, the same global agent files the bundle carries (copilot profile). `install.sh` / `install.ps1` link `~/.config/opencode/agents` to that directory (symlink / junction; an existing real directory is moved aside to `agents.bak-<timestamp>`), so regenerating updates OpenCode with no reinstall. The bundle below remains for other machines. Its installers refuse to run when `~/.config/opencode/agents` is a link (`install.sh` and `install.ps1` exit with an error), so the bundle is for machines without the repo link. On a linked machine, `cargo run -p agentgen` is enough.
+
+### Local models in Skein rooms
+
+Checked 2026-12-29. In a Skein room `OPENCODE_CONFIG` is Skein's, so an `oc`
+profile never loads and the agents come only from the global agent files. The
+default set pins Copilot models. To run the roster on your own model there,
+link the set generated for your local profile.
+
+**Do not skip step 2.** Agent files cannot define a provider, and the profile's
+`provider` block does not load in rooms.
+
+1. Create the base: copy `agents/src/opencode/profiles.local/example.jsonc.example`
+   to `<name>.jsonc` in the same folder and edit it.
+2. Define the provider globally, in `~/.config/opencode/opencode.json`, with
+   the same provider id and model ids as the profile. The environment
+   variables it references (such as `LLM_BASE_URL`, for example
+   `http://llm-host.example:8000/v1`, and `LLM_API_KEY`) must also reach
+   Skein (see "Skein" and "Environment on Windows"). See
+   https://opencode.ai/docs/providers/. OpenCode 2 docs name the key
+   `providers`; the older `provider` is migrated
+   (https://opencode.ai/docs/migrate-v1/).
+3. Generate: `cargo run -p agentgen`.
+4. Install: `./install.sh --opencode-profile <name>`, or
+   `.\install.ps1 -OpenCodeProfile <name>` on Windows. This links
+   `~/.config/opencode/agents` to `agents/opencode/agents.local/<name>`. A
+   missing or not yet generated set, or one whose base is gone, fails before
+   anything changes. Restart OpenCode sessions.
+5. After every update of the clone, run `cargo run -p agentgen` again. The
+   local set is not in git, so a pull does not refresh it.
+6. To switch back: `./install.sh --opencode-profile copilot` (or
+   `-OpenCodeProfile copilot`). A run without the option keeps a local link
+   and says so; it warns if the link's target is gone.
+
+The `model` in a global agent file beats the `agent` / `agents` map in the
+global `opencode.json`, because markdown loads after the JSON in the global
+directory (source, v2.7.0:
+https://github.com/anomalyco/opencode/blob/v2.7.0/packages/core/src/config.ts#L336-L340;
+https://opencode.ai/docs/agents/ only says later values replace earlier ones).
+So setting models there does not change the roster. Config loaded later
+(`OPENCODE_CONFIG`, project config) still beats the agent file.
+
+On a server with one request slot (llama.cpp `--parallel 1`, for example),
+parallel subagents queue, so fan-out is no faster there.
 
 ## Bundle
 
