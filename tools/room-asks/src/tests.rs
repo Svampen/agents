@@ -639,6 +639,58 @@ fn only_whole_nudges_are_dropped() {
     assert_eq!(texts(&home.out()), [quoting]);
 }
 
+const LAND: &str = "The review is signed off. Land this branch per this repo's conventions.";
+
+#[test]
+fn an_edited_button_press_is_counted_not_listed() {
+    let home = Home::new();
+    let added = "Also tell the lead when it is in.";
+    let mut pressed = prompt(&format!("{LAND} {added}"));
+    pressed["uuid"] = json!("u1");
+    // A forked session repeats the row, uuid and all.
+    home.session(&[
+        pressed.clone(),
+        pressed,
+        prompt(&format!("{LAND}\n\n{added}")),
+    ]);
+
+    let out = home.out();
+    assert!(out.contains("Entries: 0\n"), "{out}");
+    assert!(out.contains(&format!(
+        "Presses of an edited Skein button, left out: 2\n\
+         Text the user added to the button: {added}\n"
+    )));
+    assert_eq!(out.matches(added).count(), 1);
+    assert!(!out.contains("WARNING"), "{out}");
+}
+
+#[test]
+fn an_unedited_button_press_has_no_header_line() {
+    let home = Home::new();
+    home.session(&[prompt(LAND)]);
+
+    let out = home.out();
+    assert!(out.contains("Entries: 0\n"));
+    assert!(!out.contains("edited Skein button"), "{out}");
+}
+
+#[test]
+fn more_than_a_short_added_line_stays_an_entry() {
+    let home = Home::new();
+    let lines = format!("{LAND} Also tell the lead.\nThen fix the build.");
+    let long = format!("{LAND} {}", "é".repeat(201));
+    let quoting = format!("Why does it say \"{LAND}\" before the tests ran?");
+    let pictured = json!({"type": "user", "origin": {"kind": "human"}, "message": {"content": [
+        {"type": "text", "text": format!("{LAND} See this.")}, {"type": "image"},
+    ]}});
+    home.session(&[prompt(&lines), prompt(&long), prompt(&quoting), pictured]);
+
+    let out = home.out();
+    let with_image = format!("{LAND} See this.\n(1 image, not shown)");
+    assert_eq!(texts(&out), [lines, long, quoting, with_image]);
+    assert!(!out.contains("edited Skein button"), "{out}");
+}
+
 #[test]
 fn reviewer_comments_once_without_replies() {
     let home = Home::new();

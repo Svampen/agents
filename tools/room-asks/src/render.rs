@@ -62,6 +62,16 @@ pub fn header(
             report.other_mail
         );
     }
+    if report.edited_presses > 0 {
+        let _ = writeln!(
+            out,
+            "Presses of an edited Skein button, left out: {}",
+            report.edited_presses
+        );
+        for added in &report.added_texts {
+            let _ = writeln!(out, "Text the user added to the button: {added}");
+        }
+    }
     let _ = writeln!(
         out,
         "Only a line starting \"=== <number> of <total> [{mark}]\" or \"=== [{mark}]\" is a \

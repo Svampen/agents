@@ -1,14 +1,17 @@
 //! Telling text that Skein or the harness wrote from text the user wrote.
-//! Every rule matches the whole text: a message that only contains such a
-//! sentence is the user's and is kept.
+//! Every rule matches the whole text, so a message that only contains such a
+//! sentence is kept; [`edited_button`] alone allows one added line.
 
 /// Skein's fixed texts from its review buttons (`app/src/nudgeRegistry.ts`).
-/// A user's edited version is their own words and is not listed.
+/// The user can edit them in Skein, which this tool cannot read.
 const REVIEW_BUTTONS: [&str; 3] = [
     "The review is signed off. Land this branch per this repo's conventions.",
     "I approved an earlier commit; review has lapsed since you committed. Check review_status.",
     "Read the open review comments in Skein (list_comments) and address them.",
 ];
+
+/// Longer additions are taken to be something the user asks for.
+const MAX_ADDED_CHARS: usize = 200;
 
 /// What follows "set in Skein" in the context-limit text before skein#843.
 const LEGACY_CONTEXT_TAIL: &str = ". Tell the user it is time to hand over or start a fresh \
@@ -25,6 +28,19 @@ const PEER_TAGS: [&str; 3] = [
 pub fn is_skein_nudge(text: &str) -> bool {
     let text = text.trim();
     is_mail_nudge(text) || is_context_nudge(text) || REVIEW_BUTTONS.contains(&text)
+}
+
+/// The line added to a review button's text, if `text` is a button with one
+/// short line after it.
+pub fn edited_button(text: &str) -> Option<&str> {
+    let text = text.trim();
+    let rest = REVIEW_BUTTONS.iter().find_map(|b| text.strip_prefix(b))?;
+    let added = rest.trim();
+    (rest.starts_with(char::is_whitespace)
+        && !added.is_empty()
+        && !added.contains(['\n', '\r'])
+        && added.chars().count() <= MAX_ADDED_CHARS)
+        .then_some(added)
 }
 
 /// `You have 2 new messages in Skein from A, B. Call read_messages.`

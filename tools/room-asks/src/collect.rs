@@ -59,6 +59,10 @@ pub struct Report {
     /// Messages left out as coming from rooms other than the director. With
     /// no director this is 0 and a warning counts them.
     pub other_mail: usize,
+    /// Presses of an edited Skein button, left out.
+    pub edited_presses: usize,
+    /// The distinct texts added to those buttons, first seen first.
+    pub added_texts: Vec<String>,
     pub warnings: Vec<String>,
 }
 
@@ -79,6 +83,8 @@ struct Collector {
     comments: BTreeMap<(String, i64), (Comment, String)>,
     /// Rows already taken, since a forked session repeats them.
     seen: HashSet<String>,
+    edited_presses: usize,
+    added_texts: Vec<String>,
     warnings: Vec<String>,
 }
 
@@ -89,6 +95,22 @@ impl Collector {
             source: source.to_owned(),
             ask,
         });
+    }
+
+    /// Like `push`, but a press of an edited button is only counted.
+    fn push_prompt(&mut self, time_ms: Option<i64>, source: &str, ask: Ask) {
+        if let Ask::User {
+            text, images: 0, ..
+        } = &ask
+            && let Some(added) = nudge::edited_button(text)
+        {
+            self.edited_presses += 1;
+            if !self.added_texts.iter().any(|t| t == added) {
+                self.added_texts.push(added.to_owned());
+            }
+            return;
+        }
+        self.push(time_ms, source, ask);
     }
 
     fn warn(&mut self, warning: &str) {
@@ -180,7 +202,7 @@ impl Collector {
                     .as_ref()
                     .is_some_and(|id| !self.seen.insert(id.clone()));
                 if !repeated {
-                    self.push(time, source, ask);
+                    self.push_prompt(time, source, ask);
                 }
             }
         }
@@ -198,7 +220,7 @@ impl Collector {
                         text
                     };
                     if let Some(ask) = user(text, 0, false) {
-                        self.push(time, source, ask);
+                        self.push_prompt(time, source, ask);
                     }
                 }
                 MessageKind::Assistant(step) => {
@@ -392,6 +414,8 @@ pub fn assemble(sessions: &[Session], from_start: bool) -> Report {
     Report {
         entries: c.entries,
         other_mail,
+        edited_presses: c.edited_presses,
+        added_texts: c.added_texts,
         warnings: c.warnings,
     }
 }
