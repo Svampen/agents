@@ -13,6 +13,47 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.66 / OpenCode v3.37 — 2026-12-30 — fewer stops: your OK lands, one go per plan
+
+**What changed:** the user's decisions of 2026-12-30 (P1, P4, P5, P6 and P7 in
+`docs/interaction-deep-dive.md`) are now in the director, orchestrator, scribe
+and tally prompts:
+
+- **Your OK lands (P1).** The room rebases, verifies and names the commit in
+  its review message. The user's plain OK in that room lands that commit by
+  the project's own rules, squash merges included. A sign-off in the review
+  pane counts as an OK but is not needed. A changed commit needs a new OK. One
+  room lands at a time, guided rooms too. Force pushes, releases, publishing
+  and deploys keep their own yes, and a project rule that requires a sign-off
+  still wins. Scribe now checks the sha and the OK named in its brief instead
+  of the sign-off.
+- **The go closes rooms (P4).** The go for a plan is also the standing yes to
+  archive each room and remove its worktree and merged branch after it lands.
+  The work must be on main; after a squash merge the director checks the merged
+  pull request instead of the ancestry. Nothing is forced, so the branch is
+  often kept after a squash.
+- **One go per plan (P5).** It covers the rooms that wait behind others, up to
+  a cap on rooms running at once.
+- **Decide and log (P6).** The two modes are one way of working with a
+  `guided` flag for design, research and hands-on operations rooms. Follow-ups
+  are listed as proposed issues, not asked one by one.
+- **Hands-on steps (P7)** are collected and asked once, and marked in the plan.
+
+Skein itself has not changed. It still refuses to close a room whose HEAD is not
+signed off, and its own agent instructions still say to check the sign-off
+before landing. The prompts say which rule applies: landing does not wait for a
+sign-off, closing does. Installed agents change only after `install.*` is
+re-run or the linked checkout is updated. Picture:
+`docs/explainers/room-modes.html`.
+
+**Why:** in 30 days, 62% of 6,266 user actions carried no input. The land press
+was the only act in 80% of the 748 reviews that got one, and the recommended
+answer was taken for 99% of room-closing questions.
+
+**Measured:** before only (`docs/interaction-deep-dive.md`); the effect is not
+measured yet. To compare: user actions per room, actions between OK and landed,
+decisions overturned at review, and rework.
+
 ## Roster v5.65 / OpenCode v3.36 — 2026-12-29 — local-model agent files for Skein rooms
 
 **What changed:** for each local base in

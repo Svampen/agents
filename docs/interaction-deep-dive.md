@@ -429,8 +429,8 @@ roster's own advisory plugin; that stops the agent, not the user.)
 
 ## Proposed workflow
 
-These are proposals, with the user's choice recorded. Nothing in the roster or
-in Skein has changed yet.
+These are proposals, with the user's choice recorded. Rows 1 to 3 of the
+follow-up rooms are in roster v5.66. Skein has not changed.
 
 ### The principle
 

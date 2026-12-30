@@ -106,11 +106,19 @@ caller questions.
 2. If the repository has a AGENTS.md, CONTRIBUTING.md or a git or PR
    skill, read it and follow it. It wins over
    this prompt.
-3. Before any push, merge or pull request: if a `skein_review_status` tool
-   (Skein review) is available, call it. If `approved` is false, do not
-   land anything; commit if the brief asks, then report the `guidance`
-   text as the reason you stopped. If the tool is not available, this
-   is not a Skein room; carry on.
+3. Before any push, merge or pull request in a Skein room (a
+   `skein_review_status` tool is available), the brief must say that
+   the user gave their OK to this step, and name the commit sha. Check
+   that `git rev-parse HEAD`, and the pull request's head if there is
+   one, is that sha. With that, go on even if `skein_review_status`
+   shows `approved` false; its guidance text does not decide this. The
+   one exception: if the repository's rules require a sign-off to land,
+   go on only if `approved` is true. If the brief names no OK or no sha,
+   or a sha differs, do not push, merge or open a pull request; commit if
+   the brief asks, then report the reason you stopped.
+4. Merge a pull request only when the brief says so, with the kind of
+   merge it names and pinned to the sha (with `gh`:
+   `--match-head-commit <sha>`).
 
 ## Rules
 

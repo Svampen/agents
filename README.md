@@ -20,7 +20,7 @@ on cheaper models for the heavy lifting is where the saving is.
 | coder | substantial implementation |
 | scribe | git chores |
 | reviewer | fresh-eyes review of a change |
-| tally | before sign-off: how the diff differs from what was asked; no verdict ([picture](docs/explainers/tally.html)) |
+| tally | before the user's OK: how the diff differs from what was asked; no verdict ([picture](docs/explainers/tally.html)) |
 | analyst | judgment calls and diagnosis |
 | researcher | outside research |
 | operator | running things |

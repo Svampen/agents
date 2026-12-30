@@ -539,13 +539,13 @@ uses them (see the open item under OpenCode 2).
   `./`; every policy denies bare `sh`/`bash`/`zsh` and `-s`; pkill and
   killall stay denied in `build` as in agent-guard. Operator and scribe
   have no `webfetch`; Claude does not grant it to them either.
-- Room modes, guided and autonomous (roster v5.63, OpenCode v3.34): same as on
-  Claude, see [Room
-  modes](claude-agents.md#room-modes-guided-and-autonomous-roster-v563). No
-  permission change.
-- Director archive-and-remove flow (roster v5.53, OpenCode v3.31): the
+- How rooms work, decide and log with a guided flag (roster v5.66, OpenCode
+  v3.37): same as on Claude, see [How rooms
+  work](claude-agents.md#how-rooms-work-decide-and-log-with-a-guided-flag-roster-v566).
+  No permission change.
+- Director archive-and-remove flow (roster v5.66, OpenCode v3.37): the
   same flow as on Claude applies, see [Director: archive and
-  sweep](claude-agents.md#director-archive-and-sweep-roster-v553). No permission change
+  sweep](claude-agents.md#director-archive-and-sweep-roster-v566). No permission change
   was needed: the `full` policy allows `git worktree remove` and
   `git branch -d`, and worktree paths fall under the existing
   `external_directory` allows. The scribe's `git` policy still denies

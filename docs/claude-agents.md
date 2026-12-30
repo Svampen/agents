@@ -283,96 +283,107 @@ ship stale output.
 | coder | sonnet | substantial or parallel implementation, runs build/tests; also gets the `pixellab`, `retrodiffusion`, `godot`, `miro` and `elevenlabs` project MCP servers and the claude.ai Miro connector |
 | scribe | haiku | branches, commits, PRs; cannot edit source |
 | reviewer | sonnet | read-only review of a diff, structured report |
-| tally | opus | asked versus done: compares the collected asks with the diff before sign-off; shell only, read-only, no verdict; color cyan (shared with explore) |
+| tally | opus | asked versus done: compares the collected asks with the diff before the user's OK; shell only, read-only, no verdict; color cyan (shared with explore) |
 | researcher | sonnet | facts outside the repo (docs, releases, models, upstream issues); read-only, sourced answer |
 | operator | sonnet | live tests, benchmarks, downloads, deploys; scratchpad scripts, no tracked edits, restores state |
 
-### Room modes: guided and autonomous (roster v5.63)
+### How rooms work: decide and log, with a guided flag (roster v5.66)
 
-Picture: [room-modes.html](explainers/room-modes.html). Role text:
-"Autonomous rooms" in `director.md` and `orchestrator.md`.
+Picture: [room-modes.html](explainers/room-modes.html). Role text: "How rooms
+work" in `director.md`, "Decisions" and "Landing" in `orchestrator.md`.
 
-The brief names the mode; no mode named means guided. The director proposes it
-with a one-line reason and the user can switch it before go.
-
-| | Guided (default) | Autonomous |
+| | Default | Guided flag |
 |---|---|---|
-| For | any work, also when the design is open | settled design only |
-| Before go | proposal | proposal plus ready check: machines, logins, tools, test slots, design, limits |
-| Small points | asked in the decision pass before `review` | decided by the room and logged |
-| Stops for | open points and the Safety list | security boundary, scope or settled design, credentials, irreversible or other Safety-list actions, a limit |
-| Sign-off | approves the commit; landing needs a further yes | approves and lands that exact commit |
-| Archiving | asked after landing | standing yes given with the go |
+| For | work with a settled design | design, research, hands-on operations, open design |
+| Before the room opens | ready check: machines, logins, tools, test slots, design, scope, acceptance command, limits | flag and one-line reason in the plan |
+| Small points | decided, logged and shown at the end | logged; points with no confident default or no undo get one pass before commit and review |
+| Design, scope and product choices | the room stops for them | asked when the work reaches them |
 
-The landing yes is the user's own sign-off, given after the room said in its
-own pane that signing off lands that commit. A director's message cannot give
-it: `landing: your turn — <task>`, its answer to the room's
-`landing: ready — <task>`, only sets the order, so main does not move under a
-signed commit. Skein does not wake a room on sign-off, so the user also presses
-"Nudge: land" in the review pane or writes to the room. A new commit makes the
-sign-off stale, and then nothing lands. The standing yes for archiving comes
-only from the user in the director's own room.
+The room also works guided when the brief lacks the settled design, scope,
+acceptance command or limits, and when no director opened it. The user can
+switch the flag in the room at any time; a director can only set it. In both
+cases the room stops for the Safety list, a permission or guard denial and a
+limit.
 
-### Director: archive and sweep (roster v5.53)
+**Landing.** The user's OK on a named commit, given in the room's pane after the
+review message, lands that commit, by the project's own rules, as long as main has not moved. No sign-off,
+button press or second question is needed; a sign-off on that HEAD also counts,
+but does not wake the room. In a director room, guided or not, one room lands
+at a time: `landing: ready — <task>`, then `landing: your turn — <task>`. The
+turn only sets the order. The OK does not cover another commit, a force push, a
+release, publishing, a deploy (also one that landing sets off) or anything else
+on the Safety list. A project rule that requires a sign-off to land wins.
+Skein's own instructions still say to check the sign-off before a push or
+merge; for landing the roster's rule replaces them. Skein still refuses to
+close a room whose HEAD is not signed off.
 
-When the director archives a finished room (it reported `done`, or
-`landed` with no remaining work), its question offers three options:
-(1) archive, remove the room's worktree and delete its merged branch
-(recommended); (2) archive only; (3) keep open. One yes may cover a batch
-of rooms. For an autonomous room that landed, the standing yes given with the
-go replaces the question (option 1): the same checks run, plus
-`git merge-base --is-ancestor <branch> main` before `close_room`, and a failed
-check before archiving brings the question back.
+### Director: archive and sweep (roster v5.66)
 
-Before asking, the director runs read-only checks in its own room:
-`git worktree list --porcelain` once (a room qualifies for removal only if
-its cwd is a linked worktree of this repo, not the main worktree, on the
-room's branch, and that branch is not the one the director's room has
-checked out; a room sharing the folder does not qualify), and
-`git -C <cwd> status --porcelain` per qualifying room (must print nothing).
-A room that does not qualify, or is dirty, is named in the question with the
-reason and offered archive only or keep open. In a batch, option 1 applies
-to the rooms that passed; under option 1 the others are archived too, with
-their worktree and branch kept. Option 2 archives every room and removes
-nothing.
+The user's go for a plan is also the standing yes to close its rooms: archive,
+remove the worktree and delete the merged branch. The proposal says so, and the
+user may leave it out. Only the user's own go in the director's room gives it;
+a yes to archiving alone does not cover the removal. When a room reports
+`landed` with no remaining work, or `done` after it, the director checks and closes it
+without a question, then says what was removed.
 
-On option 1, per room, in order, stopping that room at the first failure:
+The checks are read-only, run after main is fast-forwarded:
 
-1. `get_room`: state, and sign-off approved and not stale (before asking).
-2. `close_room`: archives the room; Skein stops the room's harness.
-3. `find_rooms_for_path` on the room's cwd: every listed room must be
+1. `git worktree list --porcelain`: the room's cwd is a linked worktree of this
+   repo, not the main one, on the room's branch, and the director's room does
+   not have that branch checked out.
+2. `git -C <cwd> status --porcelain` prints nothing.
+3. The work is on main: `git merge-base --is-ancestor <branch> main`. After a
+   squash or rebase merge that cannot succeed; then the pull request named in
+   `landed` must be merged, with its head equal to the branch and its merge
+   commit on main (`gh pr view <n> --json state,headRefOid,mergeCommit`).
+4. `get_room`: sign-off approved and not stale, no outstanding subagents or
+   background tasks.
+
+If only the sign-off is missing, the director does not call `close_room`. It
+tells the user that a sign-off in the review pane is all that is left, and looks
+again when told or at the next room it closes. The standing yes still holds.
+
+It asks when there is no standing yes, the room did not land, check 1, 2 or 3
+fails, or work is outstanding. The options are: archive, remove and delete (only
+if checks 1 to 3 passed); archive only; keep open. Both archive
+options need the sign-off; without it the director says so instead. One question may cover a
+batch.
+
+To remove, per room, in order:
+
+1. `close_room`: archives the room; Skein stops the room's harness.
+2. `find_rooms_for_path` on the room's cwd: every listed room must be
    `safe_to_remove` true.
-4. `git -C <cwd> status --porcelain` again: must print nothing (the room
-   may have been finishing its turn when asked).
-5. `git worktree remove <cwd>`; never `--force`, never `git worktree prune`.
-6. `git branch -d <branch>`; never `-D`. If git refuses (for instance after
-   a squash-merged PR), the branch is kept and reported; the worktree
-   removal stands.
+3. `git -C <cwd> status --porcelain` again: must print nothing.
+4. `git worktree remove <cwd>`; never `--force`, never `git worktree prune`.
+5. `git branch -d <branch>`; never `-D`. Git often refuses it after a squash
+   merge; then the branch is kept and reported, and the worktree removal stands.
 
-Any refusal or failed check, including a lingering Windows file lock, stops
-that room's remaining steps, is reported to the user, and is never retried
-or forced. A room left archived with its worktree is picked up by a later
-`worktree-sweep`. Other rooms in the batch continue. Removing a worktree
-needs the user's explicit yes to the removal itself, in the director's own
-room; a yes to archiving alone does not cover it.
+Any refusal or failure, including a lingering Windows file lock, stops that
+room's remaining steps, is reported, and is never retried or forced. What is
+left is picked up by a later `worktree-sweep`. Other rooms continue.
 
 ```mermaid
 flowchart TD
-    A["Room reports done, or landed with no work left"] --> B["get_room: sign-off approved, not stale"]
-    B --> P["Checks: linked worktree on room branch, clean tree"]
-    P -->|"guided, or a check failed"| C{"Ask: which option?"}
-    P -->|"autonomous with standing yes, branch on main"| E
-    C -->|"3 keep open"| Z1["End"]
-    C -->|"2 archive only, or room not qualifying or dirty"| D["close_room"]
-    D --> Z2["End"]
-    C -->|"1 archive, remove, delete branch"| E{"close_room accepted?"}
+    A["Room landed with no work left, or reports done"] --> P["Checks 1 to 3: linked worktree, clean tree, work on main"]
+    P -->|"passed, standing yes"| O{"get_room: work outstanding?"}
+    P -->|"failed, no standing yes, or not landed"| C{"Ask: which option?"}
+    O -->|"yes"| C
+    O -->|"no"| B{"Signed off, not stale?"}
+    B -->|"no"| W["Tell the user, wait for the sign-off"]
+    W --> B
+    B -->|"yes"| E{"close_room accepted?"}
+    C -->|"keep open"| Z1["End"]
+    C -->|"not signed off: say so"| W
+    C -->|"archive only"| D["close_room"]
+    C -->|"remove, if checks 1 to 3 passed"| E
     E -->|"yes"| F{"find_rooms_for_path: all safe_to_remove?"}
     F -->|"yes"| G{"Tree still clean?"}
     G -->|"yes"| H["git worktree remove"]
     H --> I{"git branch -d accepted?"}
     I -->|"yes"| Z3["Done"]
     I -->|"no"| K["Branch kept, reported"]
-    B -->|"not approved"| S["Stop for this room, report, no retry"]
+    D -->|"refused"| S["Stop for this room, report, no retry"]
     E -->|"refused"| S
     F -->|"no"| S
     G -->|"no"| S
@@ -403,13 +414,13 @@ these removals itself.
 
 Picture: [tally.html](explainers/tally.html).
 
-**What it is.** Just before sign-off, `tally` tells the user in short,
+**What it is.** Just before the user's OK, `tally` tells the user in short,
 basic English how the diff differs from what was asked: missing or partly
 done, done but not asked for, and can't tell from the diff. It gives no
-verdict, light, score or suggested action, never blocks sign-off and fixes
+verdict, light, score or suggested action, never blocks landing and fixes
 nothing. The orchestrator shows its reply to the user unedited. Reviewer
 asks whether the code is right; tally asks whether it is what was asked
-for. Role text: `agents/src/roles/tally.md`, and "Tally before sign-off" in
+for. Role text: `agents/src/roles/tally.md`, and "Tally before review" in
 `orchestrator.md`.
 
 **Flow.**
@@ -521,8 +532,8 @@ Roster v5.6 (2026-09-27) added four more read-only verbs:
 rooms and reread a thread after context is compacted, without
 replaying mail. `director` gets all four: `list_rooms {created_by:
 "me"}` rebuilds its room table from each room's own last_status,
-`get_room` verifies a room's sign-off before relaying a
-review/landed claim, and `message_history` rereads a thread without
+`get_room` reads a room's sign-off and outstanding work before it is
+closed, and `message_history` rereads a thread without
 marking it read. `orchestrator` originally got `message_history` only,
 to reread its director thread after compaction (since v5.12 it also gets
 the room-reading verbs, see below). Both agents' `tools` drop
@@ -570,7 +581,7 @@ tools and neither harness documents image results in subagents.
 |---|---|
 | orchestrator (+ variants) | `list_comments`, `get_comment`, `get_diff`, `reply`, `mark_addressed`, `review_status`, `send_message`, `read_messages`, `message_history`, `find_rooms_for_path`, `list_rooms`, `get_room`, `list_harnesses`, `skein_info`, `open_harness` and `close_harness` (both own room only), the nine design-pane verbs (`list_design_harnesses`, `get_design_state`, `open_design_entry`, `set_design_device`, `show_element`, `invoke_element`, `show_changes`, `get_design_screenshot`, `show_design_pane`; `show_design_pane` and `reveal` only on user request), plus `Skill` for the skein-review skill |
 | director (+ variants) | `create_room`, `close_room`, `open_harness` and `close_harness` (both rooms it created), `list_rooms`, `get_room`, `list_harnesses`, `skein_info`, `send_message`, `read_messages`, `message_history`, `review_status`, `find_rooms_for_path` |
-| scribe | `review_status`, the gate before push/PR |
+| scribe | `review_status`, read before landing; it decides only when the repo requires a sign-off to land |
 | coder | `get_comment`, `get_diff` |
 | reviewer | `list_comments`, `get_diff` |
 

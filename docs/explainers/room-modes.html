@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Room modes: guided and autonomous</title>
+<title>How rooms work</title>
 <style>
   :root {
     color-scheme: light dark;
@@ -104,77 +104,79 @@
 </head>
 <body>
 <main>
-  <h1>Room modes: guided and autonomous</h1>
-  <p class="lede">Guided asks you along the way. Autonomous asks at the start and at the end.</p>
+  <h1>How rooms work</h1>
+  <p class="lede">There is one way of working. A "guided" flag asks you along the way too.</p>
 
   <h2>Where you are needed</h2>
   <figure>
-    <svg viewBox="0 0 1180 290" role="img" aria-label="In a guided room you are needed at five of six steps; in an autonomous room only at the go and at the sign-off.">
+    <svg viewBox="0 0 1180 290" role="img" aria-label="A room needs you at the go and at the OK; a guided room also needs you while it works.">
       <defs><marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mk" d="M0 0 L10 5 L0 10 z"/></marker></defs>
-<text class="rowname" x="10" y="36">Guided (default)</text>
-<rect class="box-l" x="10" y="50" width="168" height="74" rx="12"/><text class="label" x="94" y="82">You say go</text><text class="sub" x="94" y="104">to the proposal</text>
+<text class="rowname" x="10" y="36">Default</text>
+<rect class="box-l" x="10" y="50" width="168" height="74" rx="12"/><text class="label" x="94" y="82">You say go</text><text class="sub" x="94" y="104">whole plan</text>
 <circle class="badge" cx="94" cy="50" r="13"/><text class="badge-n" x="94" y="55">1</text>
-<rect class="box" x="208" y="50" width="168" height="74" rx="12"/><text class="label" x="292" y="82">Room works</text><text class="sub" x="292" y="104">asks when needed</text>
+<rect class="box" x="208" y="50" width="168" height="74" rx="12"/><text class="label" x="292" y="82">Room works</text><text class="sub" x="292" y="104">decides and logs</text>
 <line class="arrow" x1="179" y1="87" x2="204" y2="87" marker-end="url(#head)"/>
 <circle class="badge" cx="292" cy="50" r="13"/><text class="badge-n" x="292" y="55">2</text>
-<rect class="box-l" x="406" y="50" width="168" height="74" rx="12"/><text class="label" x="490" y="82">You answer</text><text class="sub" x="490" y="104">all open points</text>
+<rect class="box" x="406" y="50" width="168" height="74" rx="12"/><text class="label" x="490" y="82">Waits its turn</text><text class="sub" x="490" y="104">rebases, tests</text>
 <line class="arrow" x1="377" y1="87" x2="402" y2="87" marker-end="url(#head)"/>
 <circle class="badge" cx="490" cy="50" r="13"/><text class="badge-n" x="490" y="55">3</text>
-<rect class="box-l" x="604" y="50" width="168" height="74" rx="12"/><text class="label" x="688" y="82">You sign off</text><text class="sub" x="688" y="104">the commit</text>
+<rect class="box-l" x="604" y="50" width="168" height="74" rx="12"/><text class="label" x="688" y="82">You say OK</text><text class="sub" x="688" y="104">named commit</text>
 <line class="arrow" x1="575" y1="87" x2="600" y2="87" marker-end="url(#head)"/>
 <circle class="badge" cx="688" cy="50" r="13"/><text class="badge-n" x="688" y="55">4</text>
-<rect class="box-l" x="802" y="50" width="168" height="74" rx="12"/><text class="label" x="886" y="82">You say land</text><text class="sub" x="886" y="104">push, main</text>
+<rect class="box" x="802" y="50" width="168" height="74" rx="12"/><text class="label" x="886" y="82">Room lands</text><text class="sub" x="886" y="104">that commit</text>
 <line class="arrow" x1="773" y1="87" x2="798" y2="87" marker-end="url(#head)"/>
 <circle class="badge" cx="886" cy="50" r="13"/><text class="badge-n" x="886" y="55">5</text>
-<rect class="box-l" x="1000" y="50" width="168" height="74" rx="12"/><text class="label" x="1084" y="82">You say archive</text><text class="sub" x="1084" y="104">room and folder</text>
+<rect class="box" x="1000" y="50" width="168" height="74" rx="12"/><text class="label" x="1084" y="82">Director tidies</text><text class="sub" x="1084" y="104">room and folder</text>
 <line class="arrow" x1="971" y1="87" x2="996" y2="87" marker-end="url(#head)"/>
 <circle class="badge" cx="1084" cy="50" r="13"/><text class="badge-n" x="1084" y="55">6</text>
-<text class="rowname" x="10" y="186">Autonomous</text>
-<rect class="box-l" x="10" y="200" width="168" height="74" rx="12"/><text class="label" x="94" y="232">You say go</text><text class="sub" x="94" y="254">ready check done</text>
+<text class="rowname" x="10" y="186">Guided</text>
+<rect class="box-l" x="10" y="200" width="168" height="74" rx="12"/><text class="label" x="94" y="232">You say go</text><text class="sub" x="94" y="254">whole plan</text>
 <circle class="badge" cx="94" cy="200" r="13"/><text class="badge-n" x="94" y="205">1</text>
-<rect class="box" x="208" y="200" width="168" height="74" rx="12"/><text class="label" x="292" y="232">Room works</text><text class="sub" x="292" y="254">decides and logs</text>
+<rect class="box-l" x="208" y="200" width="168" height="74" rx="12"/><text class="label" x="292" y="232">You choose</text><text class="sub" x="292" y="254">design and scope</text>
 <line class="arrow" x1="179" y1="237" x2="204" y2="237" marker-end="url(#head)"/>
 <circle class="badge" cx="292" cy="200" r="13"/><text class="badge-n" x="292" y="205">2</text>
-<rect class="box" x="406" y="200" width="168" height="74" rx="12"/><text class="label" x="490" y="232">Waits its turn</text><text class="sub" x="490" y="254">rebases on main</text>
+<rect class="box" x="406" y="200" width="168" height="74" rx="12"/><text class="label" x="490" y="232">Waits its turn</text><text class="sub" x="490" y="254">rebases, tests</text>
 <line class="arrow" x1="377" y1="237" x2="402" y2="237" marker-end="url(#head)"/>
 <circle class="badge" cx="490" cy="200" r="13"/><text class="badge-n" x="490" y="205">3</text>
-<rect class="box-l" x="604" y="200" width="168" height="74" rx="12"/><text class="label" x="688" y="232">You sign off</text><text class="sub" x="688" y="254">diff, tally, log</text>
+<rect class="box-l" x="604" y="200" width="168" height="74" rx="12"/><text class="label" x="688" y="232">You say OK</text><text class="sub" x="688" y="254">named commit</text>
 <line class="arrow" x1="575" y1="237" x2="600" y2="237" marker-end="url(#head)"/>
 <circle class="badge" cx="688" cy="200" r="13"/><text class="badge-n" x="688" y="205">4</text>
-<rect class="box" x="802" y="200" width="168" height="74" rx="12"/><text class="label" x="886" y="232">Room lands</text><text class="sub" x="886" y="254">that exact commit</text>
+<rect class="box" x="802" y="200" width="168" height="74" rx="12"/><text class="label" x="886" y="232">Room lands</text><text class="sub" x="886" y="254">that commit</text>
 <line class="arrow" x1="773" y1="237" x2="798" y2="237" marker-end="url(#head)"/>
 <circle class="badge" cx="886" cy="200" r="13"/><text class="badge-n" x="886" y="205">5</text>
 <rect class="box" x="1000" y="200" width="168" height="74" rx="12"/><text class="label" x="1084" y="232">Director tidies</text><text class="sub" x="1084" y="254">room and folder</text>
 <line class="arrow" x1="971" y1="237" x2="996" y2="237" marker-end="url(#head)"/>
 <circle class="badge" cx="1084" cy="200" r="13"/><text class="badge-n" x="1084" y="205">6</text>
     </svg>
-    <figcaption>Orange boxes need you. Blue boxes run without you.</figcaption>
+    <figcaption>Orange boxes need you. Blue boxes run without you. Only step 2 differs.</figcaption>
   </figure>
-  <p class="source">Source. Renders: "Room modes" in docs/claude-agents.md and "Autonomous rooms" in agents/src/roles/director.md and orchestrator.md. Non-normative: the text there is authoritative.</p>
+  <p class="source">Note: until Skein changes, the director still needs a sign-off in the review pane to close the room. Landing does not need it.</p>
+  <p class="source">Source. Renders: "How rooms work" in docs/claude-agents.md and agents/src/roles/director.md, and "Landing" and "Decisions" in agents/src/roles/orchestrator.md. Non-normative: the text there is authoritative.</p>
 
-  <h2>An autonomous room, step by step</h2>
+  <h2>A room, step by step</h2>
   <ol class="steps">
-    <li><strong>You say go.</strong> The design is settled. The director has checked that machines, logins, tools and test slots work. Your go also says yes to tidying up after landing, unless you leave that out.</li>
-    <li><strong>The room works.</strong> It decides small points and logs each one: the choice, the alternative, how to undo it.</li>
-    <li><strong>It waits its turn.</strong> One room lands at a time. When its turn comes it moves its work on top of the newest main and tests again.</li>
-    <li><strong>You sign off.</strong> You see the diff, tally's reply and the decision log together. The room tells you that signing off also lands this commit. Then press "Nudge: land" or write to the room, because a sign-off does not wake it.</li>
-    <li><strong>The room lands.</strong> It pushes, opens a pull request if the project uses them, and moves main once CI is green.</li>
-    <li><strong>The director tidies up.</strong> It archives the room and removes its folder and merged branch, after the usual checks.</li>
+    <li><strong>You say go.</strong> One go covers the whole plan, waiting rooms too, and closing each room after it lands. You can leave out the closing.</li>
+    <li><strong>The room works.</strong> It decides small points and logs each one: the choice, the alternative, how to undo it. A guided room also asks you about design, scope and product choices when it reaches them. Before the commit it asks once about points with no clear default or no undo.</li>
+    <li><strong>It waits its turn.</strong> One room lands at a time. It rebases on the newest main, tests again and runs tally.</li>
+    <li><strong>You say OK.</strong> The room shows tally's reply, the decision log and proposed issues, and names the commit. Say OK in that room. A sign-off counts too, but does not wake the room.</li>
+    <li><strong>The room lands.</strong> It follows the project's rules, such as a push and a pull request. Main moves only on green CI, or if there is none, after the tests passed.</li>
+    <li><strong>The director tidies.</strong> After its checks, it archives the room and removes its folder and merged branch.</li>
   </ol>
 
-  <h2>When an autonomous room still stops</h2>
+  <h2>When a room still stops</h2>
   <ul class="no">
-    <li><strong>Security.</strong> A security boundary is touched.</li>
-    <li><strong>Scope.</strong> The scope or the settled design would change.</li>
+    <li><strong>Security.</strong> A security boundary is touched, or a permission or guard says no.</li>
+    <li><strong>Scope or design.</strong> The scope or settled design would change, or a real choice is still open.</li>
     <li><strong>Credentials.</strong> A login or key is needed.</li>
-    <li><strong>No way back.</strong> The action cannot be undone, or is another one that always needs your yes, such as a force push.</li>
+    <li><strong>No way back.</strong> The action cannot be undone, or always needs your yes, such as a force push.</li>
     <li><strong>A limit.</strong> The diff is too big or there were too many review rounds. The room proposes a split.</li>
+    <li><strong>Steps only you can do.</strong> A login, a device, a look at a screen. It asks once.</li>
   </ul>
   <p>It first finishes everything else, then asks all its questions at once.</p>
 
   <div class="risk">
-    <h3>What your sign-off covers</h3>
-    <p>Only the exact commit you signed, and only landing it. A new commit needs a new sign-off. A director cannot give this yes for you.</p>
+    <h3>What your OK covers</h3>
+    <p>Only the named commit, and only landing it. Not a force push, a release, publishing or a deploy. A new commit needs a new OK. An OK passed on by the director or another agent does not count. If the project's own rules require a sign-off, it is still needed.</p>
   </div>
 </main>
 </body>
