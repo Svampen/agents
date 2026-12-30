@@ -5,7 +5,6 @@
 
 mod collect;
 mod dirs;
-mod nudge;
 mod render;
 mod select;
 mod skein;
@@ -22,6 +21,7 @@ use clap::Parser;
 use jiff::tz::TimeZone;
 
 use crate::select::Selection;
+use room_asks::nudge;
 
 const EXIT_ERROR: u8 = 1;
 const EXIT_NOTHING: u8 = 2;

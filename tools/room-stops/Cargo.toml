@@ -1,0 +1,16 @@
+[package]
+name = "room-stops"
+version = "0.1.0"
+description = "Counts how often the user had to act per room, and how much of that carried no new input."
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# All store reading (paths, JSONL rows) lives in Skein's crate.
+skein-harness = { git = "https://github.com/timeloop-vault/skein.git", branch = "main" }
+# Which text Skein wrote and which the user did.
+room-asks = { path = "../room-asks" }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+jiff = "0.2"
+serde_json = "1"

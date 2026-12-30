@@ -507,6 +507,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "room-stops"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "jiff",
+ "room-asks",
+ "serde_json",
+ "skein-harness",
+]
+
+[[package]]
 name = "rsqlite-vfs"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

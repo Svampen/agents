@@ -51,6 +51,8 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
                          #   commands; install.* builds it into agents/claude/bin
     tools/room-asks/     # Rust CLI: prints what a folder's sessions were asked (tally's input), built on
                          #   skein-harness; binary in agents/claude/bin
+    tools/room-stops/    # Rust CLI: how often the user had to act per room, and how much of that
+                         #   carried no new input; shares room-asks's lib (its nudge rules)
     docs/claude-agents.md    # the frontmatter contract as the docs state it, and the roster
     docs/opencode-agents.md  # same for OpenCode: fields, config merge order, provider setup
     docs/HISTORY.md      # roster versions with measured results, newest first
@@ -108,6 +110,7 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
     cargo run -p harness-cost -- claude run               # last session's delegation tree
     cargo run -p harness-cost -- opencode report --days 7
     cargo run -p room-asks -- --dir <folder>              # what that folder's sessions were asked
+    cargo run -p room-stops -- --days 30                  # user actions per room, counts only
     claude plugin validate plugins/roster --strict        # the roster mod
     claude plugin test plugins/roster                     # its tests
     cargo test -p harness-cost

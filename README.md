@@ -56,8 +56,8 @@ a prototype, not a production app, and its builds are unsigned.
 - **The orchestrator and the subagents can be used without it.** In a Skein room
   some of them also get its review tools, and the orchestrator its messaging and
   room tools.
-- **`tools/harness-cost` and `tools/room-asks` need Skein's source to build, not
-  the app.** They use the `skein-harness` crate from the Skein repo to read
+- **`tools/harness-cost`, `tools/room-asks` and `tools/room-stops` need Skein's
+  source to build, not the app.** They use the `skein-harness` crate from the Skein repo to read
   session stores; cargo fetches it.
 
 ## Layout
@@ -70,6 +70,7 @@ a prototype, not a production app, and its builds are unsigned.
     tools/agent-guard/   Rust PreToolUse hook that blocks state-changing shell commands per role
     tools/harness-cost/  Rust CLI: usage reports and per-run post-mortems
     tools/room-asks/     Rust CLI: prints what a folder's sessions were asked, for tally
+    tools/room-stops/    Rust CLI: how often the user had to act per room, counts only
     plugins/roster/      Claude Code plugin with in-process hooks (recall default, spawn checks)
     skills/illustrate/   agent skill for diagrams in docs
     docs/                claude-agents.md, opencode-agents.md, HISTORY.md

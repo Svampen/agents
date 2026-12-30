@@ -1,6 +1,6 @@
 //! Telling text that Skein or the harness wrote from text the user wrote.
-//! Every rule matches the whole text, so a message that only contains such a
-//! sentence is kept; [`edited_button`] alone allows one added line.
+//! The rules match the whole text, so a message that only contains such a
+//! sentence is kept. Only the two rules for edited buttons allow more after it.
 
 /// Skein's fixed texts from its review buttons (`app/src/nudgeRegistry.ts`).
 /// The user can edit them in Skein, which this tool cannot read.
@@ -23,6 +23,12 @@ const PEER_TAGS: [&str; 3] = [
     "<agent-message",
     "<cross-session-message",
 ];
+
+/// Whether `text` starts with a review button's text, whatever follows.
+pub fn starts_with_review_button(text: &str) -> bool {
+    let text = text.trim_start();
+    REVIEW_BUTTONS.iter().any(|b| text.starts_with(b))
+}
 
 /// One of Skein's own automatic nudges.
 pub fn is_skein_nudge(text: &str) -> bool {
@@ -61,7 +67,8 @@ pub fn is_mail_nudge(text: &str) -> bool {
     rest.is_empty() || (rest.starts_with(" from ") && !rest.contains('\n'))
 }
 
-fn is_context_nudge(text: &str) -> bool {
+/// Skein's context-limit nudge; `text` must be trimmed.
+pub fn is_context_nudge(text: &str) -> bool {
     let Some(rest) = text
         .strip_prefix("Your context is at ")
         .and_then(strip_number)
