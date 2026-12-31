@@ -79,6 +79,8 @@
     "tail *": "allow"
     "wc *": "allow"
     "grep *": "allow"
+    "cut -*": "allow"
+    "echo *": "allow"
     "cd *": "allow"
     "*>*": "deny"
     "git * --o": "deny"

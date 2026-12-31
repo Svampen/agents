@@ -756,10 +756,15 @@ PowerShell command. The binary is built from `tools/agent-guard` by
 
 | Role arg | Agents | Blocks |
 |---|---|---|
-| `readonly` | reviewer, analyst (+opus), researcher | any write outside temp/scratchpad: rm/mv/cp/mkdir/redirects and PowerShell equivalents, every git write subcommand |
+| `readonly` | reviewer, analyst (+opus), researcher | any write outside temp/scratchpad: rm/mv/cp/mkdir/redirects and PowerShell equivalents, every git write subcommand; `git config` reads, `git branch`/`tag` listings and `git stash list` pass as plain literal words (no `$`, backticks or substitution; no global option but `-C`/`--no-pager`) |
 | `git` | scribe | deletes, `git init`, `clean`, `reset --hard`, `stash`, force push, forced branch deletes (`-D`, `-df`, `--delete --force`; `branch -d` is allowed), discarding checkouts |
 | `build` | coder, operator | the unrecoverable only: anything touching `.git`, `rm -rf .`/`~`/`/`, `git init` over an existing repo, `clean -x/-d`, `reset --hard`, force push |
-| `tally` | tally | everything but an allow-list: `room-asks` (any path), `git diff`/`rev-parse`/`merge-base`, `gh`/`glab issue view`, `tea issue <number>`, `head`/`tail`/`wc`/`grep` without a file operand, `cd`; one plain command per call (pipes, `&&`, `;`): no brackets, braces, backticks, `<`, `$` (but PowerShell `>$null`), line breaks, tabs or unusual characters; no unquoted `*`, `?` or `[`; no `--help`/`-h` on git; no file redirects |
+| `tally` | tally | everything but an allow-list: `room-asks` (any path), `git diff`/`rev-parse`/`merge-base`, `gh`/`glab issue view`, `tea issue <number>`, `head`/`tail`/`wc`/`grep`/`cut` without a file operand, `echo`, `cd`; one plain command per call (pipes, `&&`, `;`): no parentheses outside quotes, no braces, backticks, `<`, `$` (but PowerShell `>$null`), line breaks, tabs or unusual characters; no unquoted `*`, `?` or `[`; no `--help`/`-h` on git; no file redirects |
+
+Commands behind shell control keywords (`do`, `then`, `else`, conditions,
+`case` arms, function bodies, PowerShell `{ }` blocks) are judged like any
+other. A shell variable's value is trusted only when nothing in the
+command can change it.
 
 Why these mechanics (docs, code.claude.com/docs/en/hooks and
 /sub-agents, and tests 2026-09-14):

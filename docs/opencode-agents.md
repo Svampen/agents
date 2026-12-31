@@ -504,19 +504,22 @@ uses them (see the open item under OpenCode 2).
   (`"*": allow` then denies; deliberate divergences below), and cannot mirror: path containment and
   the temp-dir exceptions, redirects (`>`), `cd` tracking, short-flag
   combinations (`rm -fr` vs `rm -rf`), and nested shells (`bash -c`,
-  `eval`). It is a guard against accidents in both harnesses.
+  `eval`), control keywords and variables, or the single-key read
+  `git config <key>` (denied: a glob cannot tell it from a set). It is a
+  guard against accidents in both harnesses.
 - `tally` is the one allow-list (`"*": deny`, then allows, then denies),
   mirroring agent-guard's `tally` mode. A redirect on a simple command is
   part of the text OpenCode matches (read from the v1.18.35 and v2.5.1
   sources, 2026-12-24), so it denies `*>*`, `2>&1` and `/dev/null`
   included. In v1.18.35 a redirect on its own line or on a `{ }`/`( )`
   group is not matched at all. A glob also cannot see file operands of
-  `head`/`tail`/`wc`/`grep`, `git diff` on paths outside the repository,
+  `head`/`tail`/`wc`/`grep`/`cut`, `git diff` on paths outside the repository,
   unquoted glob characters, or a quoted or split option (`--out"put"=x`); the collector is allowed
   only by bare name or as `~/.claude/agents/bin/room-asks`, since a
   wildcard path would also match another program's arguments. Brackets,
   braces, backticks, `$`, `<` and the listed unusual spaces, dashes and
-  quotes are denied anywhere in a segment.
+  quotes are denied anywhere in a segment, so unlike agent-guard it also
+  denies parentheses inside a quoted grep pattern.
 - The coder preloads `illustrate` on Claude Code (`skills:`). OpenCode
   has no preload: it gets `permission.skill = {"*": deny, "illustrate":
   allow}` and loads the skill on demand with the `skill` tool.

@@ -12,7 +12,10 @@
 #
 # Still not mirrorable by a glob: path containment (beyond the temp/./ patterns for
 # rm -r), redirects (>), cd tracking, other short-flag orderings (rm -rf vs rm -fr
-# variants not listed), and nested shells (bash -c, eval).
+# variants not listed), nested shells (bash -c, eval), and how agent-guard treats control
+# keywords and variables. The readonly policy also denies the single-key read
+# `git config <key>`, since a glob cannot tell it from `git config <key> <value>`.
+# Tally denies "(" and ")" even inside a quoted grep pattern, since a glob cannot see quotes.
 
 [global]
 # Paths outside the project. Ask by default, allow common work and temp dirs, deny
@@ -153,6 +156,10 @@ readonly = [
   ["git add*", "deny"],
   ["git commit*", "deny"],
   ["git stash*", "deny"],
+  # Exact commands: a trailing "*" would also allow --output=<file>.
+  ["git stash list", "allow"],
+  ["git stash list --oneline", "allow"],
+  ["git stash list --stat", "allow"],
   ["git checkout*", "deny"],
   ["git switch*", "deny"],
   ["git restore*", "deny"],
@@ -177,6 +184,9 @@ readonly = [
   ["git tag *", "deny"],
   ["git tag -l*", "allow"],
   ["git tag --list*", "allow"],
+  ["git tag --contains*", "allow"],
+  ["git tag --merged*", "allow"],
+  ["git tag --no-merged*", "allow"],
   ["git branch *", "deny"],
   ["git branch", "allow"],
   ["git branch -a*", "allow"],
@@ -364,7 +374,7 @@ build = [
 # name: "*" also spans spaces and quotes, so no wildcard path. "?/" matches "~/", which
 # cannot be written here because OpenCode expands a leading "~" in a pattern.
 # The last denies are agent-guard's raw-text check, as far as a list of globs can say it.
-# Not mirrored: file operands of head/tail/wc/grep, `git diff` outside the repository,
+# Not mirrored: file operands of head/tail/wc/grep/cut, `git diff` outside the repository,
 # unquoted glob characters, a quoted or split option (--out"put"=x), a quoted path ending
 # in "\", and unusual characters not listed (other control, invisible and symbol
 # characters).
@@ -409,6 +419,8 @@ tally = [
   ["tail *", "allow"],
   ["wc *", "allow"],
   ["grep *", "allow"],
+  ["cut -*", "allow"],
+  ["echo *", "allow"],
   ["cd *", "allow"],
   ["*>*", "deny"],
   ["git * --o", "deny"],

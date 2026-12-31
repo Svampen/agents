@@ -13,6 +13,89 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.68 / OpenCode v3.39 — 2026-12-31 — agent-guard: read-only git queries allowed, commands behind keywords judged
+
+**What changed:**
+
+- **Git queries in `readonly`.** Read-only `git config` (one key, read flags),
+  the listing forms of `git branch` and `git tag`, and `git stash list` are
+  allowed, as plain literal words only. Any `$`, backtick, substitution or inner
+  quote in the command, and any global option other than `-C <path>` and
+  `--no-pager`, falls back to deny.
+- **`tally`.** Brackets and parentheses inside a quoted grep pattern are
+  allowed, and so are `echo` and `cut`.
+- **Variables.** In `readonly` and `git`, a variable set from plain `mktemp` or
+  `mktemp -d` counts as a temp path. A loop variable from a literal list of
+  relative names counts as a relative name inside its loop.
+- **Holes closed.**
+  - Commands behind control keywords (`do`, `then`, `else`, conditions, `case`
+    arms, function bodies, PowerShell `{ }` blocks) were not judged at all, in
+    every role, so `for f in a; do rm -rf <repo>/src; done` passed.
+  - A variable kept its trusted value after `export`, `read`, `printf -v`,
+    `source`, a nameref, a written `IFS` or an assignment next to `&&`.
+  - A line break after `&&`, `||` or `|` was read as `;`.
+  - `git init .` was checked in the guard's own folder.
+  - A bare redirect with no command was not checked.
+  - A redirect target with a multi-byte character at one position crashed the
+    guard, which allowed the command.
+  - `cd -`, bare `cd`, `pushd`/`popd` and a `cd` that may not have run were
+    followed as if they had succeeded.
+  - `sed --in-place`, `-ni` clusters and `find -exec sed -i` were not seen as
+    in-place edits.
+- **Work budget.** A decision has a work budget and is denied when it runs out.
+  Several quadratic and one exponential parsing path were removed.
+- **OpenCode.** `permissions.toml` mirrors `git stash list` (three exact forms),
+  `git tag --contains/--merged/--no-merged`, and `echo`/`cut` for tally. Globs
+  cannot express single-key `git config <key>`, brackets inside quoted patterns,
+  or the keyword and variable handling.
+- **Taken out again.** Built, then removed after review found bypasses: `sed -i`
+  on scratchpad files, `cp` into the scratchpad judged by destination only, an
+  assignment after `cd <dir> &&`, and an exemption for quoted PowerShell string
+  statements.
+- **Not built.** PowerShell variable tracking, trust in a variable inside loop
+  and function bodies, and destructive build-role commands inside scratchpad
+  repositories.
+
+**Why:** the standing-decisions analysis showed that a wrong denial stops the
+agent and sends the user a question he has already answered. How often, and for
+which commands, had not been measured.
+
+**Measured:**
+
+- Transcripts from one machine, 2026-11-19 to 2026-12-31: 195 real agent-guard
+  denials. The guard at v5.67 already allowed 40 of them (the earlier
+  `command -v` and bare `env` fixes). Of the other 155, 96 are still denied
+  after this change and 59 are allowed:
+
+  | Role | Allowed now | Of which |
+  |---|---|---|
+  | `readonly` | 48 | `git config` 27, `git branch` 8, `git tag` 6, `git stash list` 6, `mktemp` 1 |
+  | `tally` | 10 | grep patterns 8, `cut` 2 |
+  | `git` | 1 | `mktemp` |
+
+- Replay of all 53,385 distinct shell commands that guarded subagents ran, old
+  guard against new: 63 denials removed, none outside the classes above. 19
+  denials added, none of which writes outside the scratchpad or changes git
+  state when it succeeds: variables used inside loop or function bodies 8,
+  `mkdir && cd X; ...` and `cd X || cd Y; ...` 6, PowerShell `"timeout"` string
+  in a block 2, unquoted `git -C $r` 1, a PowerShell variable path 1, a real
+  `. ./.env` 1.
+- Denied commands per role, before -> after: `readonly` 118 -> 85, `git`
+  19 -> 18, `build` 15 -> 17, `tally` 12 -> 0.
+- No past command relied on the keyword hole: closing it changed no verdict for
+  a command that was harmful.
+- Slowest decision over those commands: 8 ms (79 KB script), 5 ms before.
+- Review: three adversarial rounds plus two narrow passes, each feeding command
+  text to the old and new binary. Every bypass found was fixed or its rule
+  removed.
+- Known gaps remain, all older than this change. They are listed in the header
+  comment of the guard's `lib.rs`, for example a `cd` in a subshell or pipeline
+  segment that does not affect the parent, an unset variable read as a relative
+  name, and PowerShell `$x = <command>`.
+- The other machines' transcripts hold no subagent files, so they are not in
+  these numbers. The live guard changes only after `install.ps1` / `install.sh`
+  is run.
+
 ## Roster v5.67 / OpenCode v3.38 — 2026-12-31 — standing decisions in the prompts
 
 **What changed:** the user's 29 accepted standing decisions

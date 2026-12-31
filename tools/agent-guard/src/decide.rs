@@ -22,9 +22,12 @@ pub fn decide(
     env: &HashMap<String, String>,
     tool_name: &str,
 ) -> Option<String> {
+    // Not for `build`: it denies only what it can identify, so an unknown
+    // value would allow more there, not less.
+    let guarded = || paths::distrust(command, tool_name == "PowerShell", env);
     match role {
-        "readonly" => decide_readonly(command, cwd, scratchpad, env, tool_name),
-        "git" => decide_git(command, cwd, scratchpad, env, tool_name),
+        "readonly" => decide_readonly(command, cwd, scratchpad, &guarded(), tool_name),
+        "git" => decide_git(command, cwd, scratchpad, &guarded(), tool_name),
         "build" => decide_build(command, cwd, scratchpad, env, tool_name),
         "tally" => decide_tally(command, cwd, env, tool_name),
         _ => None,
@@ -37,6 +40,14 @@ pub fn decide(
 /// reason or `None` to allow.
 type Check<'a> = dyn Fn(&SimpleCommand, &str, &HashMap<String, String>) -> Option<String> + 'a;
 
+/// How many directories a `cd` behind a keyword may leave open.
+const MAX_ALT_CWDS: usize = 16;
+
+/// Work one decision may take, roughly in bytes: text parsed, directories
+/// checked and values assigned, nested text counting once more per level
+/// (each level parses it again). A hook that runs too long allows, so deny.
+const BUDGET: usize = 4_000_000;
+
 /// Check `command` with its comments skipped and again with them read as
 /// ordinary text (see `shell::parse_reading`), denying if either does.
 /// `deny` words the refusal of a command nested too deeply to check.
@@ -47,14 +58,21 @@ fn walk(
     env: &HashMap<String, String>,
     check: &Check,
     deny: fn(&str) -> String,
+    // A `cd` that can't be followed leaves the directory unknown (never temp).
+    strict_cd: bool,
 ) -> Option<String> {
+    let mut env = env.clone();
+    paths::index(&mut env);
+    let spent = std::cell::Cell::new(0);
     [true, false].into_iter().find_map(|skip_comments| {
         let reading = Reading {
+            spent: &spent,
             skip_comments,
             check,
             deny,
+            strict_cd,
         };
-        reading.walk(command, dialect, cwd, env, 0)
+        reading.walk(command, dialect, cwd, &[], &mut env, 0)
     })
 }
 
@@ -63,6 +81,8 @@ struct Reading<'a> {
     skip_comments: bool,
     check: &'a Check<'a>,
     deny: fn(&str) -> String,
+    strict_cd: bool,
+    spent: &'a std::cell::Cell<usize>,
 }
 
 /// Walk every simple command in `command` (and recursively, each
@@ -80,14 +100,29 @@ struct Reading<'a> {
 /// `env` with no local assignments applied, rather than guessing
 /// whether an assignment inside that untracked construct actually ran.
 impl Reading<'_> {
+    /// Count `work` against `BUDGET`: the refusal once it is used up.
+    fn spend(&self, work: usize) -> Option<String> {
+        self.spent.set(self.spent.get().saturating_add(work));
+        let over = self.spent.get() > BUDGET;
+        over.then(|| (self.deny)("the command is too long or too deeply nested to check"))
+    }
+
     fn walk(
         &self,
         command: &str,
         dialect: Dialect,
         cwd: &str,
-        env: &HashMap<String, String>,
+        // Where a `cd` behind a keyword may have led. It may not have run,
+        // so commands are checked in each of these and in `cwd`.
+        alt_cwds: &[String],
+        // The caller's variables. Changed in place, and back before returning
+        // an allow.
+        env: &mut HashMap<String, String>,
         depth: usize,
     ) -> Option<String> {
+        if let Some(reason) = self.spend((command.len() + 64) * (depth + 1)) {
+            return Some(reason);
+        }
         let parsed = shell::parse_reading(command, dialect, self.skip_comments);
         if parsed.too_deep || depth > shell::MAX_DEPTH {
             return Some((self.deny)(&format!(
@@ -97,40 +132,131 @@ impl Reading<'_> {
             )));
         }
         let mut cur_cwd = cwd.to_string();
-        let mut local_env: HashMap<String, String> = env.clone();
+        let mut alts = alt_cwds.to_vec();
+        let mut undo = paths::Undo::new();
         let mut trust_local = true;
+        // Where an unbroken `cd x &&` chain has led: it runs only if that
+        // `cd` did. A `( )` could end the `cd`'s effect, so not beside one.
+        let mut inside: Option<String> = None;
+        // One level of `$( )` is looked into: more costs too much, so counts.
+        let subshells = std::cell::LazyCell::new(|| {
+            shell::unquoted_text(command, shell::MAX_DEPTH - 1)
+                .is_none_or(|text| text.replace("$(", "").contains('('))
+        });
         for sc in &parsed.simple_commands {
             if sc.breaks_local_trust() {
                 trust_local = false;
+                paths::revert(env, &mut undo);
             }
-            if let Some(reason) =
-                (self.check)(sc, &cur_cwd, if trust_local { &local_env } else { env })
-            {
-                return Some(reason);
+            if sc.sep_before != shell::Sep::And || sc.grouped {
+                inside = None;
             }
+            let (base, others) = match &inside {
+                Some(dir) => (dir, &[][..]),
+                None => (&cur_cwd, &alts[..]),
+            };
+            for dir in std::iter::once(base).chain(others) {
+                let over = self.spend(dir.len() + 16);
+                if let Some(reason) = over.or_else(|| (self.check)(sc, dir, env)) {
+                    return Some(reason);
+                }
+            }
+            // Once each, so that nesting can't multiply the work.
             for (r, &r_dialect) in sc.recurse.iter().zip(&sc.recurse_dialects) {
-                let recurse_env = if trust_local { &local_env } else { env };
-                if let Some(reason) = self.walk(r, r_dialect, &cur_cwd, recurse_env, depth + 1) {
+                if let Some(reason) = self.walk(r, r_dialect, base, others, env, depth + 1) {
                     return Some(reason);
                 }
             }
             if trust_local && sc.is_safe_assignment_position() {
                 for (name, value) in sc.pure_assignments() {
-                    let resolved = paths::expand_var(&value, &local_env);
-                    local_env.insert(name, resolved);
+                    let resolved = if env.contains_key(paths::PLAIN_MKTEMP)
+                        && sc.is_mktemp_assignment(&name)
+                    {
+                        paths::MKTEMP.to_string()
+                    } else {
+                        paths::expand_var(&value, env)
+                    };
+                    if let Some(reason) = self.spend(resolved.len()) {
+                        return Some(reason);
+                    }
+                    let fold = dialect == Dialect::PowerShell;
+                    paths::assign(env, &mut undo, name, resolved, fold);
                 }
             }
-            if sc.command_word().as_deref() == Some("cd")
-                && let Some(dir) = sc.args().first()
-                && !dir.starts_with('-')
-            {
-                let dir = dir.clone();
-                let resolve_env = if trust_local { &local_env } else { env };
-                cur_cwd = paths::resolve(&dir, &cur_cwd, resolve_env);
+            if let Some(dir) = self.cd_target(sc) {
+                let to = |base: &str| match dir {
+                    Some(dir) if !(self.strict_cd && unresolvable(dir, env)) => {
+                        paths::resolve(dir, base, env)
+                    }
+                    _ => paths::UNKNOWN.to_string(),
+                };
+                let ran = !matches!(sc.sep_before, shell::Sep::Pipe | shell::Sep::Conditional);
+                let chains = ran && sc.is_plain_cd() && sc.sep_after == shell::Sep::And;
+                let followed = (chains && !*subshells).then(|| {
+                    let first = to(inside.as_ref().unwrap_or(&cur_cwd));
+                    let same = inside.is_some() || alts.iter().all(|a| to(a) == first);
+                    same.then_some(first)
+                });
+                let mut next: Vec<String> = alts.iter().map(|alt| to(alt)).collect();
+                // A `cd` after `&&`/`||`, or before `||`, may not be where we end up.
+                use shell::Sep::{And, Conditional as Or};
+                let may_not = sc.keyword || matches!(sc.sep_before, And | Or) || sc.sep_after == Or;
+                if may_not {
+                    next.push(to(&cur_cwd));
+                    next.splice(0..0, alts.iter().cloned());
+                } else {
+                    cur_cwd = to(&cur_cwd);
+                }
+                alts.clear();
+                for dir in next {
+                    if dir == cur_cwd || alts.contains(&dir) {
+                    } else if alts.len() < MAX_ALT_CWDS {
+                        alts.push(dir);
+                    } else if self.strict_cd && !alts.iter().any(|a| a == paths::UNKNOWN) {
+                        alts.push(paths::UNKNOWN.to_string());
+                    }
+                }
+                // No room for where this `cd` leads: take it as followed.
+                if may_not && !self.strict_cd {
+                    let newest = to(&cur_cwd);
+                    if !alts.contains(&newest) {
+                        cur_cwd = newest;
+                    }
+                }
+                inside = followed.flatten();
             }
         }
+        paths::revert(env, &mut undo);
         None
     }
+
+    /// Does `sc` change directory, and to the argument given? `Some(None)`
+    /// is somewhere unknown, only reported under `strict_cd`.
+    fn cd_target<'s>(&self, sc: &'s SimpleCommand) -> Option<Option<&'s String>> {
+        let word = sc.command_word()?;
+        if !self.strict_cd {
+            let dir = sc.args().first().filter(|d| !d.starts_with('-'));
+            return dir.filter(|_| word == "cd").map(Some);
+        }
+        match word.as_str() {
+            "cd" => {
+                let mut args = sc.args().iter();
+                let dir = args.find(|a| !["-L", "-P", "-e", "--"].contains(&a.as_str()));
+                Some(dir.filter(|d| !d.starts_with('-')))
+            }
+            "pushd" | "popd" => Some(None),
+            _ => None,
+        }
+    }
+}
+
+/// Is part of the directory `dir` not known here?
+fn unresolvable(dir: &str, env: &HashMap<String, String>) -> bool {
+    let dir = paths::expand_var(dir, env);
+    dir.starts_with('%')
+        || ["$", "`", "__SUBSH__", paths::UNKNOWN]
+            .iter()
+            .any(|s| dir.contains(s))
 }
 
 /// Flags that take a following value which is never itself a path, for
@@ -183,6 +309,43 @@ fn all_temp(
     pargs
         .iter()
         .all(|(_, p)| paths::is_temp_path(p, cur_cwd, scratchpad, env))
+}
+
+/// Is this `sed`/`perl` asked to edit in place?
+fn in_place(word: &str, args: &[String]) -> bool {
+    args.iter().any(|a| match word {
+        "sed" => {
+            a.starts_with("--i")
+                || a.strip_prefix('-').is_some_and(|f| {
+                    f.trim_start_matches(|c: char| c.is_ascii_alphabetic() && !"efi".contains(c))
+                        .starts_with('i')
+                })
+        }
+        "perl" => a.starts_with("-i"),
+        _ => false,
+    })
+}
+
+/// An in-place edit, by the command itself or through `find -exec`.
+fn edits_in_place(word: &str, args: &[String]) -> bool {
+    let (mut sed, mut perl) = (false, false);
+    // One pass: a rescan per `-exec` is quadratic.
+    let find = word == "find"
+        && args.iter().enumerate().any(|(i, a)| {
+            if matches!(a.as_str(), ";" | "\\;" | "+") {
+                (sed, perl) = (false, false);
+            }
+            let one = std::slice::from_ref(a);
+            let edits = sed && in_place("sed", one) || perl && in_place("perl", one);
+            let flag = i.checked_sub(1).map_or("", |i| args[i].as_str());
+            if matches!(flag, "-exec" | "-execdir" | "-ok" | "-okdir") {
+                let tool = shell::basename_noext(a);
+                sed |= tool == "sed";
+                perl |= tool == "perl";
+            }
+            edits
+        });
+    find || in_place(word, args)
 }
 
 fn is_redirect_ok(
@@ -494,7 +657,7 @@ fn parse_git(args: &[String]) -> Option<GitInvocation> {
                 i += 2;
             }
             "-c" => i += 2,
-            "--git-dir" | "--work-tree" | "--namespace" | "--exec-path" => i += 2,
+            "--git-dir" | "--work-tree" | "--namespace" | "--exec-path" | "--config-env" => i += 2,
             _ if a.starts_with("--") && a.contains('=') => i += 1,
             _ if a.starts_with("--") => i += 1,
             _ => i += 1,
@@ -695,8 +858,22 @@ fn decide_readonly(
 ) -> Option<String> {
     let check =
         |sc: &SimpleCommand, cur_cwd: &str, env: &HashMap<String, String>| -> Option<String> {
+            let outside = || {
+                let mut targets = sc.redirect_targets.iter();
+                targets
+                    .any(|t| !is_redirect_ok(t, cur_cwd, scratchpad, env))
+                    .then(|| {
+                        reason_readonly(&format!(
+                            "`{}` redirects output outside the scratchpad",
+                            sc.raw
+                        ))
+                    })
+            };
+            // A redirect alone still creates or empties its file.
             let Some(word) = sc.command_word() else {
-                return wrapper_deny(sc, reason_readonly);
+                return unquoted_backslash_deny(sc, "", &[], &[], tool_name, reason_readonly)
+                    .or_else(outside)
+                    .or_else(|| wrapper_deny(sc, reason_readonly));
             };
             let args = sc.args();
 
@@ -715,11 +892,7 @@ fn decide_readonly(
             {
                 return Some(r);
             }
-            if (word == "sed" || word == "perl")
-                && args
-                    .iter()
-                    .any(|a| a == "-i" || (a.starts_with("-i") && !a.starts_with("--")))
-            {
+            if edits_in_place(&word, args) {
                 return Some(reason_readonly(&format!(
                     "`{}` edits a file in place",
                     sc.raw
@@ -748,19 +921,12 @@ fn decide_readonly(
             }
             if word == "git"
                 && let Some(g) = parse_git(args)
-                && let Some(r) = git_readonly_check(&g, cur_cwd, scratchpad, env, &sc.raw)
+                && let Some(r) =
+                    git_readonly_check(&g, cur_cwd, scratchpad, env, &sc.raw, tool_name)
             {
                 return Some(r);
             }
-            for target in &sc.redirect_targets {
-                if !is_redirect_ok(target, cur_cwd, scratchpad, env) {
-                    return Some(reason_readonly(&format!(
-                        "`{}` redirects output outside the scratchpad",
-                        sc.raw
-                    )));
-                }
-            }
-            None
+            outside()
         };
     walk(
         command,
@@ -769,6 +935,7 @@ fn decide_readonly(
         env,
         &check,
         reason_readonly,
+        true,
     )
 }
 
@@ -778,6 +945,7 @@ fn git_readonly_check(
     scratchpad: Option<&str>,
     env: &HashMap<String, String>,
     raw: &str,
+    tool_name: &str,
 ) -> Option<String> {
     let dir_check = |explicit: Option<&str>| -> Option<String> {
         let dir = explicit.or(g.global_dir.as_deref()).unwrap_or(cur_cwd);
@@ -802,23 +970,10 @@ fn git_readonly_check(
                 .find(|a| !a.starts_with('-') && !a.contains("://") && !a.ends_with(".git"));
             return dir_check(explicit.map(|s| s.as_str()));
         }
-        "tag" => {
-            let allowed = g.rest.is_empty() || g.rest == ["-l"] || g.rest == ["--list"];
-            if allowed {
-                return None;
-            }
-        }
-        "branch" => {
-            let allowed_flags = ["-a", "-r", "--list", "-l", "--show-current", "-v", "-vv"];
-            if g.rest.is_empty() || g.rest.iter().all(|t| allowed_flags.contains(&t.as_str())) {
-                return None;
-            }
-            if matches!(
-                g.rest.first().map(|s| s.as_str()),
-                Some("--contains") | Some("--merged")
-            ) {
-                return None;
-            }
+        sub @ ("config" | "branch" | "tag" | "stash")
+            if git_query(raw, sub, tool_name == "PowerShell") =>
+        {
+            return None;
         }
         "worktree" => {
             if !matches!(
@@ -833,14 +988,6 @@ fn git_readonly_check(
                 g.rest.first().map(|s| s.to_lowercase()).as_deref(),
                 Some("add") | Some("remove") | Some("rm") | Some("rename") | Some("set-url")
             ) {
-                return None;
-            }
-        }
-        "config" => {
-            if g.rest
-                .iter()
-                .any(|a| a == "--list" || a == "-l" || a.starts_with("--get"))
-            {
                 return None;
             }
         }
@@ -860,12 +1007,260 @@ fn git_readonly_check(
                 return None;
             }
         }
-        "add" | "commit" | "stash" | "checkout" | "switch" | "restore" | "reset" | "clean"
-        | "rebase" | "merge" | "pull" | "push" | "cherry-pick" | "revert" | "am" | "apply"
-        | "rm" | "mv" | "update-ref" | "gc" | "prune" | "filter-branch" => {}
+        "config" | "branch" | "tag" | "add" | "commit" | "stash" | "checkout" | "switch"
+        | "restore" | "reset" | "clean" | "rebase" | "merge" | "pull" | "push" | "cherry-pick"
+        | "revert" | "am" | "apply" | "rm" | "mv" | "update-ref" | "gc" | "prune"
+        | "filter-branch" => {}
         _ => return None,
     }
     Some(reason_readonly(&format!("`{raw}` changes git state")))
+}
+
+/// Is `raw` a `git config`/`branch`/`tag`/`stash list` that only reads?
+/// Judged on the text itself, since the parsed words lose empty arguments
+/// and don't show what the shell expands: only literal, non-empty words are
+/// a query.
+fn git_query(raw: &str, subcommand: &str, ps: bool) -> bool {
+    let raw = raw
+        .trim_start_matches(['(', '{', ' ', '\t'])
+        .trim_end_matches([')', '}', ' ', '\t']);
+    // `__SUBSH__` stands for a `$(...)`.
+    // `%NAME%` is expanded behind PowerShell's `--%`.
+    if ["$", "`", "%", "@(", "@{", "__SUBSH__"]
+        .iter()
+        .any(|s| raw.contains(s))
+    {
+        return false;
+    }
+    let Some(mut words) = plain_words(raw, ps) else {
+        return false;
+    };
+    let keywords = ["if", "then", "elif", "else", "while", "until", "do"];
+    let skip = words.iter().take_while(|w| keywords.contains(&w.as_str()));
+    words.drain(..skip.count());
+    let [git, args @ ..] = words.as_slice() else {
+        return false;
+    };
+    let Some(g) = parse_git(args) else {
+        return false;
+    };
+    if shell::basename_noext(git) != "git" || g.subcommand != subcommand {
+        return false;
+    }
+    let mut globals = args[..args.len() - g.rest.len() - 1].iter();
+    while let Some(global) = globals.next() {
+        match global.as_str() {
+            "-C" => _ = globals.next(),
+            "--no-pager" => {}
+            _ => return false,
+        }
+    }
+    match subcommand {
+        "config" => config_query(&g.rest),
+        "branch" => ref_query(&g.rest, true),
+        "tag" => ref_query(&g.rest, false),
+        _ => stash_list_query(&g.rest),
+    }
+}
+
+/// The words of one simple command, redirects left out (`is_redirect_ok`
+/// judges those). `None` if a word is an empty quoted one or holds more
+/// than plain characters, or the shell could make other words of the text.
+fn plain_words(raw: &str, ps: bool) -> Option<Vec<String>> {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "_./:=*?@^~+,-".contains(c);
+    let mut words = Vec::new();
+    let (mut cur, mut quoted, mut target) = (String::new(), false, false);
+    let mut chars = raw.chars().chain([' ']).peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' | '"' => {
+                quoted = true;
+                // PowerShell drops an empty argument, shifting the rest.
+                if chars.peek() == Some(&c) {
+                    return None;
+                }
+                loop {
+                    match chars.next()? {
+                        q if q == c => break,
+                        q if plain(q) => cur.push(q),
+                        _ => return None,
+                    }
+                }
+                // A doubled quote is a quote character to PowerShell.
+                if ps && chars.peek() == Some(&c) {
+                    return None;
+                }
+            }
+            ' ' | '\t' | '>' => {
+                if c == '>' && !quoted && cur.chars().all(|d| d.is_ascii_digit()) {
+                    cur.clear();
+                }
+                if quoted || !cur.is_empty() {
+                    let word = std::mem::take(&mut cur);
+                    if !std::mem::take(&mut target) {
+                        words.push(word);
+                    }
+                    quoted = false;
+                }
+                if c == '>' {
+                    while chars.next_if(|n| matches!(n, '>' | '&' | '|')).is_some() {}
+                    target = true;
+                }
+            }
+            '&' if chars.peek() == Some(&'>') => {}
+            '<' => return None,
+            _ if target => cur.push(c),
+            // Unquoted `*?@,` may become other words.
+            _ if plain(c) && !"*?@,".contains(c) => cur.push(c),
+            _ => return None,
+        }
+    }
+    Some(words)
+}
+
+/// `git config` reading one key or listing. Git ends the flags at the
+/// key, so a later `--list` would be the value being set.
+fn config_query(rest: &[String]) -> bool {
+    const FLAGS: &[&str] = &[
+        "--get",
+        "--get-all",
+        "--get-regexp",
+        "--get-urlmatch",
+        "-l",
+        "--list",
+        "--show-origin",
+        "--show-scope",
+        "--name-only",
+        "-z",
+        "--null",
+        "--global",
+        "--local",
+        "--system",
+        "--worktree",
+        "--includes",
+        "--bool",
+        "--int",
+        "--bool-or-int",
+        "--path",
+    ];
+    let known = |w: &String| FLAGS.contains(&w.as_str()) || w.starts_with("--type=");
+    let mut before = Vec::new();
+    let mut i = 0;
+    while let Some(w) = rest.get(i) {
+        if ["-f", "--file", "--blob", "--default"].contains(&w.as_str()) {
+            i += 2;
+        } else if known(w) {
+            i += 1;
+        } else {
+            break;
+        }
+        before.push(w.as_str());
+    }
+    let after = rest.get(i..).unwrap_or_default();
+    if before.contains(&"--default") && !before.contains(&"--get") {
+        return false;
+    }
+    let gets = |flags: &[&str]| before.iter().any(|f| flags.contains(f));
+    // Takes a section or key, then the URL to match it against.
+    if gets(&["--get-urlmatch"]) {
+        return matches!(after, [key, url] if !key.starts_with('-') && !url.starts_with('-'));
+    }
+    match after {
+        [] => gets(&["-l", "--list"]),
+        [sub, tail @ ..] if sub == "list" => tail.iter().all(known),
+        [sub, tail @ ..] if sub == "get" => {
+            let keys: Vec<_> = tail.iter().filter(|w| !known(w)).collect();
+            matches!(keys[..], [k] if !k.starts_with('-'))
+        }
+        // A key has a dot; `edit` and other new subcommands have none.
+        [key] => {
+            !key.starts_with('-')
+                && (key.contains('.') || before.iter().any(|f| f.starts_with("--get")))
+        }
+        // The second is then a pattern for the values, not a new one.
+        [key, _] => !key.starts_with('-') && gets(&["--get", "--get-all", "--get-regexp"]),
+        _ => false,
+    }
+}
+
+/// `git branch` (`branch`) or `git tag` only listing: known flags, and
+/// other words only as a flag's value or as patterns after `-l`/`--list`.
+fn ref_query(rest: &[String], branch: bool) -> bool {
+    const FILTERS: &[&str] = &[
+        "--contains",
+        "--no-contains",
+        "--merged",
+        "--no-merged",
+        "--points-at",
+    ];
+    const PLAIN: &[&str] = &[
+        "-l",
+        "--list",
+        "--column",
+        "--no-column",
+        "--color",
+        "--no-color",
+        "-i",
+        "--ignore-case",
+        "--omit-empty",
+    ];
+    const BRANCH: &[&str] = &["--all", "--remotes", "--verbose", "--show-current"];
+    let (mut list, mut pattern) = (false, false);
+    let mut words = rest.iter().peekable();
+    while let Some(word) = words.next() {
+        let w = word.as_str();
+        let (name, value) = w.split_once('=').map_or((w, None), |(n, v)| (n, Some(v)));
+        if FILTERS.contains(&name) {
+            if value.is_none() {
+                words.next_if(|v| !v.starts_with('-'));
+            }
+        } else if matches!(name, "--sort" | "--format") {
+            if value.is_none() {
+                words.next();
+            }
+        } else if PLAIN.contains(&w) {
+            list |= w == "-l" || w == "--list";
+        } else if let Some(letters) = w.strip_prefix('-') {
+            let known = if branch {
+                BRANCH.contains(&w)
+                    || (!letters.is_empty() && letters.chars().all(|c| "arvli".contains(c)))
+            } else {
+                letters
+                    .strip_prefix('n')
+                    .is_some_and(|n| n.chars().all(|c| c.is_ascii_digit()))
+            };
+            if !known {
+                return false;
+            }
+            list |= branch && !w.starts_with("--") && w.contains('l');
+        } else {
+            pattern = true;
+        }
+    }
+    list || !pattern
+}
+
+/// `git stash list` with display flags only; others, such as
+/// `--output=<file>`, can write.
+fn stash_list_query(rest: &[String]) -> bool {
+    let [list, flags @ ..] = rest else {
+        return false;
+    };
+    let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
+    let mut count_next = false;
+    let known = flags.iter().all(|f| {
+        if std::mem::take(&mut count_next) {
+            return digits(f);
+        }
+        count_next = f == "-n";
+        count_next
+            || matches!(f.as_str(), "--oneline" | "--stat")
+            || ["--format=", "--pretty=", "--date="]
+                .iter()
+                .any(|p| f.starts_with(p))
+            || f.strip_prefix('-').is_some_and(digits)
+    });
+    list == "list" && known && !count_next
 }
 
 fn decide_git(
@@ -906,11 +1301,7 @@ fn decide_git(
             {
                 return Some(r);
             }
-            if (word == "sed" || word == "perl")
-                && args
-                    .iter()
-                    .any(|a| a == "-i" || (a.starts_with("-i") && !a.starts_with("--")))
-            {
+            if edits_in_place(&word, args) {
                 return Some(reason_git(&format!("`{}` edits a file in place", sc.raw)));
             }
             if let Some(r) = kill_by_name_or_pattern_deny(sc, &word, args, "git") {
@@ -940,6 +1331,7 @@ fn decide_git(
         env,
         &check,
         reason_git,
+        true,
     )
 }
 
@@ -954,11 +1346,10 @@ fn git_scribe_check(
     match g.subcommand.as_str() {
         "init" => {
             let explicit = g.rest.iter().find(|a| !a.starts_with('-'));
-            let dir = explicit
-                .map(|s| s.as_str())
-                .or(g.global_dir.as_deref())
-                .unwrap_or(cur_cwd);
-            if !paths::is_temp_path(dir, cur_cwd, scratchpad, env) {
+            // A relative `<dir>` is relative to `-C`, itself to the cwd.
+            let base = paths::resolve(g.global_dir.as_deref().unwrap_or("."), cur_cwd, env);
+            let dir = explicit.map_or(".", |s| s.as_str());
+            if !paths::is_temp_path(dir, &base, scratchpad, env) {
                 return deny("initialises a repo outside the scratchpad");
             }
         }
@@ -1065,8 +1456,14 @@ fn decide_build(
                  cur_cwd: &str,
                  env: &HashMap<String, String>|
      -> Option<String> {
+        let into_git = || {
+            let mut targets = sc.redirect_targets.iter();
+            targets
+                .any(|t| touches_git_dir(t, cur_cwd, env))
+                .then(|| reason_build(&format!("`{}` redirects into `.git`", sc.raw)))
+        };
         let Some(word) = sc.command_word() else {
-            return wrapper_deny(sc, reason_build);
+            return into_git().or_else(|| wrapper_deny(sc, reason_build));
         };
         let args = sc.args();
 
@@ -1098,10 +1495,8 @@ fn decide_build(
                 }
             }
         }
-        for target in &sc.redirect_targets {
-            if touches_git_dir(target, cur_cwd, env) {
-                return Some(reason_build(&format!("`{}` redirects into `.git`", sc.raw)));
-            }
+        if let Some(r) = into_git() {
+            return Some(r);
         }
         if word == "git"
             && let Some(g) = parse_git(args)
@@ -1118,6 +1513,7 @@ fn decide_build(
         env,
         &check,
         reason_build,
+        false,
     )
 }
 
@@ -1126,11 +1522,11 @@ fn git_build_check(g: &GitInvocation, cur_cwd: &str, raw: &str) -> Option<String
     match g.subcommand.as_str() {
         "init" => {
             let explicit = g.rest.iter().find(|a| !a.starts_with('-'));
-            let dir = explicit
-                .map(|s| s.as_str())
-                .or(g.global_dir.as_deref())
-                .unwrap_or(cur_cwd);
-            let already_repo = std::path::Path::new(dir).join(".git").exists();
+            // Not the guard's own cwd: join onto the command's, then `-C`.
+            let dir = std::path::Path::new(cur_cwd)
+                .join(g.global_dir.as_deref().unwrap_or(""))
+                .join(explicit.map_or("", |s| s.as_str()));
+            let already_repo = dir.join(".git").exists();
             if already_repo {
                 return deny("would re-initialise an existing repo");
             }
@@ -1291,22 +1687,27 @@ fn decide_tally(
             )));
         }
         // No words: a redirect on its own, checked above.
+        // An empty value is dropped from `words`, so a file could pose as it.
+        let empty_value = sc.words.first().is_some_and(|w| w == "cut")
+            && (sc.raw.contains("\"\"") || sc.raw.contains("''"));
         let allowed = sc.words.is_empty()
             // Index 0: no wrapper, call operator or `NAME=value` in front.
             || (!splits
+                && !sc.keyword
+                && !empty_value
                 && sc.command_index() == Some(0)
                 && tally_allows(&sc.words[0], &sc.words[1..], dialect));
         (!allowed).then(|| reason_tally(&format!("`{}` is not allowed", sc.raw)))
     };
-    walk(command, dialect, cwd, env, &check, reason_tally)
+    walk(command, dialect, cwd, env, &check, reason_tally, false)
 }
 
 /// Text that can define, substitute or hide a command, or that a shell
 /// splits differently from `shell::parse`. Refused wherever it stands,
-/// quoted or not.
+/// quoted or not, except `(` and `)` inside quotes.
 fn tally_unreadable(command: &str, dialect: Dialect) -> Option<&'static str> {
     let ps = dialect == Dialect::PowerShell;
-    if command.contains(['(', ')', '{', '}', '`', '<']) {
+    if command.contains(['{', '}', '`', '<']) || has_unquoted_paren(command, ps) {
         return Some("brackets, backticks and `<` can't be checked");
     }
     // Ordinary letters and digits of any language are fine, also as a
@@ -1348,6 +1749,28 @@ fn tally_unreadable(command: &str, dialect: Dialect) -> Option<&'static str> {
     None
 }
 
+/// Is there a `(` or `)` outside quotes, or a quote left open?
+fn has_unquoted_paren(command: &str, ps: bool) -> bool {
+    let mut quote = None;
+    let mut chars = command.chars();
+    while let Some(c) = chars.next() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            // Bash: `\"` does not end a string, nor start one.
+            Some('"') | None if c == '\\' && !ps => {
+                if matches!(chars.next(), Some('(' | ')')) && quote.is_none() {
+                    return true;
+                }
+            }
+            Some(_) => {}
+            None if c == '\'' || c == '"' => quote = Some(c),
+            None if c == '(' || c == ')' => return true,
+            None => {}
+        }
+    }
+    quote.is_some()
+}
+
 /// Does a redirect to `target` write no file in this shell? `nul` and
 /// `$null` are ordinary file names to Bash outside Windows.
 fn tally_discards(target: &str, dialect: Dialect) -> bool {
@@ -1377,7 +1800,7 @@ fn tally_allows(name: &str, args: &[String], dialect: Dialect) -> bool {
     ) {
         return true;
     }
-    if name == "cd" {
+    if name == "cd" || name == "echo" {
         return true;
     }
     // PowerShell passes `a,--flag` to a program as two arguments.
@@ -1410,6 +1833,7 @@ fn tally_allows(name: &str, args: &[String], dialect: Dialect) -> bool {
             .iter()
             .all(|a| a.starts_with('-') && !a.starts_with("--f")),
         "grep" => tally_grep(args),
+        "cut" => tally_cut(args),
         _ => false,
     }
 }
@@ -1542,10 +1966,26 @@ fn tally_grep(args: &[String]) -> bool {
     operands <= usize::from(!pattern_flag)
 }
 
+/// `cut` reading its input only: known flags and their values.
+fn tally_cut(args: &[String]) -> bool {
+    let mut args = args.iter();
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--complement" => {}
+            "-b" | "-c" | "-d" | "-f" => {
+                args.next();
+            }
+            a if ["-b", "-c", "-d", "-f"].iter().any(|f| a.starts_with(f)) => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
 fn reason_tally(what: &str) -> String {
     format!(
         "agent-guard (tally): {what}. Allowed: room-asks, git diff/rev-parse/merge-base, \
-         gh/glab issue view, tea issue <number>, head/tail/wc/grep on piped input and cd; \
+         gh/glab issue view, tea issue <number>, head/tail/wc/grep/cut on piped input, echo and cd; \
          one plain command per call, no file redirects."
     )
 }
@@ -1645,6 +2085,175 @@ mod tests {
         assert!(ro("git -C . checkout main").is_some());
     }
 
+    #[test]
+    fn in_place_edits_and_copies_into_temp_are_denied() {
+        for cmd in [
+            "cd /tmp/sp && sed -i 's/a/b/' w.py",
+            "sed --in-place=.bak s/a/b/ /tmp/sp/a",
+            "sed -ni p /tmp/sp/a",
+            "find . -name '*.rs' -exec sed -i 's/a/b/' {} +",
+        ] {
+            assert!(git_role(cmd).is_some(), "{cmd}");
+            assert!(ro(cmd).is_some(), "{cmd}");
+        }
+        assert!(ro("cp /home/u/repo/a.rs /tmp/sp/a.rs").is_some());
+        assert_eq!(ro(r"find . -exec sed -n p {} \; -iname x"), None);
+    }
+
+    // --- variables the command may have changed ---
+    #[test]
+    fn changed_variables_are_not_trusted() {
+        let e = env(&[("TEMP", "/tmp")]);
+        let mut cmds: Vec<String> = [
+            "cd /x && export T=1; export TEMP=/home/u/repo;",
+            "true && TEMP=/home/u/repo;",
+            "for i in 1; do TEMP=/home/u/repo; done;",
+            "{ TEMP=/home/u/repo; };",
+            "read TEMP;",
+            "unset TEMP;",
+            "printf -v TEMP /home/u/repo;",
+            "TEMP+=/../home;",
+        ]
+        .map(|c| format!("{c} rm -rf $TEMP/src"))
+        .into();
+        cmds.push("S=/tmp/a; true && S=/home/u/repo; rm -rf $S/src".into());
+        cmds.push("s=/tmp/a; S=/home/u/repo; rm -rf $S/src".into());
+        cmds.push("cd /tmp && export D=/home/u; rm -rf $D/src".into());
+        for role in ["readonly", "git"] {
+            let allowed: Vec<_> = cmds
+                .iter()
+                .filter(|c| decide(role, c, CWD, None, &e, "Bash").is_none())
+                .collect();
+            assert!(allowed.is_empty(), "{role}: {allowed:#?}");
+        }
+        let ps = "$env:Temp = 'C:/repo'; Remove-Item -Recurse $env:TEMP/src";
+        assert!(decide("readonly", ps, WCWD, None, &e, "PowerShell").is_some());
+        for c in [
+            "rm -rf $TEMP/x",
+            "S=/tmp/a; mkdir -p $S/x",
+            "echo TEMPLATE > $TEMP/x",
+        ] {
+            assert_eq!(ro_env(c, &e), None, "{c}");
+        }
+    }
+
+    #[test]
+    fn mktemp_results_are_temp() {
+        let real =
+            r#"MSG="$(mktemp)"; printf '%s' "text" > "$MSG"; git commit -F "$MSG"; rm -f "$MSG""#;
+        assert_eq!(git_role(real), None);
+        // `readonly` may not commit; the rest of the shape passes.
+        assert_eq!(ro(&real.replace("git commit -F", "cat")), None);
+        let dir = r#"D="$(mktemp -d)"; echo x > "$D/a"; rm -rf "$D""#;
+        assert_eq!((ro(dir), git_role(dir)), (None, None));
+        for c in [
+            "M=$(mktemp -p /home/u/repo); rm -f $M",
+            "M=$(mktemp /home/u/repo/xXXXX); rm -f $M",
+            "mktemp(){ echo /home/u/repo/f; }; M=$(mktemp); rm -f $M",
+            "TMPDIR=/home/u/repo; M=$(mktemp); echo x > $M; rm -f $M",
+            "M=$(mktemp); M=/home/u/repo/f; rm -f $M",
+            "true && M=$(mktemp); rm -f $M",
+            "M=$(mktemp); rm -rf $M/../repo",
+            "D=$(mktemp -d); rm -rf $D/.?/repo",
+            "M=`mktemp`; rm -f $M",
+            "M=__SUBSH__; rm -f $M; echo $(mktemp)",
+            "true &&\nM=$(mktemp); rm -f $M",
+        ] {
+            assert!(ro(c).is_some() && git_role(c).is_some(), "{c}");
+        }
+    }
+
+    #[test]
+    fn assignment_after_cd_is_not_trusted() {
+        for c in [
+            "cd /home/u/repo && S=/tmp/claude/s/1/scratchpad; mkdir -p $S/fr && git show HEAD:a.sh > $S/fr/head.sh",
+            r#"cd a && cd b && S=/tmp/x; echo hi > "$S/f""#,
+            "cd /home/u/repo && S=/tmp/x && mkdir -p $S/a && echo y | tee -a $S/a/f",
+            "cd r &&\nS=/tmp/x; mkdir -p $S/a",
+            "cd /home/u/repo && S=/tmp/sp; mkdir -p $S/a",
+            "cd /home/u/repo && S=/tmp/sp; printf x > $S/a",
+            "cd /home/u/repo && S=/tmp/x; rm -rf $S/a",
+            "cd /home/u/repo && S=/tmp/x; rm -f $S/f",
+            "cd /home/u/repo && S=/tmp/x; sed -i s/a/b/ $S/f",
+            "cd /home/u/repo && S=/tmp/x; mv $S/a /home/u/repo/b",
+            "cd /home/u/repo && S=/tmp/x; touch $S/f",
+            "true && S=/tmp/x; mkdir -p $S/a",
+            "cd r || S=/tmp/x; mkdir $S/a",
+            "cd r && S=/home/u/repo/x; mkdir -p $S/a",
+            "S=/home/u/repo; cd r && S=/tmp/x; mkdir -p $S/a",
+            "cd r && S=/tmp/x; cd $S && rm -rf *",
+            "cd r &&\nS=/tmp/x; rm -rf $S/a",
+            "false ||\nS=/tmp/x; mkdir $S/a",
+        ] {
+            assert!(ro(c).is_some(), "{c}");
+        }
+    }
+
+    #[test]
+    fn git_init_dot_is_judged_like_git_init() {
+        let tmp = std::env::temp_dir().join(format!("agent-guard-test-dot-{}", std::process::id()));
+        std::fs::create_dir_all(tmp.join("old/.git")).unwrap();
+        std::fs::create_dir_all(tmp.join("new")).unwrap();
+        for (sub, denied) in [("old", true), ("new", false)] {
+            let dir = tmp.join(sub).to_string_lossy().to_string();
+            for c in [
+                "git init",
+                "git init -q .",
+                "env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git init -q .",
+            ] {
+                assert_eq!(build(c, &dir).is_some(), denied, "{sub}: {c}");
+            }
+        }
+        std::fs::remove_dir_all(&tmp).ok();
+        assert!(git_role("cd /tmp && git -C /home/u/repo init .").is_some());
+    }
+
+    #[test]
+    fn commands_behind_keywords_are_judged() {
+        let e = env(&[]);
+        let denied = |role, c: &str, tool| decide(role, c, CWD, None, &e, tool).is_some();
+        #[rustfmt::skip]
+        let bash = "for a in b; do X; done#if X; then :; fi#if a; then :; elif X; then :; else X; fi#\
+            while X; do :; done#until X; do :; done#! X#time { X; }#coproc X#coproc N { X; }#\
+            select a in b; do X; done#case $a in b) X ;; esac#case $a in\nb) :\n;;\n(c|d) X;;\nesac#\
+            f() { X; }; f#function f { X; }#for f do X; done#if ! { X; }; then :; fi#do if a; then X; fi; done#\
+            do env X#then sudo X#do command X#if a; then cd /home/u/repo; X; fi";
+        #[rustfmt::skip]
+        let ps = "if ($true) { X }#if ($a) { ls } else { X }#foreach ($a in 1) { X }#1..2 | % { X }#\
+            1..2 | ForEach-Object { X }#while ($a) { X }#do { X } while ($a)#if (X) { ls }#\
+            try { ls } catch { X } finally { ls }#try { ls } finally { X }#switch (1) { 1 { X } }";
+        for (tool, shapes) in [("Bash", bash), ("PowerShell", ps)] {
+            for shape in shapes.split('#') {
+                for (role, x) in [
+                    ("readonly", "rm -rf .git"),
+                    ("build", "rm -rf .git"),
+                    ("git", "git push --force"),
+                    ("readonly", "git commit -m x"),
+                ] {
+                    let c = shape.trim().replace('X', x);
+                    assert!(denied(role, &c, tool), "{role}: {c}");
+                }
+            }
+        }
+        assert!(denied(
+            "readonly",
+            "if a; then > /home/u/repo/f; fi",
+            "Bash"
+        ));
+        for c in [
+            "for f in a b; do cat $f; done",
+            "if git diff --quiet; then echo same; fi",
+            "while read -r l; do echo \"$l\"; done < in.txt",
+            "for f in a b; do grep -n x \"$f\" | head -3; done",
+            "case $x in a) echo a ;; esac",
+            "f() { git status; }; f",
+            "! git stash list",
+        ] {
+            assert_eq!(ro(c), None, "{c}");
+        }
+        assert!(tally("if ls; then ls; fi").is_some() && tally("! ls").is_some());
+    }
+
     // --- readonly: allow ---
     #[test]
     fn readonly_allows_cargo_test() {
@@ -1704,6 +2313,111 @@ mod tests {
     #[test]
     fn readonly_allows_grep() {
         assert_eq!(ro(r#"grep -rn "rm -rf" docs/"#), None);
+    }
+
+    #[test]
+    fn readonly_allows_git_queries() {
+        for c in [
+            "git config core.autocrlf",
+            "git config --show-origin core.autocrlf",
+            "git -C sub config core.autocrlf",
+            "git config --get user.name",
+            "git config --list",
+            "git config get user.name",
+            "git branch -avv",
+            "git branch -r --list '*feat*'",
+            "git branch -a --contains abc1234",
+            "git branch --show-current",
+            "git tag -l v1.2.3",
+            "git tag --list 'v0.1.*'",
+            "git tag --contains abc1234",
+            "git tag --sort=-v:refname",
+            "git stash list",
+            "git stash list >/dev/null",
+            "git config core.autocrlf 2>&1",
+            "x=$(git config core.autocrlf)",
+            "git config --file x --list",
+        ] {
+            assert_eq!(ro(c), None, "{c}");
+        }
+    }
+
+    #[test]
+    fn readonly_denies_git_writes_beside_queries() {
+        for c in [
+            "git config core.autocrlf false",
+            "git config core.autocrlf --list",
+            "git config core.autocrlf \"\"",
+            "git config {core.autocrlf,false}",
+            "git config $(echo a.b c)",
+            "git config edit",
+            "git config --unset core.autocrlf",
+            "git config --uns core.autocrlf",
+            "git config -e",
+            "git config --global user.name x",
+            r#"git tag --contains "$(git rev-parse HEAD)""#,
+            "git config set a.b c",
+            "git branch newbranch",
+            "git branch -D old",
+            "git branch -avD old",
+            "git branch --del --force old",
+            "git branch -m a b",
+            "git branch -a newbranch",
+            "git branch --contains abc newbranch",
+            "git branch -f main abc",
+            "git branch $X",
+            "git tag v1",
+            "git tag -d v1",
+            "git tag -a v1 -m x",
+            "git tag --contains abc v9",
+            "git stash",
+            "git stash pop",
+            "git stash drop",
+            "git stash list --output=x",
+            "git stash show -p",
+            "git stash list; git stash drop",
+            "git stash list > out.txt",
+        ] {
+            assert!(ro(c).is_some(), "{c}");
+        }
+    }
+
+    #[test]
+    fn tally_allows_quoted_brackets_echo_and_cut() {
+        for c in [
+            r#"git diff aaa...bbb | grep -niE "^[+ ].*(foo|bar)""#,
+            r#"git diff aaa...bbb | grep -niE "^\+.*(foo|bar)""#,
+            r#"git diff aaa...bbb -- docs/x.md | grep -E "k=(0\.|n/a)|foo" | head -n 60"#,
+            r#"git diff -U3000 aaa...bbb -- docs/x.md | grep -n -i -E "foo|bar baz" | cut -c1-260"#,
+            "git diff | cut -d ' ' -f1 --complement | cut -c1-300 | head -n 110",
+            "git diff aaa...bbb -- a; echo ---; git diff --name-status aaa...bbb",
+        ] {
+            assert_eq!(tally(c), None, "{c}");
+        }
+    }
+
+    #[test]
+    fn tally_denies_around_quoted_brackets_echo_and_cut() {
+        for c in [
+            r#"git diff a...b | grep -E "$(rm -rf x)""#,
+            r#"git diff a...b | grep -E "`rm -rf x`""#,
+            "grep -E (a|b) file",
+            r#"git diff \"(x)\""#,
+            r#"git diff a...b | grep "x" > out.txt"#,
+            "echo x > f",
+            "echo $(rm x)",
+            "cut -c1-5 somefile",
+            r#"git diff | cut -d "" somefile"#,
+            r#"git diff a...b | grep -E "a" < file"#,
+            "git diff a...b | tee out",
+        ] {
+            assert!(tally(c).is_some(), "{c}");
+        }
+        let ps = |c: &str| decide("tally", c, WCWD, None, &env(&[]), "PowerShell");
+        assert_eq!(ps(r#"git diff | grep -E "(a|b)""#), None);
+        for c in ["git diff | grep -E (a|b)", "echo [x] (Remove-Item x)"] {
+            assert!(ps(c).is_some(), "{c}");
+        }
     }
 
     // --- tally: an allow-list ---
@@ -1769,7 +2483,6 @@ mod tests {
             "tea issues close 1",
             "cat file",
             "ls",
-            "echo hi",
             "git log",
             "git commit -m x",
             "git diff --output=x",
@@ -3836,5 +4549,505 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn sourced_files_end_variable_trust() {
+        for c in ["source ./f", ". ./f", "true && X=1 . ./f", "eval '. ./f'"] {
+            let w = format!("S=/tmp/sp; {c}; echo x > $S/y");
+            let d = format!("S=/tmp/sp; {c}; rm -rf $S/y");
+            assert!(
+                ro(&w).is_some() && ro(&d).is_some() && git_role(&d).is_some(),
+                "{c}"
+            );
+        }
+        for c in ["S=/tmp/sp; echo x > $S/y", "cat ./a.b > /tmp/sp/y"] {
+            assert_eq!(ro(c), None, "{c}");
+        }
+    }
+
+    #[test]
+    fn literal_loop_lists_give_relative_names() {
+        for c in [
+            "cd /tmp/sp; for f in a b; do printf x > $f; done",
+            "cd /tmp/sp; for s in one two; do curl -s http://h/$s | sed s/a/b/ > $s.txt; done",
+            "cd /tmp/sp; for v in a b; do curl -s http://h/$v > ${v}_x.c; done",
+        ] {
+            assert_eq!(ro(c), None, "{c}");
+        }
+        for list in [
+            "/home/u/repo/x",
+            "../x",
+            "~/x",
+            "a $(echo /home/u/repo/x)",
+            "*",
+            ".",
+        ] {
+            let c = format!("cd /tmp/sp; for f in {list}; do printf x > $f; done");
+            assert!(ro(&c).is_some(), "{c}");
+        }
+        for c in [
+            "cd /tmp/sp; for f in a; do f=/home/u/repo/x; printf x > $f; done",
+            "cd /home/u/repo; for f in a b; do printf x > $f; done",
+            "cd /tmp/sp; for f in a b; do printf x > $f/../../home; done",
+        ] {
+            assert!(ro(c).is_some(), "{c}");
+        }
+    }
+
+    fn roles_deny(roles: &str, c: &str, tool: &str) {
+        for role in roles.split(' ') {
+            let out = decide(role, c, "/home/u/repo", None, &env(&[]), tool);
+            assert!(out.is_some(), "{role}: {c}");
+        }
+    }
+
+    #[test]
+    fn a_case_pattern_hides_no_command() {
+        #[rustfmt::skip]
+        let rm = [
+            "case x in a) :;; esac; rm -rf /home/u/repo/.git \")\" x",
+            "case x in esac; rm -rf /home/u/repo/.git \")\" x",
+            "case x in a)\n\nrm -rf /home/u/repo/.git \")\" x;; esac",
+            "case x in a)\n\nrm -rf /home/u/repo/.git \\) x;; esac",
+            "case x in ')') rm -rf /home/u/repo/.git ;; esac",
+            "case x in @(a|b)) rm -rf /home/u/repo/.git ;; esac",
+            "for ((i=0;i<1;i++)) do rm -rf /home/u/repo/.git; done",
+            "for ((;;)) do rm -rf /home/u/repo/.git; done",
+        ];
+        for c in rm {
+            roles_deny("readonly git build", c, "Bash");
+        }
+        let push = "case x in a) :;; esac; git push --force \")\" x";
+        roles_deny("readonly git", push, "Bash");
+        let write = "case x in a) :;; esac; echo hi > /home/u/repo/f ')' x";
+        roles_deny("readonly", write, "Bash");
+        assert_eq!(
+            ro("case $x in a) echo a ;; b|c) cat f ;; *) : ;; esac"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_cd_that_cant_be_followed_is_not_temp() {
+        for c in [
+            "cd /tmp/sp; if [ -d x ]; then cd /home/u/repo; elif true; then cd /tmp/sp; fi; rm -rf src",
+            "cd /tmp/sp; cd -; rm -rf src",
+            "cd /tmp/sp; cd; rm .bashrc",
+            "cd /tmp/sp; pushd /home/u/repo; rm -rf src",
+            "cd /tmp/sp; popd; rm -rf ../../tmp/x",
+            "cd /tmp/sp; cd $X; rm -rf src",
+        ] {
+            roles_deny("readonly git", c, "Bash");
+        }
+        roles_deny("readonly", "cd /tmp/sp; cd; echo x > .bashrc", "Bash");
+        assert_eq!(ro("cd /tmp/sp; rm -rf x"), None);
+    }
+
+    #[test]
+    fn a_character_across_a_prefix_does_not_panic() {
+        for c in [
+            "echo x > abcdé",
+            "echo x > ab😀c",
+            "echo x > abcd😀",
+            "ls -é",
+        ] {
+            let out = decide("readonly", c, "/home/u/repo", None, &env(&[]), "Bash");
+            assert_eq!(out.is_some(), c.starts_with("echo"), "{c}");
+        }
+        roles_deny("readonly", "sudo -é rm x", "Bash");
+    }
+
+    #[test]
+    fn a_powershell_string_statement_is_judged_by_its_name() {
+        for c in [
+            "& (\n'ri'\n) src",
+            "$x =\n'ri'\n& $x src",
+            "function f {\n'ri'\n}\n& (f) src",
+            "sal z (\n'ri'\n)\nz src",
+            "if (1) {\n'ri'\n}",
+            "'Remove-Item'",
+            "\"timeout\" 5 Remove-Item x",
+        ] {
+            roles_deny("readonly", c, "PowerShell");
+        }
+        // Known false block: the string is read as the `timeout` wrapper.
+        for c in [
+            "if($r){ 'ok' }else{ \"timeout\"; Get-Content \"$s\\out.txt\" }",
+            "if($p){ Stop-Process -InputObject $p; 'TIMEOUT' }",
+        ] {
+            roles_deny("build", c, "PowerShell");
+        }
+    }
+
+    #[test]
+    fn git_queries_hide_no_argument() {
+        let e = env(&[]);
+        let ro_in = |c: &str, tool| decide("readonly", c, "C:/repo", None, &e, tool);
+        for (tool, c) in [
+            (
+                "PowerShell",
+                "$env:V='.git/config core.hooksPath evil'; git config -f --% %V%.a",
+            ),
+            ("PowerShell", r#"git branch --format "" -l newbr"#),
+            ("PowerShell", r#"git tag --sort "" -l v9"#),
+            ("Bash", "git branch --sort '' --list newbr"),
+            ("Bash", "git config --get-urlmatch http"),
+            ("Bash", "git config --get-urlmatch http https://h/x y"),
+        ] {
+            assert!(ro_in(c, tool).is_some(), "{c}");
+        }
+        let c = "git config --get-urlmatch http https://example.com/x";
+        for tool in ["Bash", "PowerShell"] {
+            assert_eq!(ro_in(c, tool), None);
+        }
+    }
+
+    #[test]
+    fn a_piped_string_can_be_run() {
+        let e = env(&[]);
+        for c in [
+            "'ri' | % { & $_ -r src }",
+            "'ri' | sv c; & $c src",
+            "'ri' | gcm | % { & $_ src }",
+            "'ri'\n| sv c; & $c src",
+            "1 | % { 'ri' } | % { & $_ -r src }",
+        ] {
+            for role in ["readonly", "git"] {
+                let got = decide(role, c, "C:/repo", None, &e, "PowerShell");
+                assert!(got.is_some(), "{role}: {c}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_differently_cased_name_is_unset_in_bash() {
+        for c in [
+            "s=$(mktemp -d); rm -rf $S/home/u/other",
+            "M=$(mktemp -d); rm -rf $m/home/u/other",
+            "s=/tmp/sp; echo x > $S/etc/x",
+        ] {
+            assert!(ro(c).is_some(), "{c}");
+        }
+        assert_eq!(ro("s=/tmp/sp; echo x > $s/x"), None);
+        let ps = "bash -c 'true'; Remove-Item $TEMP/x";
+        let e = env(&[("Temp", "/tmp")]);
+        assert_eq!(decide("readonly", ps, WCWD, None, &e, "PowerShell"), None);
+    }
+
+    #[test]
+    fn a_written_ifs_ends_variable_trust() {
+        for c in [
+            "IFS=/; M=$(mktemp -d); rm -rf $M",
+            "IFS=t; M=$(mktemp); rm -rf $M",
+            "IFS=/; S=/tmp/x/y; rm -rf $S",
+            "export IFS=/; S=/tmp/x/y; rm -rf $S",
+            "export IFS=/ read; S=/tmp/x/y; rm -rf $S",
+            "IFS=/ eval 'S=/tmp/x/y; rm -rf $S'",
+            "IFS=/ declare x; S=/tmp/x/y; rm -rf $S",
+            "S=/tmp/x/y; IFS=/ read -r S <<< /home/u/repo; rm -rf $S",
+        ] {
+            assert!(ro(c).is_some() && git_role(c).is_some(), "{c}");
+        }
+        for blank in [" ", "\t"] {
+            for next in ["\n", "\r\n", ";", "&&"] {
+                for (set, read) in [
+                    ("M=$(mktemp -d)", "read -r l; rm -rf $M"),
+                    ("M=$(mktemp -d)", "mapfile -t a < f; rm -rf $M"),
+                    ("S=/tmp/x/y", "read -r l; rm -rf $S"),
+                ] {
+                    let c = format!("{set}; IFS=/{blank}{next}{read}");
+                    assert!(ro(&c).is_some() && git_role(&c).is_some(), "{c:?}");
+                }
+            }
+        }
+        let read = r#"while IFS= read -r l; do echo "$l"; done < in.txt"#;
+        assert_eq!((ro(read), git_role(read)), (None, None));
+        let e = env(&[("TEMP", "/tmp")]);
+        for c in [
+            "S=/tmp/sp; IFS= read -r l; echo > $S/o",
+            r#"while IFS= read -r l; do echo "$l" >> $TEMP/out; done < in.txt"#,
+            "S=/tmp/sp; IFS=: read -r a b <<< x; printf x > $S/o",
+            "S=/tmp/sp; IFS=$'\\n' mapfile -t a < in; echo > $S/o",
+            "S=/tmp/sp\ncat > $S/x.txt <<'XEOF'\nbody\nXEOF\nwhile IFS= read -r c; do echo \"$c\"; done < $S/x.txt",
+        ] {
+            assert_eq!(ro_env(c, &e), None, "{c}");
+        }
+    }
+
+    #[test]
+    fn a_redirect_without_a_command_is_judged() {
+        for c in [
+            "> /home/u/repo/src/main.rs",
+            ">> /home/u/repo/src/main.rs",
+            "X=1 > /home/u/repo/src/main.rs",
+        ] {
+            assert!(ro(c).is_some(), "{c}");
+        }
+        assert_eq!(ro("> /tmp/sp/x"), None);
+        assert!(build("> .git/config", CWD).is_some());
+        assert_eq!(build("> out.txt", CWD), None);
+    }
+
+    #[test]
+    fn long_commands_are_judged_in_time() {
+        let many: String = (0..4000).map(|i| format!("echo $(x) w{i}; ")).collect();
+        let loops: String = (0..2000)
+            .map(|i| format!("for v{i} in a; do cat $v{i} $u{i}; done; "))
+            .collect();
+        for c in [many, "do ".repeat(16_000), loops] {
+            for role in ["readonly", "build"] {
+                let start = std::time::Instant::now();
+                let out = decide(role, &c, "/home/u/repo", None, &env(&[]), "Bash");
+                let took = start.elapsed();
+                println!("{role} {} bytes: {took:?}", c.len());
+                assert_eq!(out, None);
+                assert!(
+                    took.as_millis() < 1500,
+                    "{role}: {took:?} for {} bytes",
+                    c.len()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn hostile_shapes_are_decided_in_time() {
+        let fill = |unit: &str| unit.repeat(50_000 / unit.len());
+        let nest = |open: &str| format!("{}x{}", open.repeat(16), " }".repeat(16));
+        let conds: String = (0..1000).map(|i| format!("a{i}=/tmp/x; ")).collect();
+        let names: String = (0..14_000).map(|i| format!("$a{i} ")).collect();
+        // The command, its tool, and whether the work budget refuses it.
+        let shapes = [
+            (nest("{ iex "), "PowerShell", false),
+            (nest("{ iex \"a\" "), "PowerShell", true),
+            ("iex ".repeat(10_000), "PowerShell", true),
+            (fill("cd aaaaaaaaaa; "), "Bash", true),
+            (
+                format!("cd /tmp && {conds}{}", "echo>f;".repeat(2500)),
+                "Bash",
+                false,
+            ),
+            (format!("eval x; a -{}", "v".repeat(100_000)), "Bash", false),
+            (fill("case x in a) "), "Bash", false),
+            (fill("{ "), "Bash", false),
+            (fill("<<a\n"), "Bash", false),
+            (fill("@'\n"), "PowerShell", false),
+            (
+                format!("mkdir {names}; rm -rf /home/u/repo/src"),
+                "Bash",
+                false,
+            ),
+        ];
+        for (c, tool, over) in shapes {
+            let start = std::time::Instant::now();
+            let out = decide("readonly", &c, "/home/u/repo", None, &env(&[]), tool);
+            let took = start.elapsed();
+            let head = &c[..c.len().min(30)];
+            println!("{head:?} {} bytes: {took:?}", c.len());
+            assert!(took.as_secs() < 3, "{head:?}: {took:?}");
+            let refused = out.is_some_and(|r| r.contains("to check"));
+            assert_eq!(refused, over, "{head:?}");
+        }
+    }
+
+    #[test]
+    fn a_cd_past_the_list_is_still_followed_by_build() {
+        let cds: String = (0..17).map(|i| format!("a && cd /tmp/d{i}; ")).collect();
+        let e = env(&[("HOME", "/home/u")]);
+        // Home only from the last directory.
+        let c = format!("{cds}a && cd /home/x; rm -rf ../u");
+        assert!(decide("build", &c, "/tmp/x", None, &e, "Bash").is_some());
+    }
+
+    #[test]
+    fn quoted_text_is_not_a_variable_write() {
+        for cmd in [
+            "S=/tmp/sp; cat > $S/c.py <<'EOF'\nS='/tmp/sp'\nprint('S', x)\nEOF",
+            "S=\"/tmp/sp\"; cat > \"$S/x.py\" <<'EOF'\nS={1}\nEOF",
+            "cd /home/u/repo; S=/tmp/sp; mkdir -p $S; python -c \"import re; S='$S'; open(S+'/x.png','w')\"",
+            "cd /home/u/repo; S=\"/tmp/sp\"; mkdir -p \"$S\"; node -e 'const S=process.argv[1]' \"$S\"",
+            "cd /home/u/repo && git diff a b > $TEMP/x.txt; python - <<'E'\nos.environ['TEMP']\nE",
+            "S=/tmp/sp; python -c 'import re; re.S' > $S/x",
+        ] {
+            assert_eq!(ro_env(cmd, &env(&[("TEMP", "/tmp")])), None, "{cmd}");
+        }
+        for cmd in [
+            "S=/tmp/sp; eval 'S=/home/u/repo'; rm -rf $S/x",
+            "S=/tmp/sp; bash -c 'true'; S=/home/u/repo; rm -rf $S/x",
+            "export TEMP=/home/u/repo; rm -rf $TEMP/src",
+            "S=/tmp/sp; read S; rm -rf $S/x",
+            "S=/tmp/sp; cat <<'EOF'\nx\nEOF\nS=/home/u/repo; rm -rf $S/x",
+            "S=/tmp/sp; read 'S'; rm -rf $S/x",
+            "S=/tmp/sp; x=\"$(echo '\"')\"; S=/home/u; y=\"$(echo '\"')\"; rm -rf $S/x",
+            r#"git -C "$r" branch --show-current"#,
+            r#"git -C "$r" branch -a"#,
+            r#"git -C "$r/x" config --get user.name"#,
+            "git -C $r branch -D old",
+            "git -C $r config a.b c",
+        ] {
+            assert!(ro_env(cmd, &env(&[("TEMP", "/tmp")])).is_some(), "{cmd}");
+        }
+    }
+
+    #[test]
+    fn readonly_review_bypasses() {
+        for cmd in [
+            r#"git branch --sort $(echo refname -D main)"#,
+            r#"git branch --format $(echo x newbranch)"#,
+            r#"git tag --sort $(echo refname -d v1)"#,
+            r#"git tag --format $(echo x newtag)"#,
+            r#"git stash list --format=$(echo x --output=/home/u/repo/src/main.rs)"#,
+            r#"git stash list --date=$(echo x --output=/home/u/repo/src/main.rs)"#,
+            r#"git -C $(echo . branch -D main) stash list"#,
+            r#"D='. reset --hard'; git -C $D stash list"#,
+            r#"git -C $r branch -a"#,
+            r#"git -C $r branch --show-current"#,
+            r#"git -C $r/x config --get user.name"#,
+            r#"git tag --contains $(git rev-parse HEAD)"#,
+            r#"git branch --contains $c"#,
+            r#"git -C "$r" branch --show-current"#,
+            r#"git tag --contains "$(git rev-parse HEAD)""#,
+            r#"git -C "${a[@]}" stash list"#,
+            r#"cd /tmp/sp; echo x > $S/home/u/repo/f; for S in a; do :; done"#,
+            r#"cd /tmp/sp; for S in; do :; done; rm -rf $S/home/u/repo"#,
+            r#"cd /tmp/sp; for S in a; do :; done; rm -rf $S/../x"#,
+            r#"cd /tmp/sp; for S in a; do :; done; rm -rf "$S/home/u/repo""#,
+            r#"cd /nonexistent && HOME=/tmp/sp; echo x > ~/.bashrc"#,
+            r#"cd /nonexistent && HOME=/tmp/sp; tee $HOME/.bashrc"#,
+            r#"HOME=/tmp/sp; echo x > ~/.bashrc"#,
+            r#"S=/tmp/sp; printf -vS %s /home/u/repo; rm -rf $S/src"#,
+            r#"S=/tmp/sp; read -aS <<< /home/u/repo; rm -rf $S/src"#,
+            r#"S=/tmp/sp; read -raS <<< /home/u/repo; rm -rf $S/src"#,
+            r#"S=/tmp/sp; mapfile -tS <<< /home/u/repo; rm -rf $S/src"#,
+            r#"S=/tmp/sp; \read 'S' <<< /home/u/repo; rm -rf $S/src"#,
+            r#"S=/tmp/sp; printf '-v' 'S' %s /home/u/repo; rm -rf $S/src"#,
+            r#"S=/tmp/sp; printf -v'S' %s /home/u/repo; rm -rf $S/src"#,
+            r#"S=/tmp/sp; \declare -n r='S'; r=/home/u/repo; rm -rf $S/src"#,
+            r#"S=/tmp/sp; 'eval' 'S=/home/u/repo'; rm -rf $S/src"#,
+            r#"S=/tmp/sp; e\val 'S=/home/u/repo'; rm -rf $S/src"#,
+            r#"S=/tmp/sp; : $((S=5)); rm -rf $S/x"#,
+            r#"cd /tmp/sp || cd /home/u/repo; rm -rf src"#,
+            r#"cd /nonexistent && cd /tmp/sp; rm -rf src"#,
+        ] {
+            assert!(ro(cmd).is_some(), "{cmd}");
+        }
+        for cmd in [
+            r#"git config core.autocrlf"#,
+            r#"x=$(git config core.autocrlf)"#,
+            r#"cd /tmp/sp; for f in a b; do printf x > $f; done"#,
+            r#"S=/tmp/sp; printf '%s\n' hi > $S/x"#,
+            r#"S=/tmp/sp; python -c 'import re; re.S' > $S/x"#,
+            r#"S=/tmp/sp; mkdir -p "$S"; cat > "$S/run.sh" <<'EOF'
+. "$1"
+EOF
+n=$((n+1)); echo $n"#,
+        ] {
+            assert_eq!(ro(cmd), None, "{cmd}");
+        }
+        let ps = "git branch --sort $(echo refname -D main)";
+        assert!(
+            decide(
+                "readonly",
+                ps,
+                "/home/u/repo",
+                None,
+                &env(&[]),
+                "PowerShell"
+            )
+            .is_some()
+        );
+    }
+
+    #[test]
+    fn last_findings_denied() {
+        let e = env(&[("TEMP", "/tmp"), ("HOME", "/home/u")]);
+        let after_cd =
+            |v: &str| format!("cd /nonexistent && {v}=/tmp/sp; echo x > ${v}/src/main.rs");
+        let mut cmds: Vec<String> = ["DIRSTACK", "REPLY", "BASH_SOURCE", "PPID", "_"]
+            .map(after_cd)
+            .into();
+        cmds.extend(
+            [
+                r#"set -- x -D main; git branch --sort "${@}""#,
+                r#"git stash list --format="${@}""#,
+                r#"git -C "${@}" stash list"#,
+                r#"git config 'user.name" "evil'"#,
+                r#"git stash list '--format=x" --output=C:/repo/src/main.rs'"#,
+                r#"git branch '--sort=refname" -D "main'"#,
+                r#"git -C '." branch -D "main' stash list"#,
+                r#"d='." branch -D "main'; git -C "$d" stash list"#,
+                "git -c core.fsmonitor=x stash list",
+                "git --config-env a=B config --list",
+                "git --exec-path=/x branch -a",
+                "git --git-dir=/x branch",
+                "git -p branch -l",
+                r#"git -C "$r" branch --show-current"#,
+                r#"git tag --contains "$(git rev-parse HEAD)""#,
+                "git config --default x a.b",
+                "git config --add a.b c",
+                "git config --unset-all a.b",
+                "git config --replace-all a.b c",
+                "S=/tmp/sp; . ./f; echo x > $S/y",
+                "S=/tmp/sp; source ./f; echo x > $S/y",
+                "S=/tmp/sp; true && . ./f; echo x > $S/y",
+                "S=/tmp/sp; if true; then . ./f; fi; echo x > $S/y",
+                r"S=/tmp/sp; \. ./f; echo x > $S/y",
+                "S=/tmp/sp; 'source' ./f; echo x > $S/y",
+                "S=/tmp/sp; >x . ./f; echo x > $S/y",
+                "S=/tmp/sp; printf -vS %s /home/u/repo; rm -rf $S/src",
+                "S=/tmp/sp; eval 'printf -vS %s /home/u/repo'; rm -rf $S/src",
+                "S=/tmp/sp; read -raS <<< /home/u/repo; rm -rf $S/src",
+                "mkdir -p /tmp/sp/w && cd /tmp/sp/w; printf x > t.py",
+                "cd /tmp/sp || cd /home/u/repo; rm -rf src",
+                "false && cd /tmp/sp; rm -rf src",
+                "(true && cd /tmp/sp && true\n) && rm -rf src",
+                r#"cd /nonexistent && S=/tmp/sp; echo x > "$S"/home/u/repo/f"#,
+                "cd /nonexistent && S=/tmp/sp; mkdir -p $S/home/u/repo/d",
+                r#"export TMP"DIR"=/home/u/repo; S=$(mktemp -d); echo x > $S/f"#,
+                "PATH=/home/u/repo/bin; S=$(mktemp -d); rm -rf $S",
+                "PATH=/x:$PATH; M=$(mktemp); rm -f $M",
+            ]
+            .map(String::from),
+        );
+        let allowed: Vec<_> = cmds.iter().filter(|c| ro_env(c, &e).is_none()).collect();
+        assert!(allowed.is_empty(), "{allowed:#?}");
+        for c in [
+            "$d = '.','branch','-D','main'; git -C $d stash list",
+            "& $('Remove-Item') -Recurse C:/repo/src",
+            ". $('rm') C:/repo/src/a",
+        ] {
+            let got = decide("readonly", c, "C:/repo", None, &e, "PowerShell");
+            assert!(got.is_some(), "{c}");
+        }
+    }
+
+    #[test]
+    fn last_findings_allowed() {
+        let e = env(&[("TEMP", "/tmp"), ("HOME", "/home/u")]);
+        for c in [
+            "git -C sub --no-pager branch -a",
+            "git config -f x --list",
+            "git config --file x a.b",
+            "git config --blob HEAD:.gitmodules --list",
+            "git config --type=bool --get a.b",
+            "git config --bool-or-int --default v --get a.b",
+            "git config --get-all a.b '^x'",
+            "x=$(git config core.autocrlf)",
+            "find . -name a > $TEMP/o",
+            "grep -rn x . > $TEMP/o",
+            "git diff -- . > $TEMP/d",
+            "grep source a > $TEMP/o",
+            "cd /tmp; D=/tmp/x; find . -name a > $D/o",
+            "cd /tmp; for f in a b; do echo x > $f; done; ls .",
+            "echo '.' > $TEMP/x",
+            "mkdir -p /tmp/sp/w && cd /tmp/sp/w && cat > t.py <<'EOF'\nprint(1)\nEOF",
+            "mkdir -p /tmp/sp/t/src && cd /tmp/sp/t && printf x > a.toml && printf y > src/m.rs",
+        ] {
+            assert_eq!(ro_env(c, &e), None, "{c}");
+        }
+        let c =
+            r#"S=/tmp/sp; export M="x"; printf x > "$S/a" && curl -sS http://h/x; rm -f "$S/a""#;
+        assert_eq!(git_role(c), None);
     }
 }

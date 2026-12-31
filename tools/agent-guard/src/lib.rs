@@ -6,6 +6,9 @@
 //! stdout. All the parsing logic is pure and unit-tested in `shell`,
 //! `paths` and `decide`; `run` only wires JSON in and out.
 //!
+//! A hook that runs too long lets the command through, so one decision has
+//! a work budget (`decide::BUDGET`) and denies a command that exceeds it.
+//!
 //! Known gaps (documented rather than fixed, per the brief):
 //! - Backtick command substitution (`` `cmd` ``) is not recursed into
 //!   as such: in Bash text an unquoted backtick is simply dropped (and
@@ -25,17 +28,47 @@
 //!   front of a path character is still kept in words that start with a
 //!   drive prefix or `$`, so the path checks see the components that
 //!   Bash would in fact run together.
-//! - `sed -i`/`perl -i` are denied for `readonly` unconditionally, even
-//!   if every file argument happens to be a temp path — the script
+//! - `sed -i`/`perl -i` are denied for `readonly` and `git` unconditionally,
+//!   even if every file argument happens to be a temp path — the script
 //!   argument itself isn't distinguished from a path argument.
 //! - Git global option parsing is best-effort: unrecognised `--flag`
 //!   options are assumed to take no separate value.
-//! - There is no `if`/`for`/`while`/`case` grammar: a block keyword
-//!   just parses as an unrecognised command word. Rather than guess
+//! - There is no `if`/`for`/`while`/`case` grammar. The command behind a
+//!   keyword, `!`, `case` pattern or function header is judged as if it
+//!   stood alone (`shell::after_keywords`), as is the inside of a
+//!   PowerShell `{ }` block; where it was cut at a `)`, the whole text is
+//!   judged too. A `cd` behind a keyword, after `&&`/`||` or before `||`
+//!   adds a directory to check, it does not replace one, except
+//!   along the `&&` chain after a plain `cd` (no `( )` in the command). For `readonly` and `git`, `cd -`, a bare `cd`,
+//!   `pushd`, `popd` and a `cd` to an unresolvable argument leave the
+//!   directory unknown (never temp); PowerShell's `Set-Location` and the
+//!   like are not followed. Still not judged: a `case` pattern holding an
+//!   unmatched `(`, a command after `param(...)` or `$x =` in PowerShell,
+//!   one in a `for`/`foreach`/`switch` header and a PowerShell `( )` that
+//!   is not an `if`/`while` condition. Rather than guess
 //!   whether an assignment inside one of these ran, `decide::walk`
 //!   stops trusting locally-assigned shell variables entirely from the
 //!   first control keyword it sees in a script, falling back to the
 //!   real process env (see `SimpleCommand::is_control_keyword`).
+//! - For `readonly` and `git`, a variable is unknown (never temp) if the
+//!   unquoted text (all of it beside `eval`, `source` and the like) mentions
+//!   its name other than as a read, or once beside a trusted assignment (see
+//!   `paths::distrust`). Names built at run time or split by quotes are not seen.
+//!   `source`/`.` as a command and a nameref make every variable unknown; a `for` name
+//!   over literal relative words is a relative file name (no `..` after it)
+//!   if it is used only between its header and the next `done`. A command
+//!   that names HOME other than as `$HOME` leaves `~` unknown.
+//!   `NAME=$(mktemp [-d])` counts as temp unless `PATH` or `TMPDIR` is named
+//!   other than as a read. A name
+//!   assigned in Bash text is matched case-sensitively. A command that
+//!   writes `IFS` makes every variable unknown; a prefix `IFS=` on `read`,
+//!   `mapfile` or `readarray` does not count.
+//! - A quoted string statement in a PowerShell block is judged as a command
+//!   by its name, which denies a harmless `"timeout"` string.
+//! - For `readonly` and `build`, a redirect with no command is judged.
+//! - A `git config`/`branch`/`tag`/`stash list` query is recognised from
+//!   literal words only (no expansion, `%` or empty quoted word, `-C` paths
+//!   written with `/`), with no global option but `-C` and `--no-pager`.
 //! - A `NAME=value` shell-variable assignment is only trusted for
 //!   later commands when it's connected to them purely by `;`/newline
 //!   (see `SimpleCommand::is_safe_assignment_position`); an assignment

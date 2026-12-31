@@ -7,6 +7,8 @@
 //! documented on the functions where they apply and summarised in
 //! main.rs's module doc comment.
 
+use std::collections::HashMap;
+
 /// What connects one simple command to the next. Only `Sequence`
 /// guarantees the next command runs regardless of the previous one's
 /// outcome — that's what a shell-variable assignment needs to safely
@@ -17,8 +19,10 @@ pub enum Sep {
     Start,
     /// `;` or a newline — the next command always runs.
     Sequence,
-    /// `&&` or `||` — the next command's execution depends on this
-    /// one's exit status.
+    /// `&&` — the next command runs only if this one succeeds.
+    And,
+    /// `||` — the next command's execution depends on this one's exit
+    /// status.
     Conditional,
     /// `|` — part of the same pipeline; most shells run each stage in
     /// its own subshell, so assignments don't reach the other stages.
@@ -80,6 +84,9 @@ pub struct SimpleCommand {
     /// here on rather than assume a group always runs or that an
     /// assignment inside one leaks to the surrounding shell.
     pub grouped: bool,
+    /// Was it found behind a keyword, `!`, `case` pattern or function
+    /// header (see `after_keywords`)? The fields above leave those out.
+    pub keyword: bool,
 }
 
 impl Default for SimpleCommand {
@@ -98,6 +105,7 @@ impl Default for SimpleCommand {
             sep_before: Sep::Start,
             sep_after: Sep::End,
             grouped: false,
+            keyword: false,
         }
     }
 }
@@ -287,7 +295,7 @@ fn flag_name(word: &str) -> &str {
     if word.starts_with("--") {
         word.split('=').next().unwrap_or(word)
     } else if word.len() > 2 {
-        &word[..2]
+        word.get(..2).unwrap_or(word)
     } else {
         word
     }
@@ -728,13 +736,30 @@ impl SimpleCommand {
             && matches!(self.sep_after, Sep::Sequence | Sep::End)
     }
 
+    /// `cd <one word>` and nothing else.
+    pub fn is_plain_cd(&self) -> bool {
+        matches!(&self.words[..], [cd, dir] if cd == "cd" && !dir.starts_with('-'))
+            && self.redirect_targets.is_empty()
+            && self.recurse.is_empty()
+            && !self.grouped
+            && !self.keyword
+    }
+
+    /// Is this exactly `name=$(mktemp)` or `name=$(mktemp -d)`, the
+    /// substitution optionally in double quotes?
+    pub fn is_mktemp_assignment(&self, name: &str) -> bool {
+        matches!(&self.recurse[..], [r] if r == "mktemp" || r == "mktemp -d")
+            && (self.raw == format!("{name}=__SUBSH__")
+                || self.raw == format!("{name}=\"__SUBSH__\""))
+    }
+
     /// Does reaching this command mean a caller should stop trusting
     /// locally-assigned shell variables for the rest of the script? A
     /// control keyword (see `is_control_keyword`) or an explicit
     /// `{ }`/`( )` group (see `grouped`) are both constructs this
     /// parser doesn't track the scope or conditional execution of.
     pub fn breaks_local_trust(&self) -> bool {
-        self.is_control_keyword() || self.grouped
+        self.is_control_keyword() || self.grouped || self.keyword
     }
 }
 
@@ -775,6 +800,141 @@ pub fn shell_recurse_arg(cmd: &SimpleCommand, parent: Dialect) -> Option<(String
     None
 }
 
+/// The command in `seg` behind any leading keywords, `!`, `case` pattern
+/// or function header, else `seg`. `case` is the number of open `case`s
+/// and whether a pattern may come next. Also: was it cut at a `)`? That is
+/// a guess, so the caller then judges all of `seg` too.
+fn after_keywords<'a>(seg: &'a str, case: &mut (usize, bool), dialect: Dialect) -> (&'a str, bool) {
+    const BEFORE: &[&str] = &[
+        "if", "then", "elif", "else", "elseif", "while", "until", "do", "coproc",
+    ];
+    let is = |w: &str| BEFORE.iter().any(|k| w.eq_ignore_ascii_case(k));
+    let end = |s: &str| s.find([' ', '\t', '{', '(', '!']).unwrap_or(s.len());
+    let (mut cut, mut rest, mut coproc) = (seg, seg, false);
+    let (mut paren, mut at_paren) = (None, false);
+    // `seg` as characters and where each starts, made once.
+    let mut chars: Option<(Vec<char>, Vec<usize>)> = None;
+    let mut paren_from = |from: usize| {
+        let (chars, at) = chars.get_or_insert_with(|| {
+            let (at, chars): (Vec<_>, Vec<_>) = seg.char_indices().unzip();
+            (chars, at)
+        });
+        let i = at.partition_point(|&i| i < from);
+        unquoted_paren(chars, i, dialect).map(|i| at[i])
+    };
+    loop {
+        rest = rest.trim_start_matches([' ', '\t', '{', '(']);
+        // Each found once per segment, not once per keyword.
+        if case.1 {
+            let from = seg.len() - rest.len();
+            if paren.is_none_or(|p: Option<usize>| p.is_some_and(|p| p < from)) {
+                paren = Some(paren_from(from));
+            }
+            if let Some(Some(p)) = paren
+                && seg[p..].starts_with(')')
+            {
+                case.1 = false;
+                let after = seg[p..].trim_start_matches([')', ' ', '\t']);
+                (cut, rest, at_paren) = (after, after, true);
+                continue;
+            }
+        }
+        let (word, tail) = rest.split_at(end(rest));
+        let next = tail.trim_start();
+        let name = !word.is_empty() && !word.contains(['=', '$', '\'', '"']);
+        if let Some(after) = rest.strip_prefix('!') {
+            (cut, rest) = (after, after);
+        } else if (is(word) && !next.is_empty())
+            || (coproc && next.starts_with('{'))
+            || (word == "time" && (next.starts_with(['{', '(', '!']) || is(&next[..end(next)])))
+        {
+            coproc = word == "coproc";
+            (cut, rest) = (tail, tail);
+        } else if word == "case"
+            && let Some((_, after)) = next.split_once(" in")
+        {
+            *case = (case.0 + 1, true);
+            rest = after.trim_start();
+        } else if word == "for"
+            && let Some(after) = next[end(next)..].trim_start().strip_prefix("do ")
+        {
+            (cut, rest) = (after, after);
+        } else if word == "function" {
+            let after = &next[end(next)..];
+            let after = after.trim_start().strip_prefix("()").unwrap_or(after);
+            (cut, rest) = (after, after);
+        } else if name
+            && let Some(after) = next.strip_prefix('(')
+            && let Some(after) = after.trim_start().strip_prefix(')')
+        {
+            (cut, rest) = (after, after);
+        } else {
+            if word == "esac" {
+                case.0 = case.0.saturating_sub(1);
+                case.1 = false;
+            }
+            // `for ((..;..;..)) do X`: the last part of the header.
+            if let Some(p) = paren_from(seg.len() - cut.len()).map(|p| p + cut.len() - seg.len())
+                && let Some(after) = cut[p..].strip_prefix("))")
+                && let Some(after) = after.trim_start().strip_prefix("do")
+                && after.starts_with([' ', '\t', '\n', '{'])
+            {
+                return (after, true);
+            }
+            return (cut, at_paren);
+        }
+    }
+}
+
+/// Where the first `(` or `)` outside quotes and escapes is in `chars`,
+/// read from `i` on.
+fn unquoted_paren(chars: &[char], mut i: usize, dialect: Dialect) -> Option<usize> {
+    while i < chars.len() {
+        match quoted_span(chars, i, dialect) {
+            Some(span) => i = span.end,
+            None if matches!(chars[i], '(' | ')') => return Some(i),
+            None => i += 1,
+        }
+    }
+    None
+}
+
+/// The inside of each outermost unquoted `{ }` and `if`/`while`/`until`
+/// `( )` in PowerShell text. Nested ones are found when that is parsed.
+fn script_blocks(s: &str) -> Vec<String> {
+    let chars: Vec<char> = s.chars().collect();
+    let (mut out, mut i) = (Vec::new(), 0);
+    let (mut depth, mut start, mut open, mut close) = (0usize, 0, '{', '}');
+    while i < chars.len() {
+        if let Some(span) = quoted_span(&chars, i, Dialect::PowerShell) {
+            i = span.end;
+            continue;
+        }
+        let c = chars[i];
+        let condition = || {
+            let back = chars[..i].iter().rev().skip_while(|c| c.is_whitespace());
+            let back = back.take(5).collect::<String>().to_lowercase();
+            ["fi", "elihw", "litnu"].iter().any(|k| back.starts_with(k))
+        };
+        if depth == 0 && (c == '{' || (c == '(' && condition())) {
+            (depth, start, open) = (1, i + 1, c);
+            close = if c == '{' { '}' } else { ')' };
+        } else if depth > 0 && c == open {
+            depth += 1;
+        } else if depth > 0 && c == close {
+            depth -= 1;
+            if depth == 0 {
+                out.push(chars[start..i].iter().collect());
+            }
+        }
+        i += 1;
+    }
+    if depth > 0 {
+        out.push(chars[start..].iter().collect());
+    }
+    out
+}
+
 /// Strip a leading `{`/`(` and trailing `}`/`)` grouping token from
 /// `words`, glued to the first/last word or standing alone — e.g.
 /// `{rm`/`rm}`/`{`/`}` and the `(`/`)` equivalents. Loops so nested or
@@ -813,35 +973,35 @@ fn strip_grouping_tokens<T>(
         trailing_quoted.remove(0);
         stripped = true;
     }
-    while let Some(first) = words.first() {
-        if leading_quoted.first().copied().unwrap_or(false) {
+    let mut n = 0;
+    while let Some(first) = words.get(n) {
+        if leading_quoted.get(n).copied().unwrap_or(false) {
             break;
         }
         // A placeholder (`xargs -I {}`) is never the first word, so a
         // leading `{}`/`()` is an empty group: strip it, or the command
         // after it would pass as its arguments.
-        if first == "{" || first == "(" || first == "{}" || first == "()" {
-            words.remove(0);
-            flags.remove(0);
-            leading_quoted.remove(0);
-            trailing_quoted.remove(0);
-            stripped = true;
+        let rest = first.trim_start_matches(['{', '(']);
+        let opened = &first[..first.len() - rest.len()];
+        let empty = rest.is_empty()
+            || (rest == "}" && opened.ends_with('{'))
+            || (rest == ")" && opened.ends_with('('))
+            || first == "{}"
+            || first == "()";
+        stripped |= empty || !opened.is_empty();
+        if empty {
+            n += 1;
             continue;
         }
-        if let Some(rest) = first.strip_prefix('{').or_else(|| first.strip_prefix('(')) {
-            stripped = true;
-            if rest.is_empty() {
-                words.remove(0);
-                flags.remove(0);
-                leading_quoted.remove(0);
-                trailing_quoted.remove(0);
-            } else {
-                words[0] = rest.to_string();
-            }
-            continue;
+        if !opened.is_empty() {
+            words[n] = rest.to_string();
         }
         break;
     }
+    words.drain(..n);
+    flags.drain(..n);
+    leading_quoted.drain(..n);
+    trailing_quoted.drain(..n);
     while let Some(last) = words.last() {
         if trailing_quoted.last().copied().unwrap_or(false) {
             break;
@@ -857,7 +1017,15 @@ fn strip_grouping_tokens<T>(
             stripped = true;
             continue;
         }
-        if let Some(rest) = last.strip_suffix('}').or_else(|| last.strip_suffix(')')) {
+        if let Some(shorter) = last.strip_suffix('}').or_else(|| last.strip_suffix(')')) {
+            // All of them at once, but an empty group stays.
+            let trimmed = last.trim_end_matches(['}', ')']);
+            let rest = match trimmed {
+                "{" if last.starts_with("{}") => &last[..2],
+                "(" if last.starts_with("()") => &last[..2],
+                "{" | "(" => shorter,
+                _ => trimmed,
+            };
             stripped = true;
             let idx = words.len() - 1;
             if rest.is_empty() {
@@ -912,28 +1080,22 @@ fn heredoc_marker(chars: &[char], i: usize) -> Option<(usize, String, bool)> {
     (ended && !word.is_empty()).then_some((j, word, dash))
 }
 
-/// The index after the line that ends the heredoc body starting at
-/// `chars[pos]`; `<<-` (`dash`) allows leading tabs before the word.
-fn terminator_end(chars: &[char], mut pos: usize, word: &str, dash: bool) -> Option<usize> {
-    loop {
-        let mut end = pos;
-        while end < chars.len() && chars[end] != '\n' {
-            end += 1;
-        }
-        let line: String = chars[pos..end].iter().collect();
-        let candidate = if dash {
-            line.trim_start_matches('\t')
-        } else {
-            line.as_str()
-        };
-        if candidate == word {
-            return Some((end + 1).min(chars.len()));
-        }
-        if end >= chars.len() {
-            return None;
-        }
-        pos = end + 1;
+/// Where each line starts and ends, by its text: as it stands (`false`) and
+/// without leading tabs (`true`, for `<<-`).
+type Lines = HashMap<(bool, String), Vec<(usize, usize)>>;
+
+/// Indexed once: a scan per heredoc without a terminator is quadratic.
+fn line_index(chars: &[char]) -> Lines {
+    let (mut lines, mut pos) = (Lines::new(), 0);
+    for line in chars.split(|&c| c == '\n') {
+        let at = (pos, (pos + line.len() + 1).min(chars.len()));
+        let line: String = line.iter().collect();
+        let untabbed = line.trim_start_matches('\t').to_string();
+        lines.entry((true, untabbed)).or_default().push(at);
+        lines.entry((false, line)).or_default().push(at);
+        pos = at.1;
     }
+    lines
 }
 
 /// Update `*depth` (count of unmatched unquoted `(` seen so far in the
@@ -1193,6 +1355,10 @@ struct Cleaner<'a> {
     too_deep: bool,
     /// Was a search for `#>` in vain? A later one would be too.
     no_block_end: bool,
+    /// Likewise for `\n'@` and `\n"@`.
+    no_here_end: [bool; 2],
+    /// See `line_index`.
+    lines: Option<Lines>,
 }
 
 impl Cleaner<'_> {
@@ -1247,13 +1413,18 @@ impl Cleaner<'_> {
             if !posix
                 && c == '@'
                 && let Some(quote @ ('\'' | '"')) = next
-                && let Some(end) =
-                    (i + 2..chars.len()).find(|&j| chars[j..].starts_with(&['\n', quote, '@']))
+                && !self.no_here_end[usize::from(quote == '"')]
             {
-                self.out.push_str("__HERESTR__");
-                i = end + 3;
-                word_start = false;
-                continue;
+                let end = [quote, '@'];
+                let ends = |&j: &usize| chars[j] == '\n' && chars[j + 1..].starts_with(&end);
+                if let Some(end) = (i + 2..chars.len()).find(ends) {
+                    self.out.push_str("__HERESTR__");
+                    i = end + 3;
+                    word_start = false;
+                    continue;
+                }
+                // Searched once per quote: once per `@'` is quadratic.
+                self.no_here_end[usize::from(quote == '"')] = true;
             }
             if let Some(span) = quoted_span(chars, i, dialect) {
                 // A line continuation leaves the word state as it was.
@@ -1409,6 +1580,8 @@ impl Cleaner<'_> {
             pending: Vec::new(),
             depth: self.depth + 1,
             no_block_end: false,
+            no_here_end: [false; 2],
+            lines: None,
             ..*self
         };
         inner.code(0, false);
@@ -1426,7 +1599,14 @@ impl Cleaner<'_> {
     fn skip_bodies(&mut self, mut pos: usize) -> usize {
         let mut found = Vec::new();
         for doc in std::mem::take(&mut self.pending) {
-            let Some(end) = terminator_end(self.chars, pos, &doc.word, doc.dash) else {
+            let chars = self.chars;
+            let lines = self.lines.get_or_insert_with(|| line_index(chars));
+            // The index after the first line from `pos` that ends the body.
+            let end = lines.get(&(doc.dash, doc.word)).and_then(|at| {
+                let first = at.partition_point(|&(start, _)| start < pos);
+                at.get(first).map(|&(_, end)| end)
+            });
+            let Some(end) = end else {
                 break;
             };
             pos = end;
@@ -1460,9 +1640,49 @@ fn strip_comments_and_heredocs(
         depth: 0,
         too_deep: false,
         no_block_end: false,
+        no_here_end: [false; 2],
+        lines: None,
     };
     cleaner.code(0, false);
     (!cleaner.too_deep).then_some(cleaner.out)
+}
+
+/// Bash text without its comments and heredoc bodies, quotes kept.
+pub fn without_heredocs(command: &str) -> Option<String> {
+    let chars: Vec<char> = command.chars().collect();
+    strip_comments_and_heredocs(&chars, Dialect::Posix, true)
+}
+
+/// The Bash text the shell reads as syntax: quoted strings emptied, heredoc
+/// bodies and comments gone, `$(...)` bodies appended and read the same
+/// way. `None` if nested too deep.
+pub fn unquoted_text(command: &str, depth: usize) -> Option<String> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
+    let chars: Vec<char> = command.chars().collect();
+    let cleaned = strip_comments_and_heredocs(&chars, Dialect::Posix, true)?;
+    let (text, inner) = extract_subshells(&cleaned, Dialect::Posix);
+    let chars: Vec<char> = text.chars().collect();
+    let (mut out, mut i) = (String::new(), 0);
+    while i < chars.len() {
+        match quoted_span(&chars, i, Dialect::Posix) {
+            Some(span) if matches!(chars[i], '\'' | '"' | '$') => {
+                out.push_str("\"\"");
+                i = span.end;
+            }
+            span => {
+                let end = span.map_or(i + 1, |s| s.end);
+                out.extend(&chars[i..end]);
+                i = end;
+            }
+        }
+    }
+    for body in inner {
+        out.push('\n');
+        out.push_str(&unquoted_text(&body, depth + 1)?);
+    }
+    Some(out)
 }
 
 /// Replace `$( ... )` with a placeholder word, returning the inner text
@@ -1558,7 +1778,7 @@ fn split_simple(s: &str, dialect: Dialect) -> Vec<(String, Sep)> {
                 i += 1;
             }
             '&' if i + 1 < chars.len() && chars[i + 1] == '&' => {
-                out.push((std::mem::take(&mut cur), Sep::Conditional));
+                out.push((std::mem::take(&mut cur), Sep::And));
                 i += 2;
             }
             '|' if i + 1 < chars.len() && chars[i + 1] == '|' => {
@@ -1832,46 +2052,81 @@ pub fn parse_reading(raw: &str, dialect: Dialect, skip_comments: bool) -> Parsed
     let mut simple_commands = Vec::new();
     let mut subshell_idx = 0usize;
     let mut sep_before = Sep::Start;
+    let mut case = (0usize, false);
     for (part, sep_after) in parts {
         let trimmed = part.trim();
         if trimmed.is_empty() {
-            sep_before = sep_after;
+            // `;;` ends a `case` arm, so a pattern may follow.
+            case.1 |= case.0 > 0;
+            // A line break after `&&`, `||` or `|` continues that list.
+            // PowerShell 7 also lets a line start with the `|`.
+            if dialect == Dialect::PowerShell
+                && sep_after == Sep::Pipe
+                && let Some(last) = simple_commands.last_mut()
+            {
+                let last: &mut SimpleCommand = last;
+                last.sep_after = Sep::Pipe;
+            }
+            let continues = sep_after == Sep::Sequence
+                && matches!(sep_before, Sep::And | Sep::Conditional | Sep::Pipe);
+            if !continues {
+                sep_before = sep_after;
+            }
             continue;
         }
-        let mut tokens = tokenize_simple(trimmed, dialect);
-        let grouped = strip_grouping_tokens(
-            &mut tokens.words,
-            &mut tokens.words_backslash,
-            &mut tokens.words_leading_quoted,
-            &mut tokens.words_trailing_quoted,
-        );
+        let read = |text: &str| {
+            let mut tokens = tokenize_simple(text, dialect);
+            let grouped = strip_grouping_tokens(
+                &mut tokens.words,
+                &mut tokens.words_backslash,
+                &mut tokens.words_leading_quoted,
+                &mut tokens.words_trailing_quoted,
+            );
+            (tokens, grouped)
+        };
+        let (mut raw, at_paren) = after_keywords(trimmed, &mut case, dialect);
+        raw = raw.trim();
+        let (mut tokens, mut grouped) = read(raw);
+        // Nothing to run behind them: judge the whole text, redirects and all.
+        if raw != trimmed && matches!(locate_command(&tokens.words, raw), Ok(None)) {
+            raw = trimmed;
+            (tokens, grouped) = read(raw);
+        }
         if tokens.words.is_empty() && tokens.redirects.is_empty() {
             sep_before = sep_after;
             continue;
         }
-        let mut words_unquoted_backslash = Vec::new();
-        let mut words_spelled = Vec::new();
-        let mut words_unquoted_glob = Vec::new();
-        for (backslash, spelled, glob) in tokens.words_backslash {
-            words_unquoted_backslash.push(backslash);
-            words_spelled.push(spelled);
-            words_unquoted_glob.push(glob);
-        }
-        let mut sc = SimpleCommand {
-            words: tokens.words,
-            words_unquoted_backslash,
-            words_spelled,
-            words_unquoted_glob,
-            redirect_targets: tokens.redirects,
-            redirect_unquoted_backslash: tokens.redirects_backslash,
-            redirect_spelled: tokens.redirects_spelled,
-            raw: trimmed.to_string(),
-            recurse: Vec::new(),
-            recurse_dialects: Vec::new(),
-            sep_before,
-            sep_after,
-            grouped,
+        let command = |tokens: Tokens, grouped, raw: &str, keyword| {
+            let mut words_unquoted_backslash = Vec::new();
+            let mut words_spelled = Vec::new();
+            let mut words_unquoted_glob = Vec::new();
+            for (backslash, spelled, glob) in tokens.words_backslash {
+                words_unquoted_backslash.push(backslash);
+                words_spelled.push(spelled);
+                words_unquoted_glob.push(glob);
+            }
+            SimpleCommand {
+                words: tokens.words,
+                words_unquoted_backslash,
+                words_spelled,
+                words_unquoted_glob,
+                redirect_targets: tokens.redirects,
+                redirect_unquoted_backslash: tokens.redirects_backslash,
+                redirect_spelled: tokens.redirects_spelled,
+                raw: raw.to_string(),
+                recurse: Vec::new(),
+                recurse_dialects: Vec::new(),
+                sep_before,
+                sep_after,
+                grouped,
+                keyword,
+            }
         };
+        if at_paren && raw != trimmed {
+            let (whole, grouped) = read(trimmed);
+            simple_commands.push(command(whole, grouped, trimmed, true));
+        }
+        let mut sc = command(tokens, grouped, raw, raw != trimmed);
         if let Some((arg, arg_dialect)) = shell_recurse_arg(&sc, dialect) {
             sc.recurse.push(arg);
             sc.recurse_dialects.push(arg_dialect);
@@ -1886,6 +2141,22 @@ pub fn parse_reading(raw: &str, dialect: Dialect, skip_comments: bool) -> Parsed
                 sc.recurse_dialects.push(dialect);
             }
             subshell_idx += 1;
+        }
+        if dialect == Dialect::PowerShell {
+            // A block that is the command itself, or what it already
+            // recurses into, is not judged twice: that doubles per level.
+            let bare = |s: &str| {
+                let brace = |c: char| c == '{' || c == '}' || c.is_whitespace();
+                s.trim_matches(brace).to_string()
+            };
+            let mut seen: Vec<String> = sc.recurse.iter().map(|r| bare(r)).collect();
+            seen.push(bare(&sc.raw));
+            for block in script_blocks(trimmed) {
+                if !seen.contains(&bare(&block)) {
+                    sc.recurse.push(block);
+                    sc.recurse_dialects.push(dialect);
+                }
+            }
         }
         simple_commands.push(sc);
         sep_before = sep_after;
