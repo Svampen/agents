@@ -55,6 +55,7 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
                          #   skein-harness; binary in agents/claude/bin
     tools/room-stops/    # Rust CLI: how often the user had to act per room, and how much of that
                          #   carried no new input; shares room-asks's lib (its nudge rules)
+    tools/file-size/     # Rust CLI: fails on a Rust file over 1,000 lines not in its exceptions.txt
     docs/claude-agents.md    # the frontmatter contract as the docs state it, and the roster
     docs/opencode-agents.md  # same for OpenCode: fields, config merge order, provider setup
     docs/HISTORY.md      # roster versions with measured results, newest first
@@ -104,11 +105,19 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
 - **Rust, not Python, for tooling.** `tools/harness-cost` depends on the
   `skein-harness` crate from the Skein repo for all store reading; parser
   fixes go there, not here.
+- **File size.** A Rust file stays well under 1,000 lines counting in-module
+  tests; new files aim for 600 or less, one concern per file. A file at its
+  limit is split by concern, along the questions a reader has and not by
+  layer, rather than grown, and a large test module moves to a sibling `tests.rs`
+  (`#[cfg(test)] mod tests;`). CI fails over 1,000 unless the file is in
+  `tools/file-size/exceptions.txt`, where it may shrink but not grow; the split
+  that brings it under deletes its entry.
 
 ## Working here
 
     cargo run -p agentgen                                 # after editing agents/src
     cargo run -p agentgen -- --check                      # are all generated trees in sync?
+    cargo run -p file-size                                # is any Rust file over 1,000 lines?
     cargo run -p agentgen -- bundle --guard <path-to-agent-guard> --room-asks <path> --platform <label>  # zip a self-contained install package into dist/
     cargo run -p agentgen -- bundle-opencode              # zip the OpenCode Copilot bundle into dist/
     cargo run -p harness-cost -- claude report            # this month, by model

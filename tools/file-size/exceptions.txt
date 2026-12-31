@@ -1,0 +1,11 @@
+# Rust files that were already over the 1,000 line limit when the rule
+# landed (issue #2).
+#
+# Format: <path> <line count> #<refactor issue>   (one per line)
+#
+# A listed file may shrink but not grow past its recorded count.
+# The split that brings a file under the limit deletes its entry here.
+tools/agent-guard/src/decide.rs 5053 #2
+tools/agent-guard/src/shell.rs 3011 #2
+tools/agentgen/src/main.rs 1778 #2
+tools/room-asks/src/tests.rs 1080 #2

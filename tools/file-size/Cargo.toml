@@ -1,0 +1,8 @@
+[package]
+name = "file-size"
+version = "0.1.0"
+description = "Fails when a Rust file is over 1,000 lines, except for the files listed with their size and issue."
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
