@@ -13,6 +13,50 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.67 / OpenCode v3.38 — 2026-12-31 — standing decisions in the prompts
+
+**What changed:** the user's 29 accepted standing decisions
+(`docs/standing-decisions.md`) are now in the director and orchestrator
+prompts:
+
+- **One source file.** The lines are in `agents/src/standing-decisions.toml`.
+  agentgen generates the id, text and tier of each into both prompts, and
+  `agentgen --check` fails when source and prompts differ.
+- **Rule 8.** A "Standing decisions" section says what to do per tier, which
+  line wins, to log a decision by its id, and that a line approves nothing.
+- **Prose for an open direction.** An open design or product direction may be
+  asked in prose instead of the question dialog.
+- **Edited button presses.** Tally is told that text the user added to a Skein
+  button may hold a real request.
+- **Prompt rules adapted to the lines.** The orchestrator fixes a small defect
+  that belongs to the open change instead of only mentioning it (SD-07), and
+  outside guided rooms no longer stops for a design or scope choice that a
+  tier 1 or 2 line settles.
+  The director offers independent rooms in one multi-pick question (SD-22) and
+  queues dependent work instead of stacking it, unless the user wants a stack
+  (SD-21). Unchanged: the go for a plan still covers opening and closing its
+  rooms, and a director room still commits before its review.
+- **Blocked steps (the user's decision, 2026-12-31).** A block by our own guard
+  is a fault to report, never a question to the user. When the harness itself
+  refuses a command, the agent asks once, showing it, and after a yes runs it
+  once, unchanged. Before, it could not run it,
+  apart from one kind of force push.
+- **Needs go by Skein mail (the user's decision, 2026-12-31).** An agent may
+  tell another room or the director what it needs without asking first.
+
+Added to each prompt: about 9.7 kB for the orchestrator (+19%) and 10.1 kB for
+the director (+19%), roughly 2,500 tokens each, of which the 29 lines are
+6.2 kB. The size is nearly the same for both harnesses.
+
+The lines move to Skein once Skein can store personal instructions. The inbox
+waits for Skein, so proposals, strikes and sweeps are not done yet.
+
+**Why:** an analysis found 788 answers where the user overrode the recommended
+option, and 101 corrections. The lines make the default what the user would
+have picked.
+
+**Measured:** the effect is not measured yet.
+
 ## Roster v5.66 / OpenCode v3.37 — 2026-12-30 — fewer stops: your OK lands, one go per plan
 
 **What changed:** the user's decisions of 2026-12-30 (P1, P4, P5, P6 and P7 in

@@ -466,7 +466,12 @@ involved.
   an image, and an image sent with text leaves no trace.
 - Not OpenCode v1 sessions; a warning says how many of the folder's were
   not read.
-- Skein's automatic nudges and harness-made rows are left out.
+- Skein's automatic nudges and harness-made rows are left out. So is a press of
+  a review button with its default text.
+- A press with one short line added to the button's text (up to 200 characters)
+  is not an entry either. The header counts these presses and shows each
+  distinct added text once. Tally is told that the added text may hold a real
+  request. A longer or multi-line addition stays an entry.
 
 **Known limits.**
 

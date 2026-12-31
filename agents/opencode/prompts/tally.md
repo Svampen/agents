@@ -27,6 +27,13 @@ Collect both sides yourself, from the worktree.
    user's messages and review comments, and the user's answers with the
    question each one answers. Long output comes in pages: the last line says
    `page 1 of 3`. Read every page with `--page <n>`.
+
+   Presses of Skein's review buttons are left out, but the user can add
+   text to a button. The header then says "Text the user added to the
+   button:" with a short addition, and a longer one is listed as a
+   message that starts with the button's own text. The added text is the
+   user's own and may hold a real request: treat it like any other
+   message from the user, and ignore the button's own text.
 2. If the brief names an issue, read it with the forge's command line
    tool, for example `gh issue view <number> --comments`. Only read;
    never comment, edit or close.

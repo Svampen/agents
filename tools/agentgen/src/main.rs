@@ -25,6 +25,7 @@
 
 mod opencode;
 mod role;
+mod standing;
 mod template;
 
 use std::collections::BTreeMap;
@@ -205,9 +206,11 @@ fn add_skills<W: std::io::Write + std::io::Seek>(
     Ok(())
 }
 
-/// Parses every role under `src/roles`, keyed by file stem.
+/// Parses every role under `src/roles`, keyed by file stem, with the
+/// standing decisions put in where a body asks for them.
 fn load_roles(src: &Path) -> Result<BTreeMap<String, Role>> {
     let mut roles = BTreeMap::new();
+    let mut decisions: Option<String> = None;
     let roles_dir = src.join("roles");
     for entry in
         fs::read_dir(&roles_dir).with_context(|| format!("read {}", roles_dir.display()))?
@@ -222,13 +225,25 @@ fn load_roles(src: &Path) -> Result<BTreeMap<String, Role>> {
             .context("role name")?
             .to_owned();
         let text = fs::read_to_string(&path)?;
-        let role = Role::parse(&text).with_context(|| format!("parse {}", path.display()))?;
+        let mut role = Role::parse(&text).with_context(|| format!("parse {}", path.display()))?;
         if role.name != stem {
             bail!(
                 "{}: name '{}' does not match the file name",
                 path.display(),
                 role.name
             );
+        }
+        if role.body.lines().any(|l| l == standing::TAG) {
+            let list: &str = match &mut decisions {
+                Some(list) => list,
+                none => none.insert(standing::load(&src.join("standing-decisions.toml"))?),
+            };
+            let lines: Vec<&str> = role
+                .body
+                .split('\n')
+                .map(|l| if l == standing::TAG { list } else { l })
+                .collect();
+            role.body = lines.join("\n");
         }
         roles.insert(stem, role);
     }
@@ -1047,6 +1062,84 @@ mod tests {
         }
         on_disk.sort();
         assert_eq!(on_disk, generated.keys().cloned().collect::<Vec<_>>());
+    }
+
+    /// Every standing decision reaches the director and orchestrator outputs,
+    /// variants included, in both harnesses, and no other role.
+    #[test]
+    fn standing_decisions_reach_director_and_orchestrator_only() {
+        let src = repo_root().unwrap().join("agents").join("src");
+        let list = standing::load(&src.join("standing-decisions.toml")).unwrap();
+        let claude = generate(&src).unwrap();
+        let prompts = generate_opencode(&src).unwrap().prompts;
+        let outputs = claude
+            .iter()
+            .map(|(name, text)| (format!("claude {name}"), name.as_str(), text))
+            .chain(prompts.iter().map(|(file, text)| {
+                let name = file.trim_end_matches(".md");
+                (format!("opencode {name}"), name, text)
+            }));
+        let mut problems = Vec::new();
+        for (label, name, text) in outputs {
+            let role = name.split('-').next().unwrap_or(name);
+            let wanted = matches!(role, "director" | "orchestrator");
+            let found = list
+                .lines()
+                .filter(|d| text.lines().any(|l| l == *d))
+                .count();
+            let want = if wanted { list.lines().count() } else { 0 };
+            if found != want {
+                problems.push(format!("{label}: {found} lines, want {want}"));
+            }
+        }
+        assert!(problems.is_empty(), "{problems:#?}");
+    }
+
+    #[test]
+    fn standing_decisions_file_is_needed_by_the_tag_and_checked_for_staleness() {
+        let tmp = std::env::temp_dir().join(format!("agentgen-standing-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let src = tmp.join("src");
+        let out = tmp.join("out");
+        fs::create_dir_all(src.join("roles")).unwrap();
+        let role = |body: &str| {
+            let text = format!(
+                "+++\nname = \"a\"\ndescription = \"d\"\ncolor = \"red\"\nmode = \"primary\"\ntools = []\nshell = \"none\"\n+++\n{body}\n"
+            );
+            fs::write(src.join("roles").join("a.md"), text).unwrap();
+        };
+        let decide = |text: &str| {
+            let source = format!(
+                "[[line]]\nid = \"SD-01\"\ntier = 1\ntext = \"{text}\"\nbasis = \"b\"\naccepted = \"d\"\nstrikes = []\n"
+            );
+            fs::write(src.join("standing-decisions.toml"), source).unwrap();
+        };
+        let sync = |check| {
+            let files = generate(&src)
+                .unwrap()
+                .into_iter()
+                .map(|(n, t)| (format!("{n}.md"), t))
+                .collect();
+            sync_tree("out", &out, "md", &files, check).unwrap()
+        };
+
+        role("no tag");
+        assert!(generate(&src).is_ok());
+        role("before\n{{standing-decisions}}\nafter");
+        let err = generate(&src).unwrap_err();
+        assert!(format!("{err:#}").contains("standing-decisions.toml"));
+
+        decide("Old.");
+        sync(false);
+        let text = fs::read_to_string(out.join("a.md")).unwrap();
+        assert!(
+            text.ends_with("\nbefore\n- SD-01 (tier 1): Old.\nafter\n"),
+            "{text}"
+        );
+        assert!(sync(true).is_empty());
+        decide("New.");
+        assert_eq!(sync(true), ["out/a.md (stale)"]);
+        let _ = fs::remove_dir_all(&tmp);
     }
 
     #[test]

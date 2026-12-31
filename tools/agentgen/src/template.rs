@@ -6,7 +6,9 @@
 //! `{{instructions}}`, `{{agent}}` (the output agent's own name, a variant's
 //! included), inline `{{claude:text}}` / `{{opencode:text}}`, and
 //! block markers `{{#claude}}`..`{{/claude}}`, `{{#opencode}}`..`{{/opencode}}`
-//! alone on their line (the marker lines are dropped).
+//! alone on their line (the marker lines are dropped). `{{standing-decisions}}`
+//! alone on its line becomes the list from `src/standing-decisions.toml`; it
+//! is put in when the role is loaded, before the rendering here.
 
 use anyhow::{Result, bail};
 

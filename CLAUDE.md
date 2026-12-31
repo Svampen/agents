@@ -13,6 +13,8 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
 
     agents/
       src/               # EDIT HERE: the single source for both harnesses
+        standing-decisions.toml  # the user's standing decision lines, generated into
+                         #   the director and orchestrator prompts
         roles/           #   10 roles (orchestrator, director, explore, coder, scribe,
                          #   reviewer, tally, analyst, researcher, operator): TOML
                          #   frontmatter + templated body, one file per role
@@ -85,6 +87,9 @@ orchestrator follows live in `agents/claude/orchestrator.md`.
   (`agents/claude`, `agents/opencode/prompts`,
   `agents/opencode/profiles`, `agents/opencode/agents`). `--check`
   covers all four. Commit sources and outputs together.
+- **Standing decisions are edited in one place.** The lines are changed
+  only in `agents/src/standing-decisions.toml`, following
+  `docs/standing-decisions.md`.
 - **Template syntax.** See the doc comment in
   `tools/agentgen/src/template.rs`; the tool-name mapping is in
   `docs/opencode-agents.md`.
