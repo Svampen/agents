@@ -282,7 +282,7 @@ ship stale output.
 | analyst-opus | opus | same body, stamped from `variants.toml`, for questions that warrant it |
 | coder | sonnet | substantial or parallel implementation, runs build/tests; also gets the `pixellab`, `retrodiffusion`, `godot`, `miro` and `elevenlabs` project MCP servers and the claude.ai Miro connector |
 | scribe | haiku | branches, commits, PRs; cannot edit source |
-| reviewer | sonnet | read-only review of a diff, structured report |
+| reviewer | sonnet | read-only review of a diff, structured report; for a design check also lists a design's unstated assumptions and checks its situations against the finished work |
 | tally | opus | asked versus done: compares the collected asks with the diff before the user's OK; shell only, read-only, no verdict; color cyan (shared with explore) |
 | researcher | sonnet | facts outside the repo (docs, releases, models, upstream issues); read-only, sourced answer |
 | operator | sonnet | live tests, benchmarks, downloads, deploys; scratchpad scripts, no tracked edits, restores state |
@@ -305,6 +305,14 @@ switch the flag in the room at any time; a director can only set it. In both
 cases the room stops for the Safety list, a permission or guard denial and a
 limit.
 
+**Design check.** Before a room builds something that adds, removes or moves a
+part, or changes which part does what, it shows the user "when you do this, this
+happens" situations per machine, plus a picture, and builds after the user
+answered. The reviewer lists unstated assumptions before and checks the
+situations after. The rule is the "Design check" section of
+`agents/src/roles/orchestrator.md`.
+Picture: [design-check.html](explainers/design-check.html).
+
 **Landing.** The user's OK on a named commit, given in the room's pane after the
 review message, lands that commit, by the project's own rules, as long as main has not moved. No sign-off,
 button press or second question is needed; a sign-off on that HEAD also counts,
@@ -315,7 +323,9 @@ release, publishing, a deploy (also one that landing sets off) or anything else
 on the Safety list. A project rule that requires a sign-off to land wins.
 Skein's own instructions still say to check the sign-off before a push or
 merge; for landing the roster's rule replaces them. Skein still refuses to
-close a room whose HEAD is not signed off.
+close a room whose HEAD is not signed off, unless the `required` field of its
+sign-off block is false. False means no sign-off is needed, not that the work is
+approved; a missing field counts as true.
 
 ### Director: archive and sweep (roster v5.66)
 

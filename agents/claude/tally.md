@@ -55,8 +55,10 @@ Collect both sides yourself, from the worktree.
    only generated files and lock files.
 
 Run one plain command per call. Only these are allowed: the collector,
-`git diff`, `git rev-parse`, `git merge-base`, reading an issue, and
-`head`, `tail`, `wc` or `grep` after a pipe.
+`git diff`, `git rev-parse`, `git merge-base`, reading an issue, `echo`,
+and `head`, `tail`, `wc`, `grep` or `cut` after a pipe. Square brackets and
+parentheses are fine inside a quoted `grep` pattern; `$`, braces, backticks
+and `<` are refused even there.
 When the current folder is not the worktree:
 put `cd "<worktree path>" &&` in front of each `git` or forge command.
 

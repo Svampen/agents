@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design check: see the design before it is built</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #fbfaf7;
+    --fg: #1f2328;
+    --muted: #57606a;
+    --accent: #0b5fc4;
+    --accent-2: #b35900;
+    --surface: #ffffff;
+    --border: #c9ced6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c;
+      --fg: #e6e8eb;
+      --muted: #a3acb8;
+      --accent: #6cb0ff;
+      --accent-2: #ffb454;
+      --surface: #1d2229;
+      --border: #3a424d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 2rem 1rem 4rem;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 1.125rem;
+    line-height: 1.6;
+    text-align: left;
+  }
+  main { max-width: 64rem; margin: 0 auto; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 .25rem; }
+  h2 { font-size: 1.4rem; margin: 2.5rem 0 1rem; }
+  .lede { color: var(--muted); margin: 0 0 1rem; }
+  .scene {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    align-items: start;
+  }
+  @media (min-width: 52rem) {
+    .scene { grid-template-columns: 3fr 2fr; }
+  }
+  figure {
+    margin: 0;
+    padding: 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: .75rem;
+  }
+  figure svg { width: 100%; height: auto; display: block; color: var(--fg); }
+  figcaption { margin-top: .75rem; font-weight: 600; }
+  .source { margin: .5rem 0 0; font-size: .9rem; color: var(--muted); }
+  ol.steps { margin: 0; padding-left: 1.5rem; }
+  ol.steps li { margin-bottom: .9rem; padding-left: .25rem; }
+  ol.steps li::marker { color: var(--accent); font-weight: 700; }
+  .prose p { margin: 0 0 .9rem; }
+  .prose ul { margin: 0 0 .9rem; padding-left: 1.25rem; }
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); }
+  th, td { text-align: left; padding: .55rem .75rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-size: .95rem; }
+
+  /* Box, badge and arrow styling: variables and currentColor only. */
+  .box { fill: var(--surface); stroke: var(--accent); stroke-width: 2.5; }
+  .box-l { fill: var(--surface); stroke: var(--accent-2); stroke-width: 2.5; }
+  .zone { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 7 5; }
+  .badge { fill: var(--accent); }
+  .badge-n { fill: var(--bg); font: 700 16px system-ui, sans-serif; text-anchor: middle; }
+  .label { fill: currentColor; font: 600 16px system-ui, sans-serif; text-anchor: middle; }
+  .sub { fill: var(--muted); font: 14px system-ui, sans-serif; text-anchor: middle; }
+  .arrow { stroke: var(--accent-2); stroke-width: 3; fill: none; }
+  .mk { fill: var(--accent-2); }
+
+  /* Optional animation. The static state is the complete picture. */
+  @media (prefers-reduced-motion: no-preference) {
+    .arrow { animation: fade-in .8s ease-out both; }
+  }
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Design check: see the design before it is built</h1>
+  <p class="lede">When a change moves the parts of a system around, you first see what it means in daily use. The room builds, or calls a design settled, only after you answered.</p>
+
+  <div class="prose">
+    <p><strong>The check applies</strong> when a change adds, removes or moves one of these:</p>
+    <ul>
+      <li>a process, service or daemon</li>
+      <li>a place where data is stored</li>
+      <li>a connection between programs or machines</li>
+      <li>an install step or a start-up step</li>
+    </ul>
+    <p>It also applies when a change changes which part does what.</p>
+    <p><strong>The check is skipped</strong> for fixes and features that stay inside one part.</p>
+  </div>
+
+  <h2>The flow</h2>
+  <section class="scene">
+    <div>
+      <figure>
+        <svg viewBox="0 0 560 750" role="img" aria-label="A request that changes how parts fit together is described as situations and a picture, checked for hidden assumptions, answered by you, built, and then checked against the situations.">
+          <defs>
+            <marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path class="mk" d="M0 0 L10 5 L0 10 z"/>
+            </marker>
+          </defs>
+
+          <rect class="box" x="20" y="20" width="340" height="80" rx="14"/>
+          <text class="label" x="190" y="54">Request arrives</text>
+          <text class="sub" x="190" y="78">Do the parts or their jobs change?</text>
+          <rect class="zone" x="410" y="25" width="140" height="70" rx="12"/>
+          <text class="label" x="480" y="55">Build</text>
+          <text class="sub" x="480" y="77">as before</text>
+          <line class="arrow" x1="362" y1="60" x2="406" y2="60" marker-end="url(#head)"/>
+          <text class="sub" x="385" y="50">no</text>
+          <line class="arrow" x1="190" y1="102" x2="190" y2="136" marker-end="url(#head)"/>
+          <text class="sub" x="212" y="123">yes</text>
+
+          <rect class="box" x="20" y="140" width="340" height="80" rx="14"/>
+          <text class="label" x="190" y="174">Situations and one picture</text>
+          <text class="sub" x="190" y="198">"when you do this, this happens"</text>
+          <line class="arrow" x1="190" y1="222" x2="190" y2="256" marker-end="url(#head)"/>
+
+          <rect class="box" x="20" y="260" width="340" height="80" rx="14"/>
+          <text class="label" x="190" y="294">Reviewer lists assumptions</text>
+          <text class="sub" x="190" y="318">that no situation states</text>
+          <line class="arrow" x1="190" y1="342" x2="190" y2="376" marker-end="url(#head)"/>
+
+          <rect class="box-l" x="20" y="380" width="340" height="80" rx="14"/>
+          <text class="label" x="190" y="414">You read and answer</text>
+          <text class="sub" x="190" y="438">one question per consequence</text>
+          <line class="arrow" x1="190" y1="462" x2="190" y2="496" marker-end="url(#head)"/>
+
+          <rect class="box" x="20" y="500" width="340" height="80" rx="14"/>
+          <text class="label" x="190" y="534">Build</text>
+          <text class="sub" x="190" y="558">only what the situations show</text>
+          <rect class="zone" x="410" y="505" width="140" height="70" rx="12"/>
+          <text class="label" x="480" y="535">Stop and ask</text>
+          <text class="sub" x="480" y="557">new part needed</text>
+          <line class="arrow" x1="362" y1="540" x2="406" y2="540" marker-end="url(#head)"/>
+          <line class="arrow" x1="190" y1="582" x2="190" y2="616" marker-end="url(#head)"/>
+
+          <rect class="box" x="20" y="620" width="340" height="110" rx="14"/>
+          <text class="label" x="190" y="654">Reviewer checks each situation</text>
+          <text class="sub" x="190" y="680">holds / does not hold / cannot tell</text>
+          <text class="sub" x="190" y="706">results go in the review message</text>
+
+          <circle class="badge" cx="24" cy="24" r="15"/><text class="badge-n" x="24" y="30">1</text>
+          <circle class="badge" cx="24" cy="144" r="15"/><text class="badge-n" x="24" y="150">2</text>
+          <circle class="badge" cx="24" cy="264" r="15"/><text class="badge-n" x="24" y="270">3</text>
+          <circle class="badge" cx="24" cy="384" r="15"/><text class="badge-n" x="24" y="390">4</text>
+          <circle class="badge" cx="24" cy="504" r="15"/><text class="badge-n" x="24" y="510">5</text>
+          <circle class="badge" cx="24" cy="624" r="15"/><text class="badge-n" x="24" y="630">6</text>
+        </svg>
+        <figcaption>You answer before the build. The result is checked after it.</figcaption>
+      </figure>
+      <p class="source">Source. Renders: agents/src/roles/orchestrator.md, section "Design check" (roster v5.69). Non-normative: the prompt text is authoritative.</p>
+    </div>
+    <ol class="steps">
+      <li>A request arrives. The room asks: does it add, remove or move a part, or change which part does what? If no, it builds as before.</li>
+      <li>If yes, the room writes situations: "when you do this, this happens". There is one group for each of your real machines or setups that the change touches. A machine with two roles gets its own group. It adds one simple picture: a box for each machine, what runs there, where data lives, and lines for connections.</li>
+      <li>A reviewer subagent lists assumptions that no situation states: what runs where, where data lives, what you see. Each one becomes a situation or a question.</li>
+      <li>You get the path to the file. Then you get one question for each consequence you would notice: a second thing running, another place for data, a new step, a different place to look, something that behaves differently. It is never a clause inside an option of another question. A consequence without a real alternative is its own line in the situations instead. Separately, a choice that changes what runs, where data lives or how you work with it day to day (a new step, a different place to look, something that behaves differently) never goes only into the decision log. Wording, layout and other cosmetic choices inside one part stay in the log.</li>
+      <li>The room builds. If the build needs a part that the situations do not show, the room stops and asks you.</li>
+      <li>The reviewer checks each situation against the finished work: holds, does not hold, or cannot tell. A situation that no longer holds is fixed, or goes to you, before the review message. The message lists each situation with its result.</li>
+    </ol>
+  </section>
+
+  <h2>Example of the machine picture</h2>
+  <section class="scene">
+    <div>
+      <figure>
+        <svg viewBox="0 0 560 540" role="img" aria-label="A desktop runs only the app and connects to a server that runs only the host, while a laptop with two roles holds two backends with two separate data folders.">
+          <defs>
+            <marker id="head2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path class="mk" d="M0 0 L10 5 L0 10 z"/>
+            </marker>
+          </defs>
+
+          <rect class="zone" x="10" y="10" width="230" height="220" rx="14"/>
+          <text class="label" x="125" y="40">Desktop (app only)</text>
+          <rect class="box" x="35" y="60" width="180" height="56" rx="12"/>
+          <text class="label" x="125" y="94">App</text>
+
+          <rect class="zone" x="320" y="10" width="230" height="220" rx="14"/>
+          <text class="label" x="435" y="40">Server (host only)</text>
+          <rect class="box" x="345" y="60" width="180" height="56" rx="12"/>
+          <text class="label" x="435" y="94">Host backend</text>
+          <rect class="box" x="345" y="150" width="180" height="56" rx="12"/>
+          <text class="label" x="435" y="184">Data folder</text>
+
+          <line class="arrow" x1="217" y1="88" x2="341" y2="88" marker-end="url(#head2)"/>
+          <text class="sub" x="280" y="76">connects</text>
+          <line class="arrow" x1="435" y1="118" x2="435" y2="146" marker-end="url(#head2)"/>
+
+          <rect class="zone" x="10" y="250" width="540" height="280" rx="14"/>
+          <text class="label" x="280" y="280">Laptop (two roles: app and host)</text>
+          <rect class="box" x="55" y="300" width="180" height="50" rx="12"/>
+          <text class="label" x="145" y="331">App</text>
+          <rect class="box-l" x="55" y="380" width="180" height="56" rx="12"/>
+          <text class="label" x="145" y="414">App's backend</text>
+          <rect class="box-l" x="55" y="460" width="180" height="56" rx="12"/>
+          <text class="label" x="145" y="494">Data folder A</text>
+          <rect class="box-l" x="325" y="380" width="180" height="56" rx="12"/>
+          <text class="label" x="415" y="414">Host backend</text>
+          <rect class="box-l" x="325" y="460" width="180" height="56" rx="12"/>
+          <text class="label" x="415" y="494">Data folder B</text>
+
+          <line class="arrow" x1="145" y1="352" x2="145" y2="376" marker-end="url(#head2)"/>
+          <line class="arrow" x1="145" y1="438" x2="145" y2="456" marker-end="url(#head2)"/>
+          <line class="arrow" x1="415" y1="438" x2="415" y2="456" marker-end="url(#head2)"/>
+        </svg>
+        <figcaption>The laptop holds two backends with separate data. That needs its own question.</figcaption>
+      </figure>
+      <p class="source">Source. An invented example of the picture described in agents/src/roles/orchestrator.md, section "Design check" (roster v5.69). Non-normative: the prompt text is authoritative.</p>
+    </div>
+    <div class="prose">
+      <p>Each box is one machine. The names here are invented.</p>
+      <ul>
+        <li><strong>Desktop (app only):</strong> it runs the app. The app connects to the server.</li>
+        <li><strong>Server (host only):</strong> it runs the host backend, with one data folder.</li>
+        <li><strong>Laptop (two roles: app and host):</strong> it runs the app with its own backend, and also a host backend. Each backend has its own data folder.</li>
+      </ul>
+      <p>You would notice the laptop part, so it becomes a question of its own:</p>
+      <p><strong>"Two backends run on the laptop, with separate data. Acceptable?"</strong></p>
+    </div>
+  </section>
+
+  <h2>Who does what</h2>
+  <table>
+    <tr><th>Role</th><th>Part in the design check</th></tr>
+    <tr><td>Orchestrator (the room)</td><td>Runs the check.</td></tr>
+    <tr><td>Director</td><td>Opens a build room without the guided flag only after you answered the check. Its brief names the situations and says you answered them.</td></tr>
+    <tr><td>Reviewer</td><td>Does step 3 (assumptions) and step 6 (check of the finished work).</td></tr>
+  </table>
+</main>
+</body>
+</html>

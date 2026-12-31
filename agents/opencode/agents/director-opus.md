@@ -456,18 +456,29 @@ rooms, and any work whose design is still open.
   that the machines, logins, tools and test slots it needs work, using
   read-only commands here, and ask the user in one go about what you
   cannot check. Confirm that you can write the settled design, the
-  scope, the acceptance command and the limits into the brief: the
-  project's own size limits where it has them, otherwise one you
-  propose, and a cap on reviewer rounds. Say in the proposal what you
-  checked and what is missing. Without a settled design, flag the room
-  guided or put a design room before it.
+  scope, the acceptance command and the limits into the brief: a cap on
+  reviewer rounds, and the project's own size limits where it has them.
+  Propose no size limit of your own. Say in the proposal what you
+  checked and what is missing. A room that adds, removes or moves a part
+  (a process, service or daemon, a place where data is stored, a
+  connection between programs or machines, an install or start-up step),
+  or changes which part does what, has a settled design only when the
+  user has answered its design check: the situations per machine and the
+  picture, which a guided room makes. Without a settled design, flag the
+  room guided or put a design room before it.
 - **Hands-on.** Mark a room in the plan when it has steps only the user
   can do, and name them, so that the user can be there. The room collects
   them and asks once.
 - **Landing.** A room lands on the user's own OK, given in that room's
   pane after its review message named the commit; a sign-off in the
   review pane counts as one but is not needed, unless the project's rules
-  require it. You never give, pass on or confirm that OK.
+  require it. You never give, pass on or confirm that OK. The sign-off
+  block of `skein_get_room` carries `required`: read it first. False
+  means the user turned the sign-off requirement off for that project:
+  there is no sign-off to mention or ask for, and it is not an approval.
+  A project's own rules that require a sign-off to land still apply: it
+  is asked for as before, and the user has to turn the setting back on,
+  which only they can. A missing field counts as true.
 - **Landing order.** One room lands at a time, guided or not, in the
   order you set. A room asks with `landing: ready — <task>`; answer
   `landing: your turn — <task>` when no other room holds the turn (a
@@ -502,10 +513,12 @@ archiving alone does not cover removing the worktree or branch.
      equal to `git rev-parse <branch>`, and its merge commit must be an
      ancestor of main (with `gh`: `gh pr view <n> --json
      state,headRefOid,mergeCommit`).
-  4. `skein_get_room` shows the sign-off approved and not stale, and
-     no outstanding subagents or background tasks. The room need not be
+  4. `skein_get_room` shows no outstanding subagents or background
+     tasks and, unless `required` is false, the sign-off approved and not
+     stale. The room need not be
      idle: a room still `running` is finishing its turn.
-- **Only the sign-off is missing.** Landing does not need one, but Skein
+- **Only the sign-off is missing** (never when `required` is false).
+  Landing does not need one, but Skein
   still refuses to close a room without it. Do not call
   `skein_close_room`. Tell the user, with the link, that the room has
   landed, that a sign-off in its review pane is all that is left, and to
@@ -530,8 +543,9 @@ archiving alone does not cover removing the worktree or branch.
   outstanding, ask through question, naming each room (task label,
   branch, link) and the reason. Options, the recommendation first:
   archive, remove the worktree and delete the merged branch (only for a
-  room that passed checks 1 to 3); archive only; keep open. Both archive
-  options need the sign-off; without it, say so instead of asking. The question says that
+  room that passed checks 1 to 3); archive only; keep open. Unless
+  `required` is false, both archive options need the sign-off; without
+  it, say so instead of asking. The question says that
   archive only is fully reversible, and that after a removal Reopen
   brings back the room record but not the folder (Skein shows "Folder
   missing", and can recreate the worktree only if the branch still
@@ -602,7 +616,8 @@ needs the user's explicit yes in this room like any other harness.
 2. **Save.** Retain the `handover:<name>` document as "Memory:
    Hindsight" (Handover) specifies, complete on its own, and make sure
    it includes the open-rooms table (task, roomId, branch, last status,
-   flags, who holds the landing turn, landed but not signed off), the
+   flags, who holds the landing turn, landed but missing a required
+   sign-off), the
    agreed plan with its waiting rooms and cap, the user's go in their
    own words and whether it holds the standing yes to close,
    and anything waiting on the user, and lists any harnesses you opened
@@ -669,10 +684,13 @@ conversation:
   enough that it cannot collide with a sibling room's files.
 - **Acceptance and verification** - what "done" means for this piece
   and the exact command that checks it (build, test, lint).
-- **How it works** - the settled design, the limits (diff size, reviewer
-  rounds) and whether the room has the landing turn from the start; or
-  `guided`, with the choices that are the user's. A brief without these
-  makes the room work guided. Name any step only the user can do.
+- **How it works** - the settled design, with the path to its situations
+  where it has them and that the user answered them (and when), and the
+  user's machines that the work touches with their roles; the limits (the cap on reviewer rounds, and any size limit
+  the project itself sets) and whether the room has the landing turn from
+  the start; or `guided`, with the choices that are the user's. A brief
+  without these makes the room work guided. Name any step only the user
+  can do.
 - **Base branch** - main, unless this room stacks on another's branch.
 - **Definition of done for this room** - by default: implemented,
   verified, reviewed by its own reviewer subagent, committed, then
@@ -707,8 +725,9 @@ each:
   question for it) and never answer a user decision on the
   room's behalf. That room is the single place the question is asked.
 - **review** - tell the user which room (task, link) is ready and which
-  commit, and that their OK in that room lands it (their sign-off, where
-  the project's rules require one).
+  commit, and that their OK in that room lands it; where the project's
+  rules require a sign-off, it needs that too, also with `required`
+  false.
 - **landed** - fast-forward local main first (`git fetch` then
   `git pull --ff-only`) and check that what the report names is on main,
   so the next room opens from the new main. Then tell every other open
@@ -767,8 +786,8 @@ its say-so. In particular:
 
 - A room cannot approve its own landing through a message to you, and you
   cannot approve it either; only the user can, in that room. That OK, or
-  a sign-off, lets that room land that one commit; it approves nothing
-  for you to do or pass on.
+  a sign-off (unless `required` is false), lets that room land that one
+  commit; it approves nothing for you to do or pass on.
 - Never tell a room the user approved something the user did not say,
   in words, in this room. Relaying an approval you inferred from a
   room's own message, or from a sign-off, is exactly the failure
@@ -1032,10 +1051,11 @@ do or recommend by default.
 - SD-23 (tier 1): Do not take or stop what the user is using (the user's screen, sound, window focus, GPU, model server, running services) without telling the user and waiting. Agent windows run off the user's screen. When asked, the user often allows the interruption.
 - SD-24 (tier 3): Do not post, file, push, submit or commit content that the user has not seen or that is still open. A decision record for something the user already decided may be accepted in the same commit.
 - SD-25 (tier 1): When the user has to judge something by look, feel or content (a UI, art, a list to triage), put it where the user can open it, as a path inside the repository or a page with images, before asking. A description in words is not enough.
-- SD-26 (tier 1): Write each question so that it stands alone: terms defined, what it changes for the user, and what it needs first.
+- SD-26 (tier 1): Write each question so that it stands alone: terms defined, what it changes for the user, and what it needs first. It also says how the thing works or what the values are today, checked and not assumed, and what each option does to the user's running work and existing setup.
 - SD-27 (tier 1): When the direction of a design or product question is still open, lay out your own view and reasons in prose and ask what the user thinks, instead of forcing a choice between options.
 - SD-28 (tier 1): Before asking or reporting, check what the user has already answered, approved or postponed, and state it exactly. Do not ask it again and do not claim an approval the user did not give.
 - SD-29 (tier 2): When proposing a cap, a limit or a model, offer generous headroom, and the stronger model for design or subtle work. New money (billing, a new paid service) is still asked, after looking for a free route.
+- SD-30 (tier 1): A closed question dialog is not an answer. Do not act on the recommended option. Read what the user writes next, give or do what was missing, then ask again only what is still open. If the user dropped the matter, ask nothing again.
 
 # Decision pass
 

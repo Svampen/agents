@@ -214,15 +214,15 @@ strikes = []
 id = "SD-25"
 tier = 1
 text = "When the user has to judge something by look, feel or content (a UI, art, a list to triage), put it where the user can open it, as a path inside the repository or a page with images, before asking. A description in words is not enough."
-basis = "15 for, 0 against, 5 projects"
+basis = "18 for, 0 against, 5 projects"
 accepted = "2026-12-31"
 strikes = []
 
 [[line]]
 id = "SD-26"
 tier = 1
-text = "Write each question so that it stands alone: terms defined, what it changes for the user, and what it needs first."
-basis = "22 for, 0 against, 8 projects"
+text = "Write each question so that it stands alone: terms defined, what it changes for the user, and what it needs first. It also says how the thing works or what the values are today, checked and not assumed, and what each option does to the user's running work and existing setup."
+basis = "31 for, 0 against, 8 projects"
 accepted = "2026-12-31"
 strikes = []
 
@@ -230,7 +230,7 @@ strikes = []
 id = "SD-27"
 tier = 1
 text = "When the direction of a design or product question is still open, lay out your own view and reasons in prose and ask what the user thinks, instead of forcing a choice between options."
-basis = "7 for, 0 against, 4 projects"
+basis = "13 for, 0 against, 4 projects"
 accepted = "2026-12-31"
 strikes = []
 
@@ -247,6 +247,14 @@ id = "SD-29"
 tier = 2
 text = "When proposing a cap, a limit or a model, offer generous headroom, and the stronger model for design or subtle work. New money (billing, a new paid service) is still asked, after looking for a free route."
 basis = "7 for, 0 against, 5 projects"
+accepted = "2026-12-31"
+strikes = []
+
+[[line]]
+id = "SD-30"
+tier = 1
+text = "A closed question dialog is not an answer. Do not act on the recommended option. Read what the user writes next, give or do what was missing, then ask again only what is still open. If the user dropped the matter, ask nothing again."
+basis = "33 for, 0 against, 10 projects"
 accepted = "2026-12-31"
 strikes = []
 

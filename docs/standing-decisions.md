@@ -1,10 +1,12 @@
 # Standing decisions
 
-These lines come from a private analysis of 788 answers where the user
-overrode the agent's recommended option, and 101 free-text corrections. The
-user accepted each line on 2026-12-30 and 2026-12-31. A line tells an agent
-what to recommend or do, so that its default is what the user would have
-chosen.
+Most of these lines come from a first private analysis of 788 answers where the
+user overrode the agent's recommended option, and 101 free-text corrections. A
+second private analysis, of dismissed question dialogs, was accepted by the
+user on 2026-12-31. It added one line (SD-30) and an addition to SD-26, and it
+raised the bases of SD-25, SD-26 and SD-27. The user accepted each line on
+2026-12-30 and 2026-12-31. A line tells an agent what to recommend or do, so
+that its default is what the user would have chosen.
 
 The first part says where the list is. The second part is how the list is kept
 current.
@@ -31,10 +33,11 @@ generates the lines into the director and orchestrator prompts.
 - "Against" counts only cases where the user overrode a recommendation. It
   cannot show how often the user agreed with the opposite recommendation.
 - The counts are cases, and some cases come from one session.
-- A reviewer subagent checked every placement against the raw case.
-- There are 889 cases. Of these, 547 support the 31 lines that were put to the
-  user: the 29 in the list and 2 that the user accepted for specific projects
-  only.
+- In the first analysis, a reviewer subagent checked every placement against the
+  raw case.
+- The first analysis has 889 cases. Of these, 547 support the 31 lines that were
+  put to the user: 29 that went into the list and 2 that the user accepted for
+  specific projects only.
   Another 67 were specific to one project.
 - The last 275 were left out: 66 where the user only supplied a fact, 59
   one-off picks, 48 general preferences with too few cases, 39 strained fits
@@ -74,8 +77,8 @@ The user made these on 2026-12-31.
 
 ### What changes from P9
 
-- P9 said that accepted lines go into the project's rules or the room brief,
-  and that each line names its cases. Here the cross-project lines go into the
+- As first written, P9 put accepted lines into the project's rules or the room
+  brief, and had each line name its cases. Here the cross-project lines go into the
   roster prompts, and a line shows only counts, because the cases hold private
   project detail and stay in the private analysis.
 - P9's "Keeping it current" paragraph was a suggestion. This section replaces
@@ -264,7 +267,7 @@ the tier, the basis, the date it was last accepted or edited, and the dates of
 its strikes. It also holds the "Retired" section and the "swept through" time
 stamp (date and time, UTC, of the newest inbox entry a sweep has processed;
 there is none before the first sweep). Only id, text and tier are generated into
-the prompts. All 29 lines count as accepted on
+the prompts. All 30 lines count as accepted on
 2026-12-31 with no strikes.
 
 #### 6. Strikes
@@ -361,9 +364,3 @@ Tiers change only at a sweep, and the user changes them.
    a search with a token limit.
 7. Built. The prose exception to the dialog rule for open design directions.
 8. Still open. A home for per-project lines.
-
-## Not analysed
-
-Dismissed question dialogs are recorded in the sessions, but they were not part
-of the 788 answers and 101 corrections. In the designed loop they are a
-trigger. They are also a candidate for the next measurement.

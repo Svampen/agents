@@ -13,6 +13,45 @@ share and the cache-read token counts are the numbers that matter.
 
 ---
 
+## Roster v5.69 / OpenCode v3.40 — 2026-12-31 — design check before building; closed dialogs, sign-off `required`, no room line limit
+
+**What changed:**
+
+- **Design check.** A change that adds, removes or moves a part, or changes
+  which part does what, is first shown to the user as "when you do this, this
+  happens" lines per machine, with a picture, and built only after they
+  answered. The rule is a new section in the orchestrator prompt. The director
+  treats such a design as settled only after the check, and its brief names
+  the situations, says the user answered them and names the machines.
+  The reviewer lists the unstated assumptions of the design (step 8) and checks the situations against the finished work
+  (step 9). The user chose on 2026-12-31: a structural trigger only, both
+  reviewer passes, situations per machine plus a picture, and the rule in the
+  orchestrator with small hooks in director and reviewer. The explainer is
+  `docs/explainers/design-check.html`.
+- **Standing decisions.** New SD-30 (a closed question dialog is not an
+  answer), an addition to SD-26, and raised bases for SD-25, SD-26 and SD-27,
+  from a second private analysis, of dismissed dialogs, accepted on 2026-12-31.
+- **Sign-off `required`.** Director and orchestrator read the field Skein adds
+  to `review_status` and `get_room` (Skein commit a3d5db8, merged, not released
+  on 2026-12-31). False means no sign-off is needed: it is not an approval,
+  landing needs the OK in chat, and closing needs no sign-off. A missing field
+  counts as true, so older builds behave as before.
+- **No line limit per room (the user's decision, 2026-12-31).** A room stops
+  when scope or complexity outgrows what was agreed. The reviewer reports
+  complexity and the review message states the size. Per-file limits, a
+  project's own size limit and the cap on reviewer rounds stay.
+- **`tally` prompt.** It lists `echo`, `cut`, and brackets or parentheses in a
+  quoted grep pattern, which agent-guard allows since v5.68 (issue #8).
+- **Docs.** P9 and follow-up row 8 in `docs/interaction-deep-dive.md` are
+  corrected.
+
+**Why:** for the design check, a structural consequence of a design reached the
+user only as a clause inside a rejected option of an unrelated question, in a
+batch of four. The result surprised the user. The other changes follow the
+user's decisions, the second analysis, the new Skein field and agent-guard.
+
+**Measured:** the effect is not measured yet.
+
 ## Roster v5.68 / OpenCode v3.39 — 2026-12-31 — agent-guard: read-only git queries allowed, commands behind keywords judged
 
 **What changed:**
