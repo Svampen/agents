@@ -6,4 +6,3 @@
 # A listed file may shrink but not grow past its recorded count.
 # The split that brings a file under the limit deletes its entry here.
 tools/agentgen/src/main.rs 1778 #2
-tools/room-asks/src/tests.rs 1080 #2
