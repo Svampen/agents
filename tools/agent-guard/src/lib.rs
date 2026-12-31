@@ -35,7 +35,7 @@
 //!   options are assumed to take no separate value.
 //! - There is no `if`/`for`/`while`/`case` grammar. The command behind a
 //!   keyword, `!`, `case` pattern or function header is judged as if it
-//!   stood alone (`shell::after_keywords`), as is the inside of a
+//!   stood alone (`shell::grouping::after_keywords`), as is the inside of a
 //!   PowerShell `{ }` block; where it was cut at a `)`, the whole text is
 //!   judged too. A `cd` behind a keyword, after `&&`/`||` or before `||`
 //!   adds a directory to check, it does not replace one, except
@@ -78,7 +78,7 @@
 //!   necessary in exchange for not having to model exit-status
 //!   propagation and subshell scoping.
 //! - `{ ... }`/`( ... )` grouping is recognised only at the very start
-//!   and end of a simple command's words (see `shell::strip_grouping_tokens`);
+//!   and end of a simple command's words (see `shell::grouping::strip_grouping_tokens`);
 //!   a `;`/newline inside one still splits it into separate simple
 //!   commands rather than being parsed as a unit. Every command that
 //!   had a grouping token stripped is marked `grouped`, which — like a
@@ -88,7 +88,7 @@
 //!   subshell's variable scoping are tracked.
 //! - Wrapper-argument skipping (`env`, `xargs`, `nice`, `timeout`,
 //!   `sudo`, `stdbuf`, `time`) uses a per-wrapper table of its
-//!   value-taking vs. no-value flags (`shell::wrapper_flags`), in both
+//!   value-taking vs. no-value flags (`shell::wrappers::wrapper_flags`), in both
 //!   glued (`-n10`, `--signal=KILL`) and separate-word (`-n 10`,
 //!   `--signal KILL`) forms. A flag matching neither of a wrapper's
 //!   sets is *not* guessed at — `skip_wrapper_args` fails closed
@@ -103,8 +103,8 @@
 //! - `Start-Process` is always denied for `readonly`; this hook has no
 //!   way to prove a given target/argument list is read-only, so it
 //!   never tries to.
-//! - Process-kill denial (`decide::kill_deny_readonly`/
-//!   `decide::kill_by_name_or_pattern_deny`) checks `Invoke-CimMethod
+//! - Process-kill denial (`decide::kill::kill_deny_readonly`/
+//!   `decide::kill::kill_by_name_or_pattern_deny`) checks `Invoke-CimMethod
 //!   -MethodName Terminate`/`Delete` on its own arguments, since that's
 //!   dangerous regardless of what was piped into it, but does not chase
 //!   a `Get-CimInstance`/`Get-WmiObject ... | Remove-CimInstance`
@@ -112,7 +112,7 @@
 //!   one removing an unrelated CIM instance would mean tracking the CIM
 //!   class named by an earlier pipeline stage, which this hook's
 //!   per-simple-command model doesn't do.
-//! - `decide::recursive_root_search_deny`'s `grep`/`egrep`/`rg` check
+//! - `decide::root_search::recursive_root_search_deny`'s `grep`/`egrep`/`rg` check
 //!   assumes the first non-flag argument is the search pattern and any
 //!   argument after it is a path; a pattern supplied via `-e`/`--regexp`/
 //!   `-f`/`--file` instead is not modelled specially (it happens to work
